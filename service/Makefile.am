@@ -36,7 +36,7 @@ cpp_sources = \
             MediaPlayer.cpp \
             MediaTransport.cpp
 
-requiredlibs = -lpthread -lm -ldl -lrt -lbtvendorhal -lbttypes -lchrome
+requiredlibs = -lpthread -lm -ldl -lrt -lbtvendorhal -lbttypes
 
 btdaemon_CFLAGS = $(AM_CFLAGS) @SYSTEMD_CFLAGS@
 btdaemon_CPPFLAGS = $(AM_CPPFLAGS) @SYSTEMD_CFLAGS@
