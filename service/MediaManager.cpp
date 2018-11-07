@@ -304,11 +304,12 @@ bool MediaManager::getCodecConfigFromCapabilities(
       // Fluoride to use its own internal decoder (which then outputs PCM)
     case A2DP_SINK_AUDIO_CODEC_SBC:
       if (size != 4 * sizeof(uint8_t)) {
-        ALOGE(LOGTAG "%s: Invalid SBC capabilities length", __func__);
+        ADK_LOG_ERROR(LOGTAG "%s: Invalid SBC capabilities length", __func__);
         return false;
       }
-      ALOGV(LOGTAG "%s: [%02x %02x %02x %02x]\n", __func__, capabilities[0],
-            capabilities[1], capabilities[2], capabilities[3]);
+      ADK_LOG_DEBUG(LOGTAG "%s: [%02x %02x %02x %02x]\n", __func__,
+                    capabilities[0], capabilities[1], capabilities[2],
+                    capabilities[3]);
       config.codec_config.sbc_config.samp_freq = capabilities[0] & 0xf0;
       config.codec_config.sbc_config.ch_mode = capabilities[0] & 0x0f;
       config.codec_config.sbc_config.block_len = capabilities[1] & 0xf0;
@@ -320,11 +321,12 @@ bool MediaManager::getCodecConfigFromCapabilities(
 
     case A2DP_SINK_AUDIO_CODEC_MP3:
       if (size != 4 * sizeof(uint8_t)) {
-        ALOGE(LOGTAG "%s: Invalid MP3 capabilities length", __func__);
+        ADK_LOG_ERROR(LOGTAG "%s: Invalid MP3 capabilities length", __func__);
         return false;
       }
-      ALOGV(LOGTAG "%s: [%02x %02x %02x %02x]\n", __func__, capabilities[0],
-            capabilities[1], capabilities[2], capabilities[3]);
+      ADK_LOG_DEBUG(LOGTAG "%s: [%02x %02x %02x %02x]\n", __func__,
+                    capabilities[0], capabilities[1], capabilities[2],
+                    capabilities[3]);
       config.codec_config.mp3_config.layer = capabilities[0] & 0xe0;
       config.codec_config.mp3_config.crc = capabilities[0] & 0x10;
       config.codec_config.mp3_config.channel_count = capabilities[0] & 0x0f;
@@ -337,12 +339,12 @@ bool MediaManager::getCodecConfigFromCapabilities(
 
     case A2DP_SINK_AUDIO_CODEC_AAC:
       if (size != 6 * sizeof(uint8_t)) {
-        ALOGE(LOGTAG "%s: Invalid AAC capabilities length", __func__);
+        ADK_LOG_ERROR(LOGTAG "%s: Invalid AAC capabilities length", __func__);
         return false;
       }
-      ALOGV(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x]\n", __func__,
-            capabilities[0], capabilities[1], capabilities[2], capabilities[3],
-            capabilities[4], capabilities[5]);
+      ADK_LOG_DEBUG(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x]\n", __func__,
+                    capabilities[0], capabilities[1], capabilities[2],
+                    capabilities[3], capabilities[4], capabilities[5]);
       config.codec_config.aac_config.obj_type = capabilities[0] & 0xff;
       config.codec_config.aac_config.sampling_freq =
           ((capabilities[1] & 0xff) << 8) | (capabilities[2] & 0xf0);
@@ -355,12 +357,13 @@ bool MediaManager::getCodecConfigFromCapabilities(
 
     case A2DP_SINK_AUDIO_CODEC_APTX:
       if (size != 7 * sizeof(uint8_t)) {
-        ALOGE(LOGTAG "%s: Invalid APTX capabilities length", __func__);
+        ADK_LOG_ERROR(LOGTAG "%s: Invalid APTX capabilities length", __func__);
         return false;
       }
-      ALOGV(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x %02x]\n", __func__,
-            capabilities[0], capabilities[1], capabilities[2], capabilities[3],
-            capabilities[4], capabilities[5], capabilities[6]);
+      ADK_LOG_DEBUG(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x %02x]\n",
+                    __func__, capabilities[0], capabilities[1], capabilities[2],
+                    capabilities[3], capabilities[4], capabilities[5],
+                    capabilities[6]);
       config.codec_config.aptx_config.vendor_id =
           capabilities[0] | (capabilities[1] << 8) | (capabilities[2] << 16) |
           (capabilities[3] << 24);
@@ -371,7 +374,7 @@ bool MediaManager::getCodecConfigFromCapabilities(
       break;
 
     default:
-      ALOGE(LOGTAG "%s: Unsupported codec (%u)", __func__, codec);
+      ADK_LOG_ERROR(LOGTAG "%s: Unsupported codec (%u)", __func__, codec);
       return false;
   }
 
@@ -380,8 +383,9 @@ bool MediaManager::getCodecConfigFromCapabilities(
 }
 
 void MediaManager::clearConfiguration(MediaEndPoint *endpoint) {
-  ALOGI(LOGTAG "bus call " MEDIA_ENDPOINT_INTERFACE ".ClearConfiguration(%s)\n",
-        endpoint->transport->getTransportPath().c_str());
+  ADK_LOG_INFO(LOGTAG "bus call " MEDIA_ENDPOINT_INTERFACE
+                      ".ClearConfiguration(%s)\n",
+               endpoint->transport->getTransportPath().c_str());
 
   int res = sd_bus_call_method_async(
       g_sdbus, nullptr, endpoint->sender.c_str(), endpoint->path.c_str(),
@@ -390,14 +394,14 @@ void MediaManager::clearConfiguration(MediaEndPoint *endpoint) {
       endpoint->transport->getTransportPath().c_str());
 
   if (res < 0) {
-    ALOGW(LOGTAG "Could not call ClearConfiguration: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_WARNING(LOGTAG "Could not call ClearConfiguration: %d - %s\n", -res,
+                    strerror(-res));
     return;
   }
 }
 
 void MediaManager::clearEndpoint(MediaEndPoint *endpoint) {
-  ALOGD(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
   mediaEndPointCancelAll(endpoint);
 
   if (endpoint->transport) {
@@ -408,16 +412,16 @@ void MediaManager::clearEndpoint(MediaEndPoint *endpoint) {
 int MediaManager::endpointCleared(sd_bus_message *reply, void *userdata,
                                   sd_bus_error *ret_error) {
   if (sd_bus_error_is_set(ret_error)) {
-    ALOGD(LOGTAG "DBus error calling ClearConfiguration: %d - %s\n",
-          sd_bus_error_get_errno(ret_error), ret_error->name);
+    ADK_LOG_NOTICE(LOGTAG "DBus error calling ClearConfiguration: %d - %s\n",
+                   sd_bus_error_get_errno(ret_error), ret_error->name);
     return sd_bus_error_get_errno(ret_error);
   }
 
   const sd_bus_error *reply_error = sd_bus_message_get_error(reply);
   if (sd_bus_error_is_set(reply_error)) {
-    ALOGW(LOGTAG "ClearConfiguration() reply error: %d - %s (%s)\n",
-          sd_bus_error_get_errno(reply_error), reply_error->name,
-          reply_error->message);
+    ADK_LOG_WARNING(LOGTAG "ClearConfiguration() reply error: %d - %s (%s)\n",
+                    sd_bus_error_get_errno(reply_error), reply_error->name,
+                    reply_error->message);
     return sd_bus_error_get_errno(reply_error);
   }
 
@@ -427,18 +431,19 @@ int MediaManager::endpointCleared(sd_bus_message *reply, void *userdata,
 void MediaManager::releaseMediaEndPoint(MediaEndPoint *endpoint) {
   int res;
 
-  ALOGD(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
   if (endpoint->sd_watch) {
     clearEndpoint(endpoint);
 
-    ALOGI(LOGTAG "bus call " MEDIA_ENDPOINT_INTERFACE ".Release()\n");
+    ADK_LOG_INFO(LOGTAG "bus call " MEDIA_ENDPOINT_INTERFACE ".Release()\n");
     res = sd_bus_call_method_async(
         g_sdbus, nullptr, endpoint->sender.c_str(), endpoint->path.c_str(),
         MEDIA_ENDPOINT_INTERFACE, "Release", MediaManager::endpointReleased,
         nullptr, nullptr);
 
     if (res < 0) {
-      ALOGD(LOGTAG "Could not call Release: %d - %s\n", -res, strerror(-res));
+      ADK_LOG_NOTICE(LOGTAG "Could not call Release: %d - %s\n", -res,
+                     strerror(-res));
       // Endpoint probably exited without waiting for Release(), continue
     }
   }
@@ -453,16 +458,16 @@ void MediaManager::releaseMediaEndPoint(MediaEndPoint *endpoint) {
 int MediaManager::endpointReleased(sd_bus_message *reply, void *userdata,
                                    sd_bus_error *ret_error) {
   if (sd_bus_error_is_set(ret_error)) {
-    ALOGD(LOGTAG "DBus error calling Release: %d - %s\n",
-          sd_bus_error_get_errno(ret_error), ret_error->name);
+    ADK_LOG_NOTICE(LOGTAG "DBus error calling Release: %d - %s\n",
+                   sd_bus_error_get_errno(ret_error), ret_error->name);
     return sd_bus_error_get_errno(ret_error);
   }
 
   const sd_bus_error *reply_error = sd_bus_message_get_error(reply);
   if (sd_bus_error_is_set(reply_error)) {
-    ALOGW(LOGTAG "Release() reply error: %d - %s (%s)\n",
-          sd_bus_error_get_errno(reply_error), reply_error->name,
-          reply_error->message);
+    ADK_LOG_WARNING(LOGTAG "Release() reply error: %d - %s (%s)\n",
+                    sd_bus_error_get_errno(reply_error), reply_error->name,
+                    reply_error->message);
     return sd_bus_error_get_errno(reply_error);
   }
 
@@ -481,7 +486,7 @@ void MediaManager::endpointRequestFree(MediaEndPointRequest *request) {
 void MediaManager::mediaEndPointCancel(MediaEndPointRequest *request) {
   MediaEndPoint *endpoint = request->endpoint;
 
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
 
   if (request->slot) {
     sd_bus_slot_unref(request->slot);
@@ -496,14 +501,14 @@ void MediaManager::mediaEndPointCancel(MediaEndPointRequest *request) {
 
 // Cancels all pending requests from this endpoint
 void MediaManager::mediaEndPointCancelAll(MediaEndPoint *endpoint) {
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   while (endpoint->requests.size() != 0) {
     mediaEndPointCancel(*endpoint->requests.begin());
   }
 }
 
 void MediaManager::mediaEndPointDestroy(MediaEndPoint *endpoint) {
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   mediaEndPointCancelAll(endpoint);
 
   sd_bus_track_unref(endpoint->sd_watch);
@@ -545,12 +550,14 @@ bool MediaManager::mediaEndPointCreate(const char *sender, const char *path,
   int res = sd_bus_track_new(g_sdbus, &(endpoint->sd_watch),
                              MediaManager::sd_mediaEndPointExit, endpoint);
   if (res < 0) {
-    ALOGE(LOGTAG "Failed to create tracker: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG "Failed to create tracker: %d - %s\n", -res,
+                  strerror(-res));
     return false;
   }
   res = sd_bus_track_add_name(endpoint->sd_watch, sender);
   if (res < 0) {
-    ALOGE(LOGTAG "Failed to track name: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG "Failed to track name: %d - %s\n", -res,
+                  strerror(-res));
     return false;
   }
 
@@ -561,27 +568,30 @@ bool MediaManager::mediaEndPointCreate(const char *sender, const char *path,
   btav_codec_configuration_t codec_config;
   if (!getCodecConfigFromCapabilities(codec, capabilities, size,
                                       codec_config)) {
-    ALOGE(LOGTAG "%s: Could not parse codec capabilities\n", __func__);
+    ADK_LOG_ERROR(LOGTAG "%s: Could not parse codec capabilities\n", __func__);
     return false;
   }
 
   if (pMediaManagerObj->m_ad2pSinkService &&
       endpoint->uuid.compare(A2DPSinkService::LOCAL_UUID) == 0) {
     if (!pMediaManagerObj->m_ad2pSinkService->addCodec(codec_config)) {
-      ALOGE(LOGTAG "%s: Could not add a2dp sink codec %u\n", __func__, codec);
+      ADK_LOG_ERROR(LOGTAG "%s: Could not add a2dp sink codec %u\n", __func__,
+                    codec);
       return false;
     }
     pMediaManagerObj->m_ad2pSinkService->updateSupportedCodecs();
   } else if (pMediaManagerObj->m_ad2pSourceService &&
              endpoint->uuid.compare(A2DPSourceService::LOCAL_UUID) == 0) {
     if (!pMediaManagerObj->m_ad2pSourceService->addCodec(codec_config)) {
-      ALOGE(LOGTAG "%s: Could not add a2dp source codec %u\n", __func__, codec);
+      ADK_LOG_ERROR(LOGTAG "%s: Could not add a2dp source codec %u\n", __func__,
+                    codec);
       return false;
     }
     pMediaManagerObj->m_ad2pSourceService->updateSupportedCodecs();
   }
 
-  ALOGD(LOGTAG " Endpoint registered: sender=%s path=%s\n", sender, path);
+  ADK_LOG_NOTICE(LOGTAG " Endpoint registered: sender=%s path=%s\n", sender,
+                 path);
   return true;
 }
 
@@ -749,12 +759,12 @@ bool MediaManager::sendSetConfiguration(MediaEndPoint *endpoint,
   const char *selfName;
 
   if (!endpoint) {
-    ALOGD(LOGTAG " %s endpoint is not present\n", __func__);
+    ADK_LOG_NOTICE(LOGTAG " %s endpoint is not present\n", __func__);
     goto done;
   }
 
-  ALOGD(LOGTAG " %s set_configuration sender %s path %s \n", __func__,
-        endpoint->sender.c_str(), endpoint->path.c_str());
+  ADK_LOG_NOTICE(LOGTAG " %s set_configuration sender %s path %s \n", __func__,
+                 endpoint->sender.c_str(), endpoint->path.c_str());
 
   request = new MediaEndPointRequest();
   request->endpoint = endpoint;
@@ -765,8 +775,8 @@ bool MediaManager::sendSetConfiguration(MediaEndPoint *endpoint,
 
   res = sd_bus_get_unique_name(g_sdbus, &selfName);
   if (res < 0) {
-    ALOGE(LOGTAG " %s Failed to get own name: %d - %s\n", __func__, -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " %s Failed to get own name: %d - %s\n", __func__,
+                  -res, strerror(-res));
     goto done;
   }
 
@@ -774,15 +784,15 @@ bool MediaManager::sendSetConfiguration(MediaEndPoint *endpoint,
       g_sdbus, &m, selfName, endpoint->transport->getTransportPath().c_str(),
       "org.freedesktop.DBus.Properties", "GetAll");
   if (res < 0) {
-    ALOGE(LOGTAG " %s Failed to allocate message: %d - %s\n", __func__, -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " %s Failed to allocate message: %d - %s\n", __func__,
+                  -res, strerror(-res));
     goto done;
   }
   res = sd_bus_message_append_basic(m, SD_BUS_TYPE_STRING,
                                     "org.bluez.MediaTransport1");
   if (res < 0) {
-    ALOGE(LOGTAG " %s Failed to set parameter: %d - %s\n", __func__, -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " %s Failed to set parameter: %d - %s\n", __func__,
+                  -res, strerror(-res));
     goto done;
   }
 
@@ -790,8 +800,8 @@ bool MediaManager::sendSetConfiguration(MediaEndPoint *endpoint,
                           MediaManager::sendSetConfiguration_1, request,
                           REQUEST_TIMEOUT * 1000);
   if (res < 0) {
-    ALOGE(LOGTAG " %s Failed to call D-Bus function: %d - %s\n", __func__ - res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " %s Failed to call D-Bus function: %d - %s\n",
+                  __func__ - res, strerror(-res));
     goto done;
   }
 
@@ -816,8 +826,8 @@ int MediaManager::sendSetConfiguration_1(sd_bus_message *reply, void *userdata,
   const sd_bus_error *reply_error = nullptr;
 
   if (sd_bus_error_is_set(ret_error)) {
-    ALOGD(LOGTAG " %s Failed to get conf properties: %s\n", __func__,
-          ret_error->name);
+    ADK_LOG_NOTICE(LOGTAG " %s Failed to get conf properties: %s\n", __func__,
+                   ret_error->name);
     res = sd_bus_error_get_errno(ret_error);
 
     /* Clear endpoint configuration in case of NO_REPLY error */
@@ -833,8 +843,8 @@ int MediaManager::sendSetConfiguration_1(sd_bus_message *reply, void *userdata,
   }
   reply_error = sd_bus_message_get_error(reply);
   if (sd_bus_error_is_set(reply_error)) {
-    ALOGE(LOGTAG " %s Endpoint replied with an error: %s (%s)\n", __func__,
-          reply_error->name, reply_error->message);
+    ADK_LOG_ERROR(LOGTAG " %s Endpoint replied with an error: %s (%s)\n",
+                  __func__, reply_error->name, reply_error->message);
     res = sd_bus_error_get_errno(reply_error);
     goto done;
   }
@@ -843,8 +853,8 @@ int MediaManager::sendSetConfiguration_1(sd_bus_message *reply, void *userdata,
       g_sdbus, &m, endpoint->sender.c_str(), endpoint->path.c_str(),
       MEDIA_ENDPOINT_INTERFACE, "SetConfiguration");
   if (res < 0) {
-    ALOGE(LOGTAG " %s Couldn't allocate message: %d - %s\n", __func__, -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " %s Couldn't allocate message: %d - %s\n", __func__,
+                  -res, strerror(-res));
     goto done;
   }
 
@@ -852,15 +862,15 @@ int MediaManager::sendSetConfiguration_1(sd_bus_message *reply, void *userdata,
       m, SD_BUS_TYPE_OBJECT_PATH,
       endpoint->transport->getTransportPath().c_str());
   if (res < 0) {
-    ALOGE(LOGTAG " %s Failed to set parameter: %d - %s\n", __func__, -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " %s Failed to set parameter: %d - %s\n", __func__,
+                  -res, strerror(-res));
     goto done;
   }
 
   res = sd_bus_message_copy(m, reply, true);
   if (res < 0) {
-    ALOGE(LOGTAG " %s Failed to copy configuration: %d - %s\n", __func__, -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " %s Failed to copy configuration: %d - %s\n",
+                  __func__, -res, strerror(-res));
     goto done;
   }
 
@@ -868,8 +878,8 @@ int MediaManager::sendSetConfiguration_1(sd_bus_message *reply, void *userdata,
                           MediaManager::sendSetConfiguration_2, request,
                           REQUEST_TIMEOUT * 1000);
   if (res < 0) {
-    ALOGE(LOGTAG " %s Failed to set configuration: %d - %s\n", __func__, -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " %s Failed to set configuration: %d - %s\n", __func__,
+                  -res, strerror(-res));
     goto done;
   }
 
@@ -895,8 +905,8 @@ int MediaManager::sendSetConfiguration_2(sd_bus_message *m, void *userdata,
   MediaEndPoint *endpoint = request->endpoint;
 
   if (sd_bus_error_is_set(ret_error)) {
-    ALOGD(LOGTAG " %s Endpoint replied with an error: %s", __func__,
-          ret_error->name);
+    ADK_LOG_NOTICE(LOGTAG " %s Endpoint replied with an error: %s", __func__,
+                   ret_error->name);
 
     /* Clear endpoint configuration in case of NO_REPLY error */
     if (strcmp(ret_error->name, SD_BUS_ERROR_NO_REPLY) == 0) {
@@ -911,8 +921,8 @@ int MediaManager::sendSetConfiguration_2(sd_bus_message *m, void *userdata,
     goto done;
   }
 
-  ALOGD(LOGTAG " %s set_configuration done\n", __func__,
-        endpoint->sender.c_str(), endpoint->path.c_str());
+  ADK_LOG_NOTICE(LOGTAG " %s set_configuration done\n", __func__,
+                 endpoint->sender.c_str(), endpoint->path.c_str());
 
 done:
   if (request->cb) {
@@ -927,10 +937,10 @@ done:
 
 // Returns true on success, false on failure
 bool MediaManager::registerMediaInterface(void) {
-  ALOGD(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
 
   if (!g_sdbus) {
-    ALOGE(LOGTAG " Dbus connection to system bus is not available\n");
+    ADK_LOG_ERROR(LOGTAG " Dbus connection to system bus is not available\n");
     return false;
   }
 
@@ -954,18 +964,18 @@ bool MediaManager::registerMediaInterface(void) {
   int res = sd_bus_add_object_vtable(g_sdbus, &m_sdbusSlot, ADAPTER_PATH,
                                      MEDIA_INTERFACE, sSdMediaMethods, this);
   if (res < 0) {
-    ALOGD(LOGTAG "interface init failed on path %s: %d - %s\n", ADAPTER_PATH,
-          -res, strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "interface init failed on path %s: %d - %s\n",
+                   ADAPTER_PATH, -res, strerror(-res));
     return false;
   }
 
-  ALOGD(LOGTAG " <--%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
   return true;
 }
 
 // Returns true on sucess and false on failure
 void MediaManager::unRegisterMediaInterface() {
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   sd_bus_slot_unref(m_sdbusSlot);
   m_sdbusSlot = nullptr;
 }
@@ -979,17 +989,17 @@ MediaManager::MediaManager(A2DPSinkService *ad2pSinkService,
       m_avrcpTgService(avrcpTgService),
       m_sdbusSlot(nullptr) {
   if (!registerMediaInterface()) {
-    ALOGE(LOGTAG " Could not register Media Interface\n");
+    ADK_LOG_ERROR(LOGTAG " Could not register Media Interface\n");
   }
   // Initialise global reference to media manager for dbus callbacks
   g_MediaManager = this;
 
-  ALOGD(LOGTAG " MediaManager is created\n");
+  ADK_LOG_NOTICE(LOGTAG " MediaManager is created\n");
 }
 
 // Destructor
 MediaManager::~MediaManager() {
-  ALOGD(LOGTAG " ~MediaManager");
+  ADK_LOG_NOTICE(LOGTAG " ~MediaManager");
   unRegisterMediaInterface();
   m_EndPointsList.clear();  // TODO: leak?
   g_MediaManager = nullptr;
@@ -1000,12 +1010,12 @@ int MediaManager::sd_mediaEndPointExit(sd_bus_track *track, void *userdata) {
   MediaEndPoint *endpoint = static_cast<MediaEndPoint *>(userdata);
   MediaManager *pMediaManager = g_MediaManager;
 
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   sd_bus_track_unref(endpoint->sd_watch);
   endpoint->sd_watch = nullptr;
 
-  ALOGD(LOGTAG " Endpoint unregistered: sender=%s path=%s",
-        endpoint->sender.c_str(), endpoint->path.c_str());
+  ADK_LOG_NOTICE(LOGTAG " Endpoint unregistered: sender=%s path=%s",
+                 endpoint->sender.c_str(), endpoint->path.c_str());
 
   // Remove this endpoint from the object database
   pMediaManager->m_EndPointsList.erase(endpoint);
@@ -1030,7 +1040,7 @@ void MediaManager::setConfigurationCallBack(MediaEndPoint *endpoint, int ret,
                                             void *user_data) {
   // Place holder for any activitiy that follows set config
   // empty as of now
-  ALOGD(LOGTAG " --%s (Status: %d)\n", __func__, ret);
+  ADK_LOG_NOTICE(LOGTAG " --%s (Status: %d)\n", __func__, ret);
 }
 
 // TRUE if processing of set configuration is successful, otherwise false
@@ -1039,19 +1049,21 @@ bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
 
   // Get the endpoint corresponding to this type
   for (const auto &iter : m_EndPointsList) {
-    ALOGV(LOGTAG " setConfiguration, endpoint uuid %s, service uuid %s \n",
-          iter->uuid.c_str(), (transport->getUUID()).c_str());
+    ADK_LOG_DEBUG(LOGTAG
+                  " setConfiguration, endpoint uuid %s, service uuid %s \n",
+                  iter->uuid.c_str(), (transport->getUUID()).c_str());
     if ((iter->codec == transport->getCodec()) &&
         (iter->uuid.compare(transport->getUUID()) == 0)) {
-      ALOGV(LOGTAG " -->%s Found endpoint for codecType %d (%s)\n", __func__,
-            transport->getCodec(), getCodecName(transport->getCodec()));
+      ADK_LOG_DEBUG(LOGTAG " -->%s Found endpoint for codecType %d (%s)\n",
+                    __func__, transport->getCodec(),
+                    getCodecName(transport->getCodec()));
       endpoint = iter;
       break;
     }
   }
 
   if (!endpoint) {
-    ALOGD(LOGTAG " -->%s No matching endpoint is found\n", __func__);
+    ADK_LOG_NOTICE(LOGTAG " -->%s No matching endpoint is found\n", __func__);
     return false;
   }
 
@@ -1060,7 +1072,7 @@ bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
   // Call setconfig
   if (!sendSetConfiguration(endpoint, MediaManager::setConfigurationCallBack,
                             nullptr)) {
-    ALOGD(LOGTAG " <--%s set Configuration fails \n", __func__);
+    ADK_LOG_NOTICE(LOGTAG " <--%s set Configuration fails \n", __func__);
     endpoint->transport = nullptr;
     return false;
   }
@@ -1070,15 +1082,15 @@ bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
 // TRUE if processing of set configuration is successful, otherwise false
 bool MediaManager::findAndClearConfiguration(uint8_t codecType,
                                              const std::string &uuid) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
   MediaEndPoint *endpoint = nullptr;
 
   // Get the endpoint corresponding to this type
   for (const auto &iter : m_EndPointsList) {
     if ((iter->codec == codecType) && (iter->uuid.compare(uuid) == 0)) {
-      ALOGD(LOGTAG " %s Found endpoint for codecType %d (%s)\n", __func__,
-            codecType, getCodecName(codecType));
+      ADK_LOG_NOTICE(LOGTAG " %s Found endpoint for codecType %d (%s)\n",
+                     __func__, codecType, getCodecName(codecType));
       endpoint = iter;
       break;
     }
@@ -1092,19 +1104,19 @@ bool MediaManager::findAndClearConfiguration(uint8_t codecType,
 }
 
 void MediaManager::updateCodecsList() {
-  ALOGD(LOGTAG " --%s \n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s \n", __func__);
 
   bool a2dp_sink_endpoint_available = false;
   bool a2dp_source_endpoint_available = false;
 
   for (const auto &endpoint : m_EndPointsList) {
     if (endpoint->uuid.compare(A2DPSinkService::LOCAL_UUID) == 0) {
-      ALOGV(LOGTAG " ---- a2dpsink endpoint codec %u: %s\n", endpoint->codec,
-            getCodecName(endpoint->codec));
+      ADK_LOG_DEBUG(LOGTAG " ---- a2dpsink endpoint codec %u: %s\n",
+                    endpoint->codec, getCodecName(endpoint->codec));
       a2dp_sink_endpoint_available = true;
     } else if (endpoint->uuid.compare(A2DPSourceService::LOCAL_UUID) == 0) {
-      ALOGV(LOGTAG " ---- a2dpsource endpoint codec %u: %s\n", endpoint->codec,
-            getCodecName(endpoint->codec));
+      ADK_LOG_DEBUG(LOGTAG " ---- a2dpsource endpoint codec %u: %s\n",
+                    endpoint->codec, getCodecName(endpoint->codec));
       a2dp_source_endpoint_available = true;
     }
   }
@@ -1126,37 +1138,39 @@ int MediaManager::sd_registerEndpoint(sd_bus_message *m, void *userdata,
   const uint8_t *capabilities;
   MediaManager *pMediaManagerObj = g_MediaManager;
   size_t size = 0;
-  ALOGD(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
 
   sender = sd_bus_message_get_sender(m);
 
   int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
   if (res < 0) {
-    ALOGD(LOGTAG "Invalid args\n");
+    ADK_LOG_NOTICE(LOGTAG "Invalid args\n");
     return bt_error_invalid_args(ret_error);
   }
 
   if (mediaFindEndPoint(sender, path, nullptr)) {
-    ALOGD(LOGTAG "Endpoint for %s (%s) already exists\n", path, sender);
+    ADK_LOG_NOTICE(LOGTAG "Endpoint for %s (%s) already exists\n", path,
+                   sender);
     return bt_error_already_exists(ret_error);
   }
 
   if (sd_parseEndPointProperties(m, ret_error, &uuid, &delay_reporting, &codec,
                                  &capabilities, &size) < 0) {
-    ALOGD(LOGTAG "Failed to parse\n");
+    ADK_LOG_NOTICE(LOGTAG "Failed to parse\n");
     return -1;
   }
 
-  ALOGD(LOGTAG
-        " registerEndpoint : Sender %s, Path: %s, UUID: %s , codec: %x (%s)\n",
-        sender, path, uuid, codec, getCodecName(codec));
+  ADK_LOG_NOTICE(
+      LOGTAG
+      " registerEndpoint : Sender %s, Path: %s, UUID: %s , codec: %x (%s)\n",
+      sender, path, uuid, codec, getCodecName(codec));
 
   if (!mediaEndPointCreate(sender, path, uuid, delay_reporting, codec,
                            capabilities, size)) {
     return bt_error_not_available(ret_error);
   }
 
-  ALOGD(LOGTAG " <--%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
   // To reply nothing :-)
   return sd_bus_reply_method_return(m, nullptr);
 }
@@ -1166,7 +1180,7 @@ int MediaManager::sd_unregisterEndpoint(sd_bus_message *m, void *userdata,
   MediaEndPoint *endpoint = nullptr;
   const char *sender, *path;
   MediaManager *pMediaManagerObj = g_MediaManager;
-  ALOGD(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
 
   int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
   if (res < 0) {
@@ -1180,13 +1194,13 @@ int MediaManager::sd_unregisterEndpoint(sd_bus_message *m, void *userdata,
   }
 
   releaseMediaEndPoint(endpoint);
-  ALOGD(LOGTAG " <--%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
   return sd_bus_reply_method_return(m, nullptr);
 }
 
 int MediaManager::sd_registerPlayer(sd_bus_message *m, void *userdata,
                                     sd_bus_error *ret_error) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
   MediaManager *pMediaManagerObj = g_MediaManager;
   const char *sender, *path, *uuid;
@@ -1195,12 +1209,13 @@ int MediaManager::sd_registerPlayer(sd_bus_message *m, void *userdata,
 
   int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
   if (res < 0) {
-    ALOGD(LOGTAG "Invalid args\n");
+    ADK_LOG_NOTICE(LOGTAG "Invalid args\n");
     return bt_error_invalid_args(ret_error);
   }
 
   if (mediaFindPlayer(sender, path)) {
-    ALOGE(LOGTAG "Found! Player for %s (%s) already exists!\n", path, sender);
+    ADK_LOG_ERROR(LOGTAG "Found! Player for %s (%s) already exists!\n", path,
+                  sender);
     return bt_error_already_exists(ret_error);
   }
 
@@ -1210,7 +1225,7 @@ int MediaManager::sd_registerPlayer(sd_bus_message *m, void *userdata,
   }
 
   if (parsePlayerProperties(mp, m, ret_error) < 0) {
-    ALOGD(LOGTAG "Failed to parse\n");
+    ADK_LOG_NOTICE(LOGTAG "Failed to parse\n");
     return -1;
   }
 
@@ -1219,7 +1234,7 @@ int MediaManager::sd_registerPlayer(sd_bus_message *m, void *userdata,
 
 int MediaManager::sd_unregisterPlayer(sd_bus_message *m, void *userdata,
                                       sd_bus_error *ret_error) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   MediaMPRISPlayer *player = nullptr;
   const char *sender, *path;
   MediaManager *pMediaManagerObj = g_MediaManager;
@@ -1237,7 +1252,7 @@ int MediaManager::sd_unregisterPlayer(sd_bus_message *m, void *userdata,
 
   removeMediaPlayer(player);
 
-  ALOGD(LOGTAG " <--%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
 
   return sd_bus_reply_method_return(m, nullptr);
 }
@@ -1263,7 +1278,7 @@ MediaMPRISPlayer *MediaManager::mediaFindPlayer(const char *sender,
 
 MediaMPRISPlayer *MediaManager::mediaPlayerCreate(const char *sender,
                                                   const char *path) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
   MediaMPRISPlayer *player;
   MediaManager *pMediaManagerObj = g_MediaManager;
@@ -1278,12 +1293,14 @@ MediaMPRISPlayer *MediaManager::mediaPlayerCreate(const char *sender,
   int res = sd_bus_track_new(g_sdbus, &(player->sd_watch),
                              MediaManager::sd_mediaPlayerExit, player);
   if (res < 0) {
-    ALOGE(LOGTAG "Failed to create tracker: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG "Failed to create tracker: %d - %s\n", -res,
+                  strerror(-res));
     return nullptr;
   }
   res = sd_bus_track_add_name(player->sd_watch, sender);
   if (res < 0) {
-    ALOGE(LOGTAG "Failed to track name: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG "Failed to track name: %d - %s\n", -res,
+                  strerror(-res));
     return nullptr;
   }
   std::string properties_match = "type='signal',"
@@ -1312,14 +1329,15 @@ MediaMPRISPlayer *MediaManager::mediaPlayerCreate(const char *sender,
   // Add player to the media manager object database
   pMediaManagerObj->m_PlayerList.insert(player);
 
-  ALOGD(LOGTAG " Player registered: sender=%s path=%s\n", sender, path);
+  ADK_LOG_NOTICE(LOGTAG " Player registered: sender=%s path=%s\n", sender,
+                 path);
   return player;
 }
 
 int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
                                         sd_bus_message *m,
                                         sd_bus_error *ret_error) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   char type;
   const char *contents;
   bool has_properties = false;
@@ -1345,8 +1363,8 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       return bt_error_failed(ret_error);
     }
     if (res == 0) {
-      if (!has_properties){
-        ALOGI(LOGTAG "MPRIS player registered without properties!\n");
+      if (!has_properties) {
+        ADK_LOG_INFO(LOGTAG "MPRIS player registered without properties!\n");
       }
       break;
     }
@@ -1474,7 +1492,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       }
 
       mpris->volume = doubleproperty;
-      ALOGD(LOGTAG "%d\n", mpris->volume);
+      ADK_LOG_NOTICE(LOGTAG "%d\n", mpris->volume);
 
       res = sd_bus_message_exit_container(m);
       if (res < 0) {
@@ -1496,20 +1514,21 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
 }
 
 int MediaManager::sd_playerRequestCompleted(sd_bus_message *reply, void *userdata,
-                                   sd_bus_error *ret_error) {
-  ALOGD(LOGTAG "%s\n", __func__);
+                                            sd_bus_error *ret_error) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
   if (sd_bus_error_is_set(ret_error)) {
-    ALOGD(LOGTAG "DBus error completing MPRIS Player request: %d - %s\n",
-          sd_bus_error_get_errno(ret_error), ret_error->name);
+    ADK_LOG_NOTICE(LOGTAG
+                   "DBus error completing MPRIS Player request: %d - %s\n",
+                   sd_bus_error_get_errno(ret_error), ret_error->name);
     return sd_bus_error_get_errno(ret_error);
   }
 
   const sd_bus_error *reply_error = sd_bus_message_get_error(reply);
   if (sd_bus_error_is_set(reply_error)) {
-    ALOGW(LOGTAG "Player Request() %d reply error: %d - %s (%s)\n",
-          sd_bus_error_get_errno(reply_error), reply_error->name,
-          reply_error->message);
+    ADK_LOG_WARNING(LOGTAG "Player Request() %d reply error: %d - %s (%s)\n",
+                    sd_bus_error_get_errno(reply_error), reply_error->name,
+                    reply_error->message);
     return sd_bus_error_get_errno(reply_error);
   }
 
@@ -1518,12 +1537,12 @@ int MediaManager::sd_playerRequestCompleted(sd_bus_message *reply, void *userdat
 
 int MediaManager::sd_playerPropertiesChanged(sd_bus_message *m, void *userdata,
                                    sd_bus_error *ret_error) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
   if (!sd_bus_message_is_signal(m,
               "org.freedesktop.DBus.Properties",
               "PropertiesChanged")) {
-    ALOGE(LOGTAG "-- this is not a PropertiesChanged signal\n");
+    ADK_LOG_ERROR(LOGTAG "-- this is not a PropertiesChanged signal\n");
 
     return 0;
   }
@@ -1533,19 +1552,19 @@ int MediaManager::sd_playerPropertiesChanged(sd_bus_message *m, void *userdata,
   MediaMPRISPlayer *player = mediaFindPlayer(sender, path);
 
   if (!player) {
-    ALOGD(LOGTAG "Player for %s (%s) does not exists\n", path, sender);
+    ADK_LOG_NOTICE(LOGTAG "Player for %s (%s) does not exists\n", path, sender);
     return bt_error_does_not_exist(ret_error);
   }
 
   // First read string "org.mpris.MediaPlayer2.Player"
   int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &path);
   if (res < 0) {
-    ALOGD(LOGTAG "Invalid args\n");
+    ADK_LOG_NOTICE(LOGTAG "Invalid args\n");
     return bt_error_invalid_args(ret_error);
   }
 
   if (parsePlayerProperties(player, m, ret_error) < 0) {
-    ALOGD(LOGTAG "Failed to parse\n");
+    ADK_LOG_NOTICE(LOGTAG "Failed to parse\n");
     return -1;
   }
   
@@ -1554,12 +1573,12 @@ int MediaManager::sd_playerPropertiesChanged(sd_bus_message *m, void *userdata,
 
 int MediaManager::sd_playerSeekedSignal(sd_bus_message *m, void *userdata,
                                    sd_bus_error *ret_error) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
   if (!sd_bus_message_is_signal(m,
               "org.mpris.MediaPlayer2.Player",
               "Seeked")) {
-    ALOGE(LOGTAG "-- this is not a Seeked signal\n");
+    ADK_LOG_ERROR(LOGTAG "-- this is not a Seeked signal\n");
     return 0;
   }
 
@@ -1568,13 +1587,13 @@ int MediaManager::sd_playerSeekedSignal(sd_bus_message *m, void *userdata,
   MediaMPRISPlayer *player = mediaFindPlayer(sender, path);
 
   if (!player) {
-    ALOGD(LOGTAG "Player for %s (%s) does not exists\n", path, sender);
+    ADK_LOG_NOTICE(LOGTAG "Player for %s (%s) does not exists\n", path, sender);
     return bt_error_does_not_exist(ret_error);
   } else {
     int64_t position;
     int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_INT64, &position);
     if (res < 0) {
-      ALOGD(LOGTAG "Invalid args\n");
+      ADK_LOG_NOTICE(LOGTAG "Invalid args\n");
       return bt_error_invalid_args(ret_error);
     }
     player->Seeked(position);
@@ -1582,7 +1601,7 @@ int MediaManager::sd_playerSeekedSignal(sd_bus_message *m, void *userdata,
 }
 
 void MediaManager::removeMediaPlayer(MediaMPRISPlayer *player) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   MediaManager *pMediaManagerObj = g_MediaManager;
 
   if (pMediaManagerObj->m_avrcpTgService) {
@@ -1599,12 +1618,12 @@ int MediaManager::sd_mediaPlayerExit(sd_bus_track *track, void *userdata) {
   MediaMPRISPlayer *player = static_cast<MediaMPRISPlayer *>(userdata);
   MediaManager *pMediaManager = g_MediaManager;
 
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   sd_bus_track_unref(player->sd_watch);
   player->sd_watch = nullptr;
 
-  ALOGV(LOGTAG " -- sender=%s path=%s", player->sender.c_str(),
-        player->path.c_str());
+  ADK_LOG_DEBUG(LOGTAG " -- sender=%s path=%s", player->sender.c_str(),
+                player->path.c_str());
 
   // Remove this player from MediaManager database
   pMediaManager->m_PlayerList.erase(player);
@@ -1618,71 +1637,83 @@ int MediaManager::sd_mediaPlayerExit(sd_bus_track *track, void *userdata) {
 /***** MPRIS client *****/
 
 void MediaMPRISPlayer::Play() {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   if (canPlay && canControl && sd_watch) {
-    ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Play()\n");
+    ADK_LOG_INFO(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Play()\n");
     int res = sd_bus_call_method_async(
         g_sdbus, nullptr, sender.c_str(), path.c_str(),
-        MEDIA_MPRIS_PLAYER_INTERFACE, "Play", MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Play",
+		MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
     if (res < 0) {
-      ALOGD(LOGTAG "Could not call Play: %d - %s\n", -res, strerror(-res));
+      ADK_LOG_NOTICE(LOGTAG "Could not call Play: %d - %s\n", -res,
+                     strerror(-res));
     }
   }
 }
 
 void MediaMPRISPlayer::Stop() {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   if (canControl && sd_watch) {
-    ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Stop()\n");
+    ADK_LOG_INFO(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Stop()\n");
     int res = sd_bus_call_method_async(
         g_sdbus, nullptr, sender.c_str(), path.c_str(),
-        MEDIA_MPRIS_PLAYER_INTERFACE, "Stop", MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Stop",
+        MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
     if (res < 0) {
-      ALOGD(LOGTAG "Could not call Stop: %d - %s\n", -res, strerror(-res));
+      ADK_LOG_NOTICE(LOGTAG "Could not call Stop: %d - %s\n", -res,
+                     strerror(-res));
     }
   }
 }
 
 void MediaMPRISPlayer::Pause() {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   if (canPause && canControl && sd_watch) {
-    ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Pause()\n");
+    ADK_LOG_INFO(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Pause()\n");
     int res = sd_bus_call_method_async(
         g_sdbus, nullptr, sender.c_str(), path.c_str(),
-        MEDIA_MPRIS_PLAYER_INTERFACE, "Pause", MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Pause",
+        MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
     if (res < 0) {
-      ALOGD(LOGTAG "Could not call Pause: %d - %s\n", -res, strerror(-res));
+      ADK_LOG_NOTICE(LOGTAG "Could not call Pause: %d - %s\n", -res,
+                     strerror(-res));
     }
   }
 }
 
 void MediaMPRISPlayer::Next() {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   if (canGoNext && canControl && sd_watch) {
-    ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Next()\n");
+    ADK_LOG_INFO(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Next()\n");
     int res = sd_bus_call_method_async(
         g_sdbus, nullptr, sender.c_str(), path.c_str(),
-        MEDIA_MPRIS_PLAYER_INTERFACE, "Next", MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Next",
+        MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
     if (res < 0) {
-      ALOGD(LOGTAG "Could not call Next: %d - %s\n", -res, strerror(-res));
+      ADK_LOG_NOTICE(LOGTAG "Could not call Next: %d - %s\n", -res,
+                     strerror(-res));
     }
   }
 }
 
 void MediaMPRISPlayer::Previous() {
-  ALOGD(LOGTAG "%s in sender %s in path %s \n", __func__,sender.c_str(),path.c_str());
+  ADK_LOG_NOTICE(LOGTAG "%s in sender %s in path %s \n", __func__,
+                 sender.c_str(), path.c_str());
   if (canGoPrevious && canControl && sd_watch) {
-    ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Previous()\n");
+    ADK_LOG_INFO(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE
+                        ".Previous()\n");
     int res = sd_bus_call_method_async(
         g_sdbus, nullptr, sender.c_str(), path.c_str(),
-        MEDIA_MPRIS_PLAYER_INTERFACE, "Previous", MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Previous",
+        MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
     if (res < 0) {
-      ALOGD(LOGTAG "Could not call Previous: %d - %s\n", -res, strerror(-res));
+      ADK_LOG_NOTICE(LOGTAG "Could not call Previous: %d - %s\n", -res,
+                     strerror(-res));
     }
   }
 }
 
 void MediaMPRISPlayer::Seeked(int x) {
-  ALOGD(LOGTAG "%s %d\n", __func__, x);
+  ADK_LOG_NOTICE(LOGTAG "%s %d\n", __func__, x);
   // TODO: Needs to call setPlayPosition() in device ???
 }
