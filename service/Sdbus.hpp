@@ -43,7 +43,8 @@ static uint64_t get_timer_delay(uint64_t delay_us) {
   uint64_t usec;
   int res = sd_event_now(g_eventLoop, CLOCK_MONOTONIC, &usec);
   if (res < 0) {
-    ALOGE("Failed to get current time: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_ERROR("Failed to get current time: %d - %s\n", -res,
+                  strerror(-res));
     return UINT64_MAX;
   }
   usec += delay_us;

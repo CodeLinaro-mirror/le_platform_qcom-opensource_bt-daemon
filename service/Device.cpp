@@ -38,7 +38,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "Adapter.hpp"
 #include "AvrcpCTService.hpp"
 #include "AvrcpTGService.hpp"
-
 #include "Common.hpp"
 #include "Error.hpp"
 #include "MediaPlayer.hpp"
@@ -266,7 +265,8 @@ void Device::callCancelAuthAgent() {
 void Device::cancelAuthRequest(bool aborted) {
   if (!m_authReq) return;
 
-  ALOGI(LOGTAG "Canceling authentication request for %s", m_name.c_str());
+  ADK_LOG_INFO(LOGTAG "Canceling authentication request for %s",
+               m_name.c_str());
 
   if (!aborted) {
     callCancelAuthAgent();
@@ -291,7 +291,7 @@ int Device::sd_createBondReqExit(sd_bus_track *track, void *userdata) {
 void Device::updateConnection(bt_acl_state_t state) {
   // called upon acl status change callback for the device
   m_connected = state ? false : true;
-  ALOGD(LOGTAG "updateConnection : %d\n", m_connected);
+  ADK_LOG_NOTICE(LOGTAG "updateConnection : %d\n", m_connected);
   sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(), DEVICE_INTERFACE,
                                  "Connected", nullptr);
 }
@@ -345,11 +345,13 @@ int Device::sd_pairDevice(sd_bus_message *m, void *userdata,
   int res = sd_bus_track_new(g_sdbus, &(pDevice->m_bondReq->sd_listener),
                              Device::sd_createBondReqExit, pDevice);
   if (res < 0) {
-    ALOGW(LOGTAG "Failed to create tracker: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_WARNING(LOGTAG "Failed to create tracker: %d - %s\n", -res,
+                    strerror(-res));
   }
   res = sd_bus_track_add_name(pDevice->m_bondReq->sd_listener, sender);
   if (res < 0) {
-    ALOGW(LOGTAG "Failed to track name: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_WARNING(LOGTAG "Failed to track name: %d - %s\n", -res,
+                    strerror(-res));
   }
 
   // Initiate the Bonding of the device with the Adapter Associated
@@ -387,7 +389,7 @@ int Device::sd_cancelDevicePairing(sd_bus_message *m, void *userdata,
 }
 
 void Device::devRemoveConnection(const std::string &uuid) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   m_connectedUUIDs.erase(uuid);
   if (m_sd_disconnReq && (m_connectedUUIDs.empty() || (!m_disconnAll))) {
     sd_event_source_unref(m_disconnTimer);
@@ -402,7 +404,7 @@ void Device::devRemoveConnection(const std::string &uuid) {
 }
 
 uint32_t Device::removeBonding(sd_bus_message *m) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   return m_adapter->removeBond(&m_addr);
 }
 
@@ -430,8 +432,8 @@ void Device::setDisconnectReqTimer(sd_bus_message *msg) {
                                 get_timer_delay(ENABLE_TIMEOUT_DELAY), 0,
                                 Device::disconnTimerExpired, this);
     if (res < 0) {
-      ALOGW(LOGTAG "Failed to create connect timer: %d - %s\n", -res,
-            strerror(-res));
+      ADK_LOG_WARNING(LOGTAG "Failed to create connect timer: %d - %s\n", -res,
+                      strerror(-res));
     }
   }
 }
@@ -444,14 +446,14 @@ void Device::setConnectReqTimer(sd_bus_message *msg) {
                                 get_timer_delay(ENABLE_TIMEOUT_DELAY), 0,
                                 Device::connectTimerExpired, this);
     if (res < 0) {
-      ALOGW(LOGTAG "Failed to create connect timer: %d - %s\n", -res,
-            strerror(-res));
+      ADK_LOG_WARNING(LOGTAG "Failed to create connect timer: %d - %s\n", -res,
+                      strerror(-res));
     }
   }
 }
 
 void Device::setRemoveDeviceReqTimer(sd_bus_message *msg) {
-  ALOGD(LOGTAG "setRemoveDeviceReqTimer\n");
+  ADK_LOG_NOTICE(LOGTAG "setRemoveDeviceReqTimer\n");
   if (!m_sd_removeDeviceReq) {
     m_sd_removeDeviceReq = sd_bus_message_ref(msg);
 
@@ -460,14 +462,14 @@ void Device::setRemoveDeviceReqTimer(sd_bus_message *msg) {
                           get_timer_delay(REMOVEDEVICE_TIMEOUT_DELAY), 0,
                           Device::removeDeviceTimerExpired, this);
     if (res < 0) {
-      ALOGW(LOGTAG "Failed to create remove device timer: %d - %s\n", -res,
-            strerror(-res));
+      ADK_LOG_WARNING(LOGTAG "Failed to create remove device timer: %d - %s\n",
+                      -res, strerror(-res));
     }
   }
 }
 
 void Device::removeDeviceReqComplete() {
-  ALOGD(LOGTAG "removeDeviceReqComplete\n");
+  ADK_LOG_NOTICE(LOGTAG "removeDeviceReqComplete\n");
 
   if (m_sd_removeDeviceReq) {
     sd_event_source_unref(m_removeDeviceTimer);
@@ -512,7 +514,7 @@ int Device::connectTimerExpired(sd_event_source *s, uint64_t usec,
 
 int Device::removeDeviceTimerExpired(sd_event_source *s, uint64_t usec,
                                      void *userdata) {
-  ALOGD(LOGTAG "removeDeviceTimerExpired\n");
+  ADK_LOG_NOTICE(LOGTAG "removeDeviceTimerExpired\n");
   Device *pDev = static_cast<Device *>(userdata);
   if (pDev->m_sd_removeDeviceReq) {
     sd_event_source_unref(pDev->m_removeDeviceTimer);
@@ -528,7 +530,7 @@ int Device::removeDeviceTimerExpired(sd_event_source *s, uint64_t usec,
 int Device::sd_connect(sd_bus_message *m, void *userdata,
                        sd_bus_error *ret_error) {
   Device *pDev = static_cast<Device *>(userdata);
-  ALOGD(LOGTAG " Connect request\n");
+  ADK_LOG_NOTICE(LOGTAG " Connect request\n");
 
   if (pDev->m_sd_connectReq) {
     // Connection is in progress
@@ -540,7 +542,7 @@ int Device::sd_connect(sd_bus_message *m, void *userdata,
 int Device::sd_disconnect(sd_bus_message *m, void *userdata,
                           sd_bus_error *ret_error) {
   Device *pDev = static_cast<Device *>(userdata);
-  ALOGD(LOGTAG " Disconnect request\n");
+  ADK_LOG_NOTICE(LOGTAG " Disconnect request\n");
   if (pDev->m_sd_connectReq) {
     sd_event_source_unref(pDev->m_connectTimer);
     pDev->m_connectTimer = nullptr;
@@ -566,7 +568,7 @@ int Device::sd_connectProfile(sd_bus_message *m, void *userdata,
     return bt_error_invalid_args(ret_error);
   }
 
-  ALOGD(LOGTAG " Got Connect request for profile %s\n", uuid);
+  ADK_LOG_NOTICE(LOGTAG " Got Connect request for profile %s\n", uuid);
   return pDev->m_adapter->connectProfiles(pDev, m, uuid, ret_error);
 }
 
@@ -583,7 +585,7 @@ int Device::sd_disconnectProfile(sd_bus_message *m, void *userdata,
     return bt_error_invalid_args(ret_error);
   }
 
-  ALOGD(LOGTAG " Got disconnect request for profile %s\n", uuid);
+  ADK_LOG_NOTICE(LOGTAG " Got disconnect request for profile %s\n", uuid);
   pDev->m_disconnAll = false;
   return pDev->m_adapter->disconnectProfiles(pDev, m, uuid, ret_error);
 }
@@ -651,7 +653,7 @@ int Device::sd_propertyGetUuids(sd_bus *bus, const char *path,
                                 sd_bus_message *reply, void *userdata,
                                 sd_bus_error *ret_error) {
   Device *pDev = static_cast<Device *>(userdata);
-  ALOGD(LOGTAG " propertyGetUuids\n");
+  ADK_LOG_NOTICE(LOGTAG " propertyGetUuids\n");
 
   int res = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY,
                                           TYPE_TO_STR(SD_BUS_TYPE_STRING));
@@ -724,7 +726,7 @@ Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
 }
 
 Device::~Device() {
-  ALOGD(LOGTAG " Object Destroyed for %s\n", m_name.c_str());
+  ADK_LOG_NOTICE(LOGTAG " Object Destroyed for %s\n", m_name.c_str());
 
   freeAuthReq();
 
@@ -779,8 +781,8 @@ void Device::createDbusDeviceObject() {
   const char *adapter_path = m_adapter->getAdapterObjectPath();
   m_objPath = std::string(adapter_path) + "/dev_" + addrSr;
 
-  ALOGD(LOGTAG " Creating device object @ %s for %s \n", m_objPath.c_str(),
-        m_name.c_str());
+  ADK_LOG_NOTICE(LOGTAG " Creating device object @ %s for %s \n",
+                 m_objPath.c_str(), m_name.c_str());
 
   static const sd_bus_vtable sSdDeviceVTable[] = {
       SD_BUS_VTABLE_START(0),
@@ -822,22 +824,23 @@ void Device::createDbusDeviceObject() {
       sd_bus_add_object_vtable(g_sdbus, &m_sdbusDeviceIFSlot, m_objPath.c_str(),
                                DEVICE_INTERFACE, sSdDeviceVTable, this);
   if (res < 0) {
-    ALOGD(LOGTAG "interface init failed on path %s: %d - %s\n",
-          m_objPath.c_str(), -res, strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "interface init failed on path %s: %d - %s\n",
+                   m_objPath.c_str(), -res, strerror(-res));
     return;
   }
 
   res = sd_bus_emit_object_added(g_sdbus, m_objPath.c_str());
 
   if (res < 0) {
-    ALOGD(LOGTAG "object manager failed to signal new path %s: %d - %s\n",
-          m_objPath.c_str(), -res, strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG
+                   "object manager failed to signal new path %s: %d - %s\n",
+                   m_objPath.c_str(), -res, strerror(-res));
     return;
   }
 }
 
 void Device::createDbusMediaPlayerObject() {
-  ALOGD(LOGTAG "%s", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   if (!m_player) {
     m_player = std::make_shared<MediaPlayer>(this);
     if (!m_player->registerDeviceMediaPlayerObject()) {
@@ -847,14 +850,14 @@ void Device::createDbusMediaPlayerObject() {
 }
 
 void Device::updateDeviceProperties(const std::vector<BtProperty> &properties) {
-  ALOGD(LOGTAG "%s", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   bt_device_type_t bdType;
 
   int index;
   for (const BtProperty &property : properties) {
     switch (property.type) {
       case BT_PROPERTY_BDNAME:
-        ALOGI(LOGTAG " -- BT_PROPERTY_BDNAME\n");
+        ADK_LOG_INFO(LOGTAG " -- BT_PROPERTY_BDNAME\n");
         m_name =
             std::string(reinterpret_cast<const char *>(property.value.data()),
                         property.value.size());
@@ -862,19 +865,19 @@ void Device::updateDeviceProperties(const std::vector<BtProperty> &properties) {
                                        DEVICE_INTERFACE, "Name", nullptr);
         break;
       case BT_PROPERTY_CLASS_OF_DEVICE:
-        ALOGI(LOGTAG " -- BT_PROPERTY_CLASS_OF_DEVICE\n");
+        ADK_LOG_INFO(LOGTAG " -- BT_PROPERTY_CLASS_OF_DEVICE\n");
         memcpy(&m_cod, property.value.data(), property.value.size());
         sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(),
                                        DEVICE_INTERFACE, "Class", nullptr);
         break;
       case BT_PROPERTY_REMOTE_RSSI:
-        ALOGI(LOGTAG " -- BT_PROPERTY_REMOTE_RSSI\n");
+        ADK_LOG_INFO(LOGTAG " -- BT_PROPERTY_REMOTE_RSSI\n");
         memcpy(&m_rssi, property.value.data(), property.value.size());
         sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(),
                                        DEVICE_INTERFACE, "RSSI", nullptr);
         break;
       case BT_PROPERTY_REMOTE_FRIENDLY_NAME:
-        ALOGI(LOGTAG " -- BT_PROPERTY_REMOTE_FRIENDLY_NAME\n");
+        ADK_LOG_INFO(LOGTAG " -- BT_PROPERTY_REMOTE_FRIENDLY_NAME\n");
         m_aliasName =
             std::string(reinterpret_cast<const char *>(property.value.data()),
                         property.value.size());
@@ -882,11 +885,11 @@ void Device::updateDeviceProperties(const std::vector<BtProperty> &properties) {
                                        DEVICE_INTERFACE, "Alias", nullptr);
         break;
       case BT_PROPERTY_TYPE_OF_DEVICE:
-        ALOGI(LOGTAG " -- BT_PROPERTY_TYPE_OF_DEVICE\n");
+        ADK_LOG_INFO(LOGTAG " -- BT_PROPERTY_TYPE_OF_DEVICE\n");
         memcpy(&bdType, property.value.data(), property.value.size());
         break;
       case BT_PROPERTY_UUIDS: {
-        ALOGI(LOGTAG " -- BT_PROPERTY_UUIDS\n");
+        ADK_LOG_INFO(LOGTAG " -- BT_PROPERTY_UUIDS\n");
         m_uuids.clear();
         for (int i = 0; i < property.value.size() / 16; i++) {
           bluetooth::Uuid::UUID128Bit uuid;
@@ -907,10 +910,12 @@ AuthReq *Device::createAuthReq(auth_type_t type,
                                const std::shared_ptr<Agent> &agent) {
   AuthReq *pAuth;
 
-  ALOGD(LOGTAG " Requesting agent authentication for %s", m_name.c_str());
+  ADK_LOG_NOTICE(LOGTAG " Requesting agent authentication for %s",
+                 m_name.c_str());
 
   if (m_authReq) {
-    ALOGD(LOGTAG " Authentication already requested for %s", m_name.c_str());
+    ADK_LOG_NOTICE(LOGTAG " Authentication already requested for %s",
+                   m_name.c_str());
     return nullptr;
   }
 
@@ -1013,7 +1018,7 @@ void Device::deviceSspRequest(bt_ssp_variant_t pairingVariant,
         break;
     }
     if (err < 0) {
-      ALOGE(LOGTAG "Failed requesting authentication for ssp");
+      ADK_LOG_ERROR(LOGTAG "Failed requesting authentication for ssp");
       freeAuthReq();
     }
   } else {
@@ -1057,7 +1062,7 @@ void Device::deviceRequestPin(bool bSecure) {
     m_authReq = pAuth;
     err = agentRequestPincode(pAgent, Device::pincodeCb, this);
     if (err < 0) {
-      ALOGE(LOGTAG "Failed requesting authentication");
+      ADK_LOG_ERROR(LOGTAG "Failed requesting authentication");
       freeAuthReq();
     }
   } else {
@@ -1094,7 +1099,7 @@ void Device::setVolumeFromBt(uint16_t volume) {
 }
 
 void Device::setVolumeFromPlayer(uint16_t volume) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
   if (m_volume == volume) {
     return;
@@ -1110,7 +1115,7 @@ void Device::setVolumeFromPlayer(uint16_t volume) {
     // TODO: Review as part of overall implementation of Volume feature
     AvrcpTGService *avrcp = m_adapter->findConnectableService<AvrcpTGService>();
     if (avrcp) {
-      ALOGI(LOGTAG " -- AvrcpTGService->setVolume...\n");
+      ADK_LOG_INFO(LOGTAG " -- AvrcpTGService->setVolume...\n");
       // TODO: not checking error code, should setVolume be void instead?
       avrcp->setVolume(volume);
     }
@@ -1125,17 +1130,18 @@ void Device::setMetadata(const Metadata &metadata) {
   if (m_player) {
     m_player->metadataChanged();
   }
-  ALOGD(LOGTAG
-        "Item:\n"
-        "\tTitle: %s\n"
-        "\tArtist: %s\n"
-        "\tAlbum: %s\n"
-        "\tGenre: %s\n"
-        "\tTrack: %u/%u\n"
-        "\tDuration: %u\n",
-        m_metadata.title.c_str(), m_metadata.artist.c_str(),
-        m_metadata.album.c_str(), m_metadata.genre.c_str(), m_metadata.trackNum,
-        m_metadata.trackCount, m_metadata.duration);
+  ADK_LOG_NOTICE(LOGTAG
+                 "Item:\n"
+                 "\tTitle: %s\n"
+                 "\tArtist: %s\n"
+                 "\tAlbum: %s\n"
+                 "\tGenre: %s\n"
+                 "\tTrack: %u/%u\n"
+                 "\tDuration: %u\n",
+                 m_metadata.title.c_str(), m_metadata.artist.c_str(),
+                 m_metadata.album.c_str(), m_metadata.genre.c_str(),
+                 m_metadata.trackNum, m_metadata.trackCount,
+                 m_metadata.duration);
 }
 
 void Device::setEqualizerFromBt(Equalizer mode) {

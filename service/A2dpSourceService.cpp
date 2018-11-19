@@ -53,24 +53,24 @@ A2DPSourceService::A2DPSourceService(Adapter *pAdapter)
     : A2dpProfileService(pAdapter, LOCAL_UUID, REMOTE_UUID),
       m_btA2dpSourceIF(nullptr),
       m_btA2dpSourceVendorIF(nullptr) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   gA2dpSourceService = this;
 }
 
 A2DPSourceService::~A2DPSourceService() {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   disableService();
   gA2dpSourceService = nullptr;
 }
 
 void A2DPSourceService::enableService() {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // A2dpSrc service is enabled when the Adapter is powered up
 
   const bt_interface_t *pBtIf = m_adapter->getBtInterface();
   if (!pBtIf) {
     // Leaves state of this service as STOPPED to signal it is not ready ???
-    ALOGE(LOGTAG "enableService failed: no Bt interface\n");
+    ADK_LOG_ERROR(LOGTAG "enableService failed: no Bt interface\n");
     return;
   }
 
@@ -83,7 +83,8 @@ void A2DPSourceService::enableService() {
 
   if (!m_btA2dpSourceIF || !m_btA2dpSourceVendorIF) {
     // Leaves state of this service as STOPPED to signal it is not ready ???
-    ALOGE(LOGTAG "enableService failed: no bt a2dpsrc profile interface\n");
+    ADK_LOG_ERROR(LOGTAG
+                  "enableService failed: no bt a2dpsrc profile interface\n");
     return;
   }
 
@@ -91,7 +92,7 @@ void A2DPSourceService::enableService() {
       m_btA2dpSourceIF->init(&sBtA2dpSourceCbs, 1, m_codecList);
   if (status != BT_STATUS_SUCCESS) {
     // Leaves state of this service as STOPPED to signal it is not ready ???
-    ALOGE(LOGTAG "failed to init a2dpsrc profile: %d\n", status);
+    ADK_LOG_ERROR(LOGTAG "failed to init a2dpsrc profile: %d\n", status);
     return;
   }
 
@@ -103,17 +104,17 @@ void A2DPSourceService::enableService() {
       streamParam);
 
   if (status != BT_STATUS_SUCCESS) {
-    ALOGE(LOGTAG "failed to init A2DP source vendor: %d\n", status);
+    ADK_LOG_ERROR(LOGTAG "failed to init A2DP source vendor: %d\n", status);
     // Leaves state of this service as STOPPED to signal it is not ready ???
     return;
   }
 
   m_state = State::KRunning;
-  ALOGD(LOGTAG "enableService: running\n");
+  ADK_LOG_NOTICE(LOGTAG "enableService: running\n");
 }
 
 void A2DPSourceService::disableService() {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // A2dpSrc service will be disabled both on destruction
   // or when the Adapter is powered off
 
@@ -138,11 +139,11 @@ void A2DPSourceService::disableService() {
 }
 
 bool A2DPSourceService::connect(bt_bdaddr_t *devAddr) {
-  ALOGD(LOGTAG "%s - A2DP Source connection request", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s - A2DP Source connection request", __func__);
   if (m_deviceState == DeviceState::KConnected ||
       m_deviceState == DeviceState::KPending) {
-    ALOGD(LOGTAG " A2DP Source Active connection with %s\n",
-          m_devAddr.ToString().c_str());
+    ADK_LOG_NOTICE(LOGTAG " A2DP Source Active connection with %s\n",
+                   m_devAddr.ToString().c_str());
     // Do not send a new connection request, profile is already connected
     // or a connected request is already in progress.
     return false;
@@ -152,8 +153,9 @@ bool A2DPSourceService::connect(bt_bdaddr_t *devAddr) {
   // update the device connection state to pending
   if ((m_btA2dpSourceIF) &&
       (m_btA2dpSourceIF->connect(*devAddr) == BT_STATUS_SUCCESS)) {
-    ALOGD(LOGTAG " A2DP Source connection initiated with device with %s\n",
-          devAddr->ToString().c_str());
+    ADK_LOG_NOTICE(LOGTAG
+                   " A2DP Source connection initiated with device with %s\n",
+                   devAddr->ToString().c_str());
     m_devAddr = *devAddr;
     // Change the state to reflect request in progress.
     m_deviceState = DeviceState::KPending;
@@ -163,9 +165,9 @@ bool A2DPSourceService::connect(bt_bdaddr_t *devAddr) {
 }
 
 bool A2DPSourceService::disconnect(bt_bdaddr_t *devAddr) {
-  ALOGD(LOGTAG "disconnect\n");
+  ADK_LOG_NOTICE(LOGTAG "disconnect\n");
   if (m_deviceState == DeviceState::KDisconnected) {
-    ALOGD(LOGTAG " No A2DP Source Active connection available \n");
+    ADK_LOG_NOTICE(LOGTAG " No A2DP Source Active connection available \n");
     // Do not send a new disconnection request,
     // profile is already disconnected.
     return false;
@@ -174,8 +176,8 @@ bool A2DPSourceService::disconnect(bt_bdaddr_t *devAddr) {
   // Send the connection request for the device and
   // update the device connection state to pending
   if ((m_devAddr == *devAddr) && (m_btA2dpSourceIF)) {
-    ALOGD(LOGTAG " A2DP Source DisConnecting from %s\n",
-          m_devAddr.ToString().c_str());
+    ADK_LOG_NOTICE(LOGTAG " A2DP Source DisConnecting from %s\n",
+                   m_devAddr.ToString().c_str());
     m_btA2dpSourceIF->disconnect(*devAddr);
 
     // Change the state to reflect request in progress.
@@ -185,12 +187,13 @@ bool A2DPSourceService::disconnect(bt_bdaddr_t *devAddr) {
 }
 
 int A2DPSourceService::serviceProcessData(void *data) {
-  // ALOGD(LOGTAG "%s", __func__);
+  // ADK_LOG_NOTICE(LOGTAG "%s", __func__);
 
   TransportBuffer *tBuffer = (TransportBuffer *)data;
 
   if (!tBuffer->buffer) {
-    ALOGD(LOGTAG " serviceProcessData : Source Buffer is not allocated\n");
+    ADK_LOG_NOTICE(LOGTAG
+                   " serviceProcessData : Source Buffer is not allocated\n");
     tBuffer->size = 0;
     return 0;
   }
@@ -199,7 +202,7 @@ int A2DPSourceService::serviceProcessData(void *data) {
         &m_devAddr, tBuffer->buffer, tBuffer->size, tBuffer->codec));
   }
 
-  ALOGD(LOGTAG "serviceProcessData failed\n");
+  ADK_LOG_NOTICE(LOGTAG "serviceProcessData failed\n");
   return -1;
 }
 
@@ -212,7 +215,8 @@ static btav_a2dp_codec_index_t getA2dpCodecIndex(uint8_t a2dp_codec) {
     case A2DP_SINK_AUDIO_CODEC_APTX:
       return BTAV_A2DP_CODEC_INDEX_SOURCE_APTX;
     default:
-      ALOGW(LOGTAG "%s: Unsupported A2DP codec (%d)", __func__, a2dp_codec);
+      ADK_LOG_WARNING(LOGTAG "%s: Unsupported A2DP codec (%d)", __func__,
+                      a2dp_codec);
       return BTAV_A2DP_CODEC_INDEX_MAX;
   }
 }
@@ -233,8 +237,8 @@ static btav_a2dp_codec_sample_rate_t getA2dpCodecSampleRate(
         rate | BTAV_A2DP_CODEC_SAMPLE_RATE_48000);
   }
   if (rate == BTAV_A2DP_CODEC_SAMPLE_RATE_NONE) {
-    ALOGW(LOGTAG "%s: Unsupported SBC sample rate 0x%02x", __func__,
-          sbc_config.samp_freq);
+    ADK_LOG_WARNING(LOGTAG "%s: Unsupported SBC sample rate 0x%02x", __func__,
+                    sbc_config.samp_freq);
   }
   return rate;
 }
@@ -267,8 +271,8 @@ static btav_a2dp_codec_sample_rate_t getA2dpCodecSampleRate(
         rate | BTAV_A2DP_CODEC_SAMPLE_RATE_96000);
   }
   if (rate == BTAV_A2DP_CODEC_SAMPLE_RATE_NONE) {
-    ALOGW(LOGTAG "%s: Unsupported AAC sample rate 0x%04x", __func__,
-          aac_config.sampling_freq);
+    ADK_LOG_WARNING(LOGTAG "%s: Unsupported AAC sample rate 0x%04x", __func__,
+                    aac_config.sampling_freq);
   }
   return rate;
 }
@@ -285,8 +289,8 @@ static btav_a2dp_codec_sample_rate_t getA2dpCodecSampleRate(
         rate | BTAV_A2DP_CODEC_SAMPLE_RATE_48000);
   }
   if (rate == BTAV_A2DP_CODEC_SAMPLE_RATE_NONE) {
-    ALOGW(LOGTAG "%s: Unsupported APTX sample rate 0x%02x", __func__,
-          aptx_config.sampling_freq);
+    ADK_LOG_WARNING(LOGTAG "%s: Unsupported APTX sample rate 0x%02x", __func__,
+                    aptx_config.sampling_freq);
   }
   return rate;
 }
@@ -304,8 +308,8 @@ static btav_a2dp_codec_channel_mode_t getA2dpCodecChannelMode(
         mode | BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO);
   }
   if (mode == BTAV_A2DP_CODEC_CHANNEL_MODE_NONE) {
-    ALOGW(LOGTAG "%s: Unsupported SBC channel mode 0x%02x", __func__,
-          sbc_config.ch_mode);
+    ADK_LOG_WARNING(LOGTAG "%s: Unsupported SBC channel mode 0x%02x", __func__,
+                    sbc_config.ch_mode);
   }
   return mode;
 }
@@ -322,8 +326,8 @@ static btav_a2dp_codec_channel_mode_t getA2dpCodecChannelMode(
         mode | BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO);
   }
   if (mode == BTAV_A2DP_CODEC_CHANNEL_MODE_NONE) {
-    ALOGW(LOGTAG "%s: Unsupported AAC channel count 0x%02x", __func__,
-          aac_config.channel_count);
+    ADK_LOG_WARNING(LOGTAG "%s: Unsupported AAC channel count 0x%02x", __func__,
+                    aac_config.channel_count);
   }
   return mode;
 }
@@ -340,8 +344,8 @@ static btav_a2dp_codec_channel_mode_t getA2dpCodecChannelMode(
         mode | BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO);
   }
   if (mode == BTAV_A2DP_CODEC_CHANNEL_MODE_NONE) {
-    ALOGW(LOGTAG "%s: Unsupported APTX channel count 0x%02x", __func__,
-          aptx_config.channel_count);
+    ADK_LOG_WARNING(LOGTAG "%s: Unsupported APTX channel count 0x%02x",
+                    __func__, aptx_config.channel_count);
   }
   return mode;
 }
@@ -384,7 +388,8 @@ static bool getA2dpCodecConfig(const btav_codec_configuration_t &codec,
       break;
 
     default:
-      ALOGE(LOGTAG "%s: Unsupported codec (%d)", __func__, codec.codec_type);
+      ADK_LOG_ERROR(LOGTAG "%s: Unsupported codec (%d)", __func__,
+                    codec.codec_type);
       return false;
   }
 
@@ -397,14 +402,14 @@ static bool getA2dpCodecConfig(const btav_codec_configuration_t &codec,
 }
 
 bool A2DPSourceService::addCodec(const btav_codec_configuration_t &codec) {
-  ALOGV(LOGTAG "%s: %u  (%s)\n", __func__, codec.codec_type,
-        MediaManager::getCodecName(codec.codec_type));
+  ADK_LOG_DEBUG(LOGTAG "%s: %u  (%s)\n", __func__, codec.codec_type,
+                MediaManager::getCodecName(codec.codec_type));
 
   btav_a2dp_codec_config_t a2dp_codec_config;
 
   if (!getA2dpCodecConfig(codec, a2dp_codec_config)) {
-    ALOGE(LOGTAG "%s: Could not convert codec config to new format\n",
-          __func__);
+    ADK_LOG_ERROR(LOGTAG "%s: Could not convert codec config to new format\n",
+                  __func__);
     return false;
   }
 
@@ -416,26 +421,27 @@ bool A2DPSourceService::addCodec(const btav_codec_configuration_t &codec) {
 }
 
 void A2DPSourceService::updateSupportedCodecs() {
-  ALOGD(LOGTAG "%s", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
 
   if (!m_btA2dpSourceIF) {
-    ALOGI(LOGTAG "%s: no bt service (adapter is not enabled yet)", __func__);
+    ADK_LOG_INFO(LOGTAG "%s: no bt service (adapter is not enabled yet)",
+                 __func__);
     return;
   }
 
   bt_status_t status = m_btA2dpSourceIF->config_codec(m_devAddr, m_codecList);
 
   if (status != BT_STATUS_SUCCESS) {
-    ALOGE(LOGTAG "%s: failed, status = %d", __func__, status);
+    ADK_LOG_ERROR(LOGTAG "%s: failed, status = %d", __func__, status);
     return;
   }
 
-  ALOGD(LOGTAG "%s: codecs updated", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s: codecs updated", __func__);
 }
 
 void A2DPSourceService::connectionStateCb(const RawAddress &bd_addr,
                                           btav_connection_state_t state) {
-  ALOGD(LOGTAG "%s: state %d", __func__, state);
+  ADK_LOG_NOTICE(LOGTAG "%s: state %d", __func__, state);
   struct CallbackData {
     btav_connection_state_t state;
     bt_bdaddr_t bd_addr;
@@ -459,8 +465,9 @@ void A2DPSourceService::connectionStateCb(const RawAddress &bd_addr,
           if (!gA2dpSourceService->m_adapter->m_mediaManager
                    ->findAndClearConfiguration(transport->getCodec(),
                                                LOCAL_UUID)) {
-            ALOGE(LOGTAG
-                  " Device::devClearConfiguration setConfiguration failed\n");
+            ADK_LOG_ERROR(
+                LOGTAG
+                " Device::devClearConfiguration setConfiguration failed\n");
           }
           device->setTransport({});
         }
@@ -483,8 +490,9 @@ void A2DPSourceService::connectionStateCb(const RawAddress &bd_addr,
         // else?
         int ret = gA2dpSourceService->m_btA2dpSourceVendorIF->start_stream(
             &data->bd_addr);
-        ALOGD(LOGTAG " -BTAV_CONNECTION_STATE_CONNECTED start_stream %d\n", ret);
-        } break;
+        ADK_LOG_NOTICE(
+            LOGTAG " -BTAV_CONNECTION_STATE_CONNECTED start_stream %d\n", ret);
+      } break;
       case BTAV_CONNECTION_STATE_DISCONNECTING:
         gA2dpSourceService->m_deviceState = DeviceState::KPending;
         gA2dpSourceService->m_devAddr = data->bd_addr;
@@ -495,7 +503,7 @@ void A2DPSourceService::connectionStateCb(const RawAddress &bd_addr,
 
 void A2DPSourceService::audioStateCb(const RawAddress &bd_addr,
                                      btav_audio_state_t state) {
-  ALOGD(LOGTAG "%s: state %d", __func__, state);
+  ADK_LOG_NOTICE(LOGTAG "%s: state %d", __func__, state);
   struct CallbackData {
     btav_audio_state_t state;
     bt_bdaddr_t bd_addr;
@@ -517,18 +525,18 @@ void A2DPSourceService::audioStateCb(const RawAddress &bd_addr,
         if ((transport->getTransportState() == MediaTransport::State::KIdle) &&
             gA2dpSourceService->m_btA2dpSourceVendorIF) {
           transport->startMediaTransport();
-          ALOGD(LOGTAG " Audio Started:%d\n", data->state);
+          ADK_LOG_NOTICE(LOGTAG " Audio Started:%d\n", data->state);
         }
         break;
       case BTAV_AUDIO_STATE_REMOTE_SUSPEND:
-        ALOGD(LOGTAG " Audio Suspended\n");
+        ADK_LOG_NOTICE(LOGTAG " Audio Suspended\n");
         // Fall through
       case BTAV_AUDIO_STATE_STOPPED:
         // Signal transport to stop, cancel data timer
         if ((transport->getTransportState() != MediaTransport::State::KIdle) &&
             gA2dpSourceService->m_btA2dpSourceVendorIF) {
           transport->stopMediaTransport();
-          ALOGD(LOGTAG " Audio Stopped:%d\n", data->state);
+          ADK_LOG_NOTICE(LOGTAG " Audio Stopped:%d\n", data->state);
         }
         break;
       default:
@@ -538,7 +546,7 @@ void A2DPSourceService::audioStateCb(const RawAddress &bd_addr,
 }
 
 void A2DPSourceService::connectionPriorityVendorCb(bt_bdaddr_t *bd_addr) {
-  ALOGD(LOGTAG "%s", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   struct CallbackData {
     bt_bdaddr_t bd_addr;
   };
@@ -554,7 +562,8 @@ void A2DPSourceService::connectionPriorityVendorCb(bt_bdaddr_t *bd_addr) {
 void A2DPSourceService::audioConfigCb(
     const RawAddress &bd_addr, btav_a2dp_codec_config_t codec_config,
     std::vector<btav_a2dp_codec_config_t> codecs_local_capabilities) {
-  ALOGD(LOGTAG "%s: type %s", __func__, codec_config.ToString().c_str());
+  ADK_LOG_NOTICE(LOGTAG "%s: type %s", __func__,
+                 codec_config.ToString().c_str());
   struct CallbackData {
     bt_bdaddr_t bd_addr;
     btav_a2dp_codec_config_t codec_config;
@@ -578,14 +587,15 @@ void A2DPSourceService::audioConfigCb(
 
     // Initialize the media transport with the codec parameters
     if (!transport->mediaTransportInit(data->codec_config)) {
-      ALOGE(LOGTAG "Device::devSetConfiguration mediaTransportInit failed \n");
+      ADK_LOG_ERROR(LOGTAG
+                    "Device::devSetConfiguration mediaTransportInit failed \n");
       // TODO
     }
 
     // Update the details to the end point
     if (!gA2dpSourceService->m_adapter->m_mediaManager->setConfiguration(
             transport)) {
-      ALOGE(LOGTAG "setConfiguration failed\n");
+      ADK_LOG_ERROR(LOGTAG "setConfiguration failed\n");
       transport->triggerTransportRelease();
     }
   });
@@ -593,7 +603,7 @@ void A2DPSourceService::audioConfigCb(
 
 void A2DPSourceService::mtuPacketTypeVendorCb(uint16_t mtu, uint8_t packettype,
                                               bt_bdaddr_t *bd_addr) {
-  ALOGD(LOGTAG "%s src_mtu: %d", __func__, mtu);
+  ADK_LOG_NOTICE(LOGTAG "%s src_mtu: %d", __func__, mtu);
   struct CallbackData {
     bt_bdaddr_t bd_addr;
     uint16_t mtu;
@@ -615,5 +625,5 @@ void A2DPSourceService::mtuPacketTypeVendorCb(uint16_t mtu, uint8_t packettype,
 }
 
 void A2DPSourceService::registrationVendorCb(bool state) {
-  ALOGD(LOGTAG "%s", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
 }

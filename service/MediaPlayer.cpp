@@ -41,8 +41,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 MediaPlayer::MediaPlayer(Device *device)
     : m_device(device), m_sdbusSlot(nullptr) {
-    ALOGD(LOGTAG "%s\n", __func__);
-    }
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+}
 
 MediaPlayer::~MediaPlayer() {
   sd_bus_slot_unref(m_sdbusSlot);
@@ -50,10 +50,10 @@ MediaPlayer::~MediaPlayer() {
 }
 
 bool MediaPlayer::registerDeviceMediaPlayerObject() {
-  ALOGD(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
 
   if (!g_sdbus) {
-    ALOGE(LOGTAG " Dbus connection to system bus is not available\n");
+    ADK_LOG_ERROR(LOGTAG " Dbus connection to system bus is not available\n");
     return false;
   }
 
@@ -112,8 +112,8 @@ bool MediaPlayer::registerDeviceMediaPlayerObject() {
                                      MEDIAPLAYER_INTERFACE,
                                      sSdMediaplayerMethods, this);
   if (res < 0) {
-    ALOGD(LOGTAG "interface init failed on path %s: %d - %s\n", m_path.c_str(),
-          -res, strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "interface init failed on path %s: %d - %s\n",
+                   m_path.c_str(), -res, strerror(-res));
     return false;
   }
 
@@ -121,78 +121,78 @@ bool MediaPlayer::registerDeviceMediaPlayerObject() {
 }
 
 void MediaPlayer::playStateChanged() {
-  ALOGD(LOGTAG " -- %s", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -- %s", __func__);
   int res = sd_bus_emit_properties_changed(
       g_sdbus, m_path.c_str(), MEDIAPLAYER_INTERFACE, "Status", nullptr);
   if (res < 0) {
-    ALOGD(LOGTAG "Failed to emit status changed: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "Failed to emit status changed: %d - %s\n", -res,
+                   strerror(-res));
     return;
   }
 }
 
 void MediaPlayer::playPositionChanged() {
-  ALOGD(LOGTAG " -- %s", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -- %s", __func__);
   int res = sd_bus_emit_properties_changed(
       g_sdbus, m_path.c_str(), MEDIAPLAYER_INTERFACE, "Position", nullptr);
   if (res < 0) {
-    ALOGD(LOGTAG "Failed to emit position changed: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "Failed to emit position changed: %d - %s\n", -res,
+                   strerror(-res));
     return;
   }
 }
 
 void MediaPlayer::metadataChanged() {
-  ALOGD(LOGTAG " -- %s", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -- %s", __func__);
   int res = sd_bus_emit_properties_changed(
       g_sdbus, m_path.c_str(), MEDIAPLAYER_INTERFACE, "Track", nullptr);
   if (res < 0) {
-    ALOGD(LOGTAG "Failed to emit track changed: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "Failed to emit track changed: %d - %s\n", -res,
+                   strerror(-res));
     return;
   }
 }
 
 void MediaPlayer::equalizerChanged() {
-  ALOGD(LOGTAG " -- %s", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -- %s", __func__);
   int res = sd_bus_emit_properties_changed(
       g_sdbus, m_path.c_str(), MEDIAPLAYER_INTERFACE, "Equalizer", nullptr);
   if (res < 0) {
-    ALOGD(LOGTAG "Failed to emit equalizer changed: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "Failed to emit equalizer changed: %d - %s\n", -res,
+                   strerror(-res));
     return;
   }
 }
 
 void MediaPlayer::repeatChanged() {
-  ALOGD(LOGTAG " -- %s", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -- %s", __func__);
   int res = sd_bus_emit_properties_changed(
       g_sdbus, m_path.c_str(), MEDIAPLAYER_INTERFACE, "Repeat", nullptr);
   if (res < 0) {
-    ALOGD(LOGTAG "Failed to emit repeat changed: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "Failed to emit repeat changed: %d - %s\n", -res,
+                   strerror(-res));
     return;
   }
 }
 
 void MediaPlayer::shuffleChanged() {
-  ALOGD(LOGTAG " -- %s", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -- %s", __func__);
   int res = sd_bus_emit_properties_changed(
       g_sdbus, m_path.c_str(), MEDIAPLAYER_INTERFACE, "Shuffle", nullptr);
   if (res < 0) {
-    ALOGD(LOGTAG "Failed to emit shuffle changed: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "Failed to emit shuffle changed: %d - %s\n", -res,
+                   strerror(-res));
     return;
   }
 }
 
 void MediaPlayer::scanChanged() {
-  ALOGD(LOGTAG " -- %s", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -- %s", __func__);
   int res = sd_bus_emit_properties_changed(
       g_sdbus, m_path.c_str(), MEDIAPLAYER_INTERFACE, "Scan", nullptr);
   if (res < 0) {
-    ALOGD(LOGTAG "Failed to emit scan changed: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "Failed to emit scan changed: %d - %s\n", -res,
+                   strerror(-res));
     return;
   }
 }

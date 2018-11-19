@@ -110,7 +110,7 @@ static int sd_agentDisconnect(sd_bus_track *track, void *userdata) {
     return 0;
   }
 
-  ALOGD(LOGTAG "Agent %s disconnected", agent->owner.c_str());
+  ADK_LOG_NOTICE(LOGTAG "Agent %s disconnected", agent->owner.c_str());
   if (agent->sd_watch) {
     sd_bus_track_unref(agent->sd_watch);
     agent->sd_watch = nullptr;
@@ -146,7 +146,7 @@ AgentRequest::~AgentRequest() {
 }
 
 Agent::~Agent() {
-  ALOGV(LOGTAG "agent %s", owner.c_str());
+  ADK_LOG_DEBUG(LOGTAG "agent %s", owner.c_str());
 
   if (sd_watch) {
     sd_bus_track_unref(sd_watch);
@@ -174,23 +174,26 @@ static std::shared_ptr<Agent> agentCreate(const char *name, const char *path,
   int res = sd_bus_track_new(g_sdbus, &(agent->sd_watch), sd_agentDisconnect,
                              agent.get());
   if (res < 0) {
-    ALOGW(LOGTAG "Failed to create tracker: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_WARNING(LOGTAG "Failed to create tracker: %d - %s\n", -res,
+                    strerror(-res));
   }
   res = sd_bus_track_add_name(agent->sd_watch, name);
   if (res < 0) {
-    ALOGW(LOGTAG "Failed to track name: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_WARNING(LOGTAG "Failed to track name: %d - %s\n", -res,
+                    strerror(-res));
   }
   return agent;
 }
 
 int Agent::sendCancelRequest() {
-  ALOGV(LOGTAG "Sending Cancel request to %s, %s", owner.c_str(), path.c_str());
+  ADK_LOG_DEBUG(LOGTAG "Sending Cancel request to %s, %s", owner.c_str(),
+                path.c_str());
 
   int res = sd_bus_call_method_async(g_sdbus, nullptr, owner.c_str(),
                                      path.c_str(), AGENT_INTERFACE, "Cancel",
                                      nullptr, nullptr, nullptr);
   if (res < 0) {
-    ALOGW(LOGTAG "Failed cancel: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_WARNING(LOGTAG "Failed cancel: %d - %s\n", -res, strerror(-res));
     return res;
   }
 
@@ -198,14 +201,14 @@ int Agent::sendCancelRequest() {
 }
 
 void Agent::agentRelease() {
-  ALOGV(LOGTAG "Releasing agent %s, %s", owner.c_str(), path.c_str());
+  ADK_LOG_DEBUG(LOGTAG "Releasing agent %s, %s", owner.c_str(), path.c_str());
 
-  ALOGW(LOGTAG "bus call " AGENT_INTERFACE "::Release\n");
+  ADK_LOG_WARNING(LOGTAG "bus call " AGENT_INTERFACE "::Release\n");
   int res = sd_bus_call_method_async(g_sdbus, nullptr, owner.c_str(),
                                      path.c_str(), AGENT_INTERFACE, "Release",
                                      nullptr, nullptr, nullptr);
   if (res < 0) {
-    ALOGW(LOGTAG "Failed release: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_WARNING(LOGTAG "Failed release: %d - %s\n", -res, strerror(-res));
     return;
   }
 }
@@ -224,8 +227,8 @@ int sd_pincodeReply(sd_bus_message *m, void *userdata,
 
   const sd_bus_error *error = sd_bus_message_get_error(m);
   if (sd_bus_error_is_set(error)) {
-    ALOGE(LOGTAG "Agent %s replied with an error: %s, %s", agent->path.c_str(),
-          error->name, error->message);
+    ADK_LOG_ERROR(LOGTAG "Agent %s replied with an error: %s, %s",
+                  agent->path.c_str(), error->name, error->message);
 
     req->callback<agentPincodeCb>(error, static_cast<const char *>(nullptr),
                                   req->user_data);
@@ -234,8 +237,8 @@ int sd_pincodeReply(sd_bus_message *m, void *userdata,
 
   res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &pin);
   if (res < 0) {
-    ALOGE(LOGTAG "Wrong passkey reply signature: %s",
-          sd_bus_message_get_signature(m, true));
+    ADK_LOG_ERROR(LOGTAG "Wrong passkey reply signature: %s",
+                  sd_bus_message_get_signature(m, true));
 
     req->callback<agentPincodeCb>(bt_error_invalid_args(),
                                   static_cast<const char *>(nullptr),
@@ -246,7 +249,7 @@ int sd_pincodeReply(sd_bus_message *m, void *userdata,
   len = strlen(pin);
 
   if (len > 16 || len < 1) {
-    ALOGE(LOGTAG "Invalid PIN length (%zu) from agent", len);
+    ADK_LOG_ERROR(LOGTAG "Invalid PIN length (%zu) from agent", len);
 
     req->callback<agentPincodeCb>(bt_error_invalid_args(),
                                   static_cast<const char *>(nullptr),
@@ -273,12 +276,13 @@ int sd_passphraseSimpleAgentReply(sd_bus_message *m, void *userdata,
 
   const sd_bus_error *error = sd_bus_message_get_error(m);
   if (sd_bus_error_is_set(error)) {
-    ALOGI(LOGTAG "Agent error reply: %s, %s", error->name, error->message);
+    ADK_LOG_INFO(LOGTAG "Agent error reply: %s, %s", error->name,
+                 error->message);
 
     req->callback<agentCb>(error, req->user_data);
 
     if (strcmp(error->name, SD_BUS_ERROR_NO_REPLY) == 0) {
-      ALOGE(LOGTAG "Timed out waiting for reply from agent");
+      ADK_LOG_ERROR(LOGTAG "Timed out waiting for reply from agent");
       return -1;
     }
 
@@ -300,13 +304,14 @@ static int pincodeRequestNew(const std::shared_ptr<AgentRequest> &req,
     return -1;
   }
 
-  ALOGW(LOGTAG "bus call " AGENT_INTERFACE "::RequestPinCode\n");
+  ADK_LOG_WARNING(LOGTAG "bus call " AGENT_INTERFACE "::RequestPinCode\n");
   int res = sd_bus_call_method_async(g_sdbus, nullptr, agent->owner.c_str(),
                                      agent->path.c_str(), AGENT_INTERFACE,
                                      "RequestPinCode", sd_pincodeReply,
                                      req.get(), "o", device_path);
   if (res < 0) {
-    ALOGW(LOGTAG "Failed to request pin: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_WARNING(LOGTAG "Failed to request pin: %d - %s\n", -res,
+                    strerror(-res));
     return res;
   }
 
@@ -320,14 +325,14 @@ static int confirmationRequestNew(const std::shared_ptr<AgentRequest> &req,
     return -1;
   }
 
-  ALOGW(LOGTAG "bus call " AGENT_INTERFACE "::RequestConfirmation\n");
+  ADK_LOG_WARNING(LOGTAG "bus call " AGENT_INTERFACE "::RequestConfirmation\n");
   int res = sd_bus_call_method_async(
       g_sdbus, nullptr, agent->owner.c_str(), agent->path.c_str(),
       AGENT_INTERFACE, "RequestConfirmation", sd_passphraseSimpleAgentReply,
       req.get(), "ou", device_path, passkey);
   if (res < 0) {
-    ALOGW(LOGTAG "Failed to request confirmation: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_WARNING(LOGTAG "Failed to request confirmation: %d - %s\n", -res,
+                    strerror(-res));
     return res;
   }
 
@@ -341,14 +346,15 @@ static int authorizationRequestNew(const std::shared_ptr<AgentRequest> &req,
     return -1;
   }
 
-  ALOGW(LOGTAG "bus call " AGENT_INTERFACE "::RequestAuthorization\n");
+  ADK_LOG_WARNING(LOGTAG "bus call " AGENT_INTERFACE
+                         "::RequestAuthorization\n");
   int res = sd_bus_call_method_async(
       g_sdbus, nullptr, agent->owner.c_str(), agent->path.c_str(),
       AGENT_INTERFACE, "RequestAuthorization", sd_passphraseSimpleAgentReply,
       req.get(), nullptr);
   if (res < 0) {
-    ALOGW(LOGTAG "Failed request authorization: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_WARNING(LOGTAG "Failed request authorization: %d - %s\n", -res,
+                    strerror(-res));
     return res;
   }
 
@@ -394,9 +400,10 @@ int agentRequestConfirmation(const std::shared_ptr<Agent> &agent,
     return -EBUSY;
   }
 
-  ALOGD(LOGTAG
-        " Calling Agent.RequestConfirmation: name=%s, path=%s, passkey=%06u\n",
-        agent->owner.c_str(), agent->path.c_str(), passkey);
+  ADK_LOG_NOTICE(
+      LOGTAG
+      " Calling Agent.RequestConfirmation: name=%s, path=%s, passkey=%06u\n",
+      agent->owner.c_str(), agent->path.c_str(), passkey);
 
   std::shared_ptr<AgentRequest> req =
       agentRequestNew(agent, AGENT_REQUEST_CONFIRMATION, (void *)cb, user_data);
@@ -415,8 +422,9 @@ int agentRequestAuthorization(const std::shared_ptr<Agent> &agent, agentCb cb,
                               void *user_data) {
   if (agent->request) return -EBUSY;
 
-  ALOGD(LOGTAG " Calling Agent.RequestAuthorization: name=%s, path=%s\n",
-        agent->owner.c_str(), agent->path.c_str());
+  ADK_LOG_NOTICE(LOGTAG
+                 " Calling Agent.RequestAuthorization: name=%s, path=%s\n",
+                 agent->owner.c_str(), agent->path.c_str());
 
   std::shared_ptr<AgentRequest> req = agentRequestNew(
       agent, AGENT_REQUEST_AUTHORIZATION, (void *)cb, user_data);
@@ -433,13 +441,14 @@ int agentRequestAuthorization(const std::shared_ptr<Agent> &agent, agentCb cb,
 
 int agentDisplayPasskey(const std::shared_ptr<Agent> &agent, uint32_t passkey,
                         uint16_t entered) {
-  ALOGW(LOGTAG "bus call " AGENT_INTERFACE "::DisplayPasskey\n");
+  ADK_LOG_WARNING(LOGTAG "bus call " AGENT_INTERFACE "::DisplayPasskey\n");
   int res = sd_bus_call_method_async(g_sdbus, nullptr, agent->owner.c_str(),
                                      agent->path.c_str(), AGENT_INTERFACE,
                                      "DisplayPasskey", nullptr, nullptr, "ouq",
                                      dev_path, passkey, entered);
   if (res < 0) {
-    ALOGW(LOGTAG "Failed display passkey: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_WARNING(LOGTAG "Failed display passkey: %d - %s\n", -res,
+                    strerror(-res));
     return res;
   }
 
@@ -473,8 +482,8 @@ void AgentManager::init(void) {
                                      AGENT_MANAGER_INTERFACE,
                                      sd_agent_manager_methods, this);
   if (res < 0) {
-    ALOGD(LOGTAG "Agent interface init failed: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "Agent interface init failed: %d - %s\n", -res,
+                   strerror(-res));
   }
 }
 
@@ -514,7 +523,7 @@ int AgentManager::sd_registerAgent(sd_bus_message *m, void *userdata,
     return bt_error_invalid_args(ret_error);
   }
 
-  ALOGD(LOGTAG " Agent %s", agent->owner.c_str());
+  ADK_LOG_NOTICE(LOGTAG " Agent %s", agent->owner.c_str());
 
   pAgentManager->m_agentList.insert({agent->owner, agent});
 
@@ -533,7 +542,7 @@ int AgentManager::sd_unregisterAgent(sd_bus_message *m, void *userdata,
     return bt_error_does_not_exist(ret_error);
   }
 
-  ALOGV(LOGTAG "Agent %s", iter->second->owner.c_str());
+  ADK_LOG_DEBUG(LOGTAG "Agent %s", iter->second->owner.c_str());
 
   int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
   if (res < 0) {
@@ -581,8 +590,8 @@ bool AgentManager::addDefaultAgent(const std::shared_ptr<Agent> &agent) {
   removeDefaultAgent(agent);
   m_defaultAgents.push_back(agent);
 
-  ALOGV(LOGTAG "Default Agent set to %s %s", agent->owner.c_str(),
-        agent->path.c_str());
+  ADK_LOG_DEBUG(LOGTAG "Default Agent set to %s %s", agent->owner.c_str(),
+                agent->path.c_str());
 
   return true;
 }
