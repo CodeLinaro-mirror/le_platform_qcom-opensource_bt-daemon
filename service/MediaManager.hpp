@@ -1,0 +1,202 @@
+/*
+Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+#ifndef MEDIA_MANAGER_HPP
+#define MEDIA_MANAGER_HPP
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <hardware/bluetooth.h>
+#include <hardware/bt_av_vendor.h>
+#include <hardware/bt_sock.h>
+#include <hardware/vendor.h>
+#include <systemd/sd-bus.h>
+
+#include <list>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "Error.hpp"
+#include "ProfileService.hpp"
+
+/**
+ * @file MediaManager.hpp
+ * @brief Adapter header file
+ */
+struct MediaEndPoint;
+struct MediaEndPointRequest;
+struct MediaMPRISPlayer;
+class MediaTransport;
+class A2DPSinkService;
+class A2DPSourceService;
+class AvrcpTGService;
+
+typedef void (*MediaEndPointCallBack)(MediaEndPoint *endpoint, int ret,
+                                      void *user_data);
+
+// Codec Id's  (from a2dp-codecs.h in bluez-xxx/profiles/audio)
+// #define A2DP_CODEC_SBC 0x00
+// #define A2DP_CODEC_MPEG12 0x01
+// #define A2DP_CODEC_MPEG24 0x02
+// #define A2DP_CODEC_ATRAC 0x03
+// #define A2DP_CODEC_APTX 0x08
+// #define A2DP_CODEC_VENDOR 0xFF
+
+// Codec Id's  (from
+// vendor/qcom/opensource/bluetooth/vhal/include/hardware/bt_av_vendor.h )
+// #define A2DP_SINK_AUDIO_CODEC_SBC 0x00
+// #define A2DP_SINK_AUDIO_CODEC_MP3 0x01
+// #define A2DP_SINK_AUDIO_CODEC_AAC 0x02
+// #define A2DP_SINK_AUDIO_CODEC_ATRAC 0x04
+// #define A2DP_SINK_AUDIO_CODEC_APTX 0x08
+// #define A2DP_SINK_AUDIO_CODEC_PCM 0x40
+
+// #define A2DP_SOURCE_AUDIO_CODEC_SBC 0x00
+// #define A2DP_SOURCE_AUDIO_CODEC_APTX 0x08
+
+#define A2DP_APTX_VENDOR_ID 0x4f
+#define A2DP_APTX_VENDOR_CODEC_ID 0x01
+
+// MediaMPRISPlayer implements a client of the MediaPlayer2.Player MPRIS
+// interface
+struct MediaMPRISPlayer {
+  // Methods
+  void Next();
+  void Previous();
+  void Pause();
+  void Stop();
+  void Play();
+
+  // Signals
+  void Seeked(int x);
+
+  // Properties
+  bool canPlay;
+  bool canPause;
+  bool canGoNext;
+  bool canGoPrevious;
+  bool canControl;
+
+  // Other data
+  std::string sender; /* Player DBus bus id */
+  std::string path;   /* Player object path */
+  sd_bus_track *sd_watch;
+  sd_bus_track *sd_watchProperties;
+  sd_bus_track *sd_watchSeek;
+};
+
+class MediaManager {
+ private:
+  std::set<MediaEndPoint *> m_EndPointsList;
+  std::set<MediaMPRISPlayer *> m_PlayerList;
+  A2DPSinkService *m_ad2pSinkService;
+  A2DPSourceService *m_ad2pSourceService;
+  AvrcpTGService *m_avrcpTgService;
+  sd_bus_slot *m_sdbusSlot;
+
+ public:
+  MediaManager(A2DPSinkService *ad2pSinkService,
+               A2DPSourceService *ad2pSourceService,
+               AvrcpTGService *avrcpTgService);
+  ~MediaManager();
+
+  static void clearConfiguration(MediaEndPoint *);
+  static void clearEndpoint(MediaEndPoint *);
+  static int endpointCleared(sd_bus_message *, void *, sd_bus_error *);
+  static void releaseMediaEndPoint(MediaEndPoint *);
+  static int endpointReleased(sd_bus_message *, void *, sd_bus_error *);
+  static void endpointRequestFree(MediaEndPointRequest *);
+  static void mediaEndPointCancel(MediaEndPointRequest *);
+  static void mediaEndPointCancelAll(MediaEndPoint *);
+  static void mediaEndPointDestroy(MediaEndPoint *);
+  static bool mediaEndPointCreate(const char *, const char *, const char *,
+                                  bool, uint8_t, const uint8_t *, size_t);
+  static MediaEndPoint *mediaFindEndPoint(const char *, const char *,
+                                          const char *);
+  static int sd_parseEndPointProperties(sd_bus_message *,
+                                        sd_bus_error *ret_error, const char **,
+                                        bool *, uint8_t *, const uint8_t **,
+                                        size_t *);
+
+  static MediaMPRISPlayer *mediaFindPlayer(const char *, const char *);
+  static MediaMPRISPlayer *mediaPlayerCreate(const char *, const char *);
+  static void mediaPlayerDestroy(MediaMPRISPlayer *player);
+  static int parsePlayerProperties(MediaMPRISPlayer *player,
+                                   sd_bus_message *msg, sd_bus_error *er);
+  static void removeMediaPlayer(MediaMPRISPlayer *player);
+
+  static bool sendSetConfiguration(MediaEndPoint *, MediaEndPointCallBack,
+                                   void *);
+  static int sendSetConfiguration_1(sd_bus_message *m, void *userdata,
+                                    sd_bus_error *ret_error);
+  static int sendSetConfiguration_2(sd_bus_message *m, void *userdata,
+                                    sd_bus_error *ret_error);
+  bool registerMediaInterface(void);
+  void unRegisterMediaInterface();
+
+  // Cleanup callbacks
+  static void mediaInterfacePathFree(void *);
+  static void setConfigurationCallBack(MediaEndPoint *, int, void *);
+  static int sd_mediaEndPointExit(sd_bus_track *track, void *userdata);
+  static int sd_mediaPlayerExit(sd_bus_track *, void *);
+
+  // Media Interface functions exposed on dbus
+  static int sd_registerPlayer(sd_bus_message *m, void *userdata,
+                               sd_bus_error *ret_error);
+  static int sd_unregisterPlayer(sd_bus_message *m, void *userdata,
+                                 sd_bus_error *ret_error);
+  static int sd_registerEndpoint(sd_bus_message *m, void *userdata,
+                                 sd_bus_error *ret_error);
+  static int sd_unregisterEndpoint(sd_bus_message *m, void *userdata,
+                                   sd_bus_error *ret_error);
+
+  // Returns true if processing of set configuration is successful, otherwise
+  // false
+  bool setConfiguration(std::shared_ptr<MediaTransport> transport);
+  bool findAndClearConfiguration(uint8_t bluezCodecType,
+                                 const std::string &uuid);
+
+  void updateCodecsList();
+
+  // Returns a string representing the codec and its config parameters
+  static const char *getCodecName(uint16_t codec);
+  static std::string getCodecInfoString(uint16_t codec,
+                                        const btav_codec_config_t &config);
+
+  // Utility functions
+  static bool getCodecConfigFromCapabilities(
+      uint8_t codec, const uint8_t *capabilities, size_t size,
+      btav_codec_configuration_t &config);
+};
+
+#endif  // MEDIA_MANAGER_HPP

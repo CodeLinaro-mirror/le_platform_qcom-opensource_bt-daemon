@@ -1,0 +1,4 @@
+ACLOCAL_AMFLAGS = -I m4
+noinst_LTLIBRARIES =
+
+SUBDIRS = service

@@ -1,0 +1,1556 @@
+/*
+Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+#include "MediaManager.hpp"
+
+#include <sstream>
+#include <vector>
+
+#include "A2dpSinkService.hpp"
+#include "A2dpSourceService.hpp"
+#include "AvrcpTGService.hpp"
+#include "Common.hpp"
+#include "MediaTransport.hpp"
+#include "Sdbus.hpp"
+
+#define LOGTAG "MEDIA_MANAGER "
+#define MEDIA_INTERFACE "org.bluez.Media1"
+#define MEDIA_ENDPOINT_INTERFACE "org.bluez.MediaEndpoint1"
+#define MEDIA_MPRIS_PLAYER_INTERFACE "org.mpris.MediaPlayer2.Player"
+#define ADAPTER_PATH "/org/bluez/hci0"
+
+#define REQUEST_TIMEOUT (3 * 1000) /* 3 seconds */
+
+struct MediaEndPointRequest;
+
+struct MediaEndPoint {
+  std::string sender; /* Endpoint DBus bus id */
+  std::string path;   /* Endpoint object path */
+  uint8_t codec;      /* Endpoint codec */
+  std::string uuid;   /* Endpoint uuid profile */
+  sd_bus_track *sd_watch;
+  std::set<MediaEndPointRequest *> requests;
+  std::shared_ptr<MediaTransport> transport;
+};
+
+struct MediaEndPointRequest {
+  MediaEndPoint *endpoint;
+  sd_bus_slot *slot;
+  MediaEndPointCallBack cb;
+  void *user_data;
+};
+
+MediaManager *g_MediaManager;
+
+static const char *getSbcSamplingRate(uint8_t rate) {
+  switch (rate) {
+    case SBC_SAMP_FREQ_48:
+      return "48 kHz ";
+    case SBC_SAMP_FREQ_44:
+      return "44.1 kHz ";
+    case SBC_SAMP_FREQ_32:
+      return "32 kHz ";
+    case SBC_SAMP_FREQ_16:
+      return "16 kHz ";
+    default:
+      return "";
+  }
+}
+
+static const char *getSbcChannelCount(uint8_t count) {
+  switch (count) {
+    case SBC_CH_JOINT:
+      return "Joint stereo ";
+    case SBC_CH_STEREO:
+      return "Stereo ";
+    case SBC_CH_DUAL:
+      return "Dual ";
+    case SBC_CH_MONO:
+      return "Mono ";
+    default:
+      return "";
+  }
+}
+
+static const char *getMp3Layer(uint8_t layer) {
+  switch (layer) {
+    case MP3_LAYER_1:
+      return "MP1";
+    case MP3_LAYER_2:
+      return "MP2";
+    case MP3_LAYER_3:
+      return "MP3";
+    default:
+      return "MPEG";
+  }
+}
+
+static const char *getMp3SamplingRate(uint8_t rate) {
+  switch (rate) {
+    case MP3_SAMP_FREQ_48000:
+      return "48 kHz ";
+    case MP3_SAMP_FREQ_44100:
+      return "44.1 kHz ";
+    case MP3_SAMP_FREQ_32000:
+      return "32 kHz ";
+    case MP3_SAMP_FREQ_24000:
+      return "24 kHz ";
+    case MP3_SAMP_FREQ_22050:
+      return "22.05 kHz ";
+    case MP3_SAMP_FREQ_16000:
+      return "16 kHz ";
+    default:
+      return "";
+  }
+}
+
+static const char *getMp3ChannelCount(uint8_t count) {
+  switch (count) {
+    case MP3_CHANNEL_JOINT_STEREO:
+      return "Joint stereo ";
+    case MP3_CHANNEL_STEREO:
+      return "Stereo ";
+    case MP3_CHANNEL_DUAL:
+      return "Dual ";
+    case MP3_CHANNEL_MONO:
+      return "Mono ";
+    default:
+      return "";
+  }
+}
+
+static const char *getAacObjectType(uint8_t obj_type) {
+  switch (obj_type) {
+    case AAC_OBJ_TYPE_MPEG_2_AAC_LC:
+      return "MPEG-2 AAC LC";
+    case AAC_OBJ_TYPE_MPEG_4_AAC_LC:
+      return "MPEG-4 AAC LC";
+    case AAC_OBJ_TYPE_MPEG_4_AAC_LTP:
+      return "MPEG-4 AAC LTP";
+    case AAC_OBJ_TYPE_MPEG_4_AAC_SCA:
+      return "MPEG-4 AAC SCA";
+    default:
+      return "MPEG-2,4";
+  }
+}
+
+static const char *getAacSamplingRate(uint16_t rate) {
+  switch (rate) {
+    case AAC_SAMP_FREQ_96000:
+      return "96 kHz ";
+    case AAC_SAMP_FREQ_88200:
+      return "88.2 kHz ";
+    case AAC_SAMP_FREQ_64000:
+      return "64 kHz ";
+    case AAC_SAMP_FREQ_48000:
+      return "48 kHz ";
+    case AAC_SAMP_FREQ_44100:
+      return "44.1 kHz ";
+    case AAC_SAMP_FREQ_32000:
+      return "32 kHz ";
+    case AAC_SAMP_FREQ_24000:
+      return "24 kHz ";
+    case AAC_SAMP_FREQ_22050:
+      return "22.05 kHz ";
+    case AAC_SAMP_FREQ_16000:
+      return "16 kHz ";
+    case AAC_SAMP_FREQ_12000:
+      return "12 kHz ";
+    case AAC_SAMP_FREQ_11025:
+      return "11.025 kHz ";
+    case AAC_SAMP_FREQ_8000:
+      return "8 kHz ";
+    default:
+      return "";
+  }
+}
+
+static const char *getAacChannelCount(uint8_t count) {
+  switch (count) {
+    case AAC_CHANNELS_1:
+      return "Mono ";
+    case AAC_CHANNELS_2:
+      return "Stereo ";
+    default:
+      return "";
+  }
+}
+
+static const char *getAptxSamplingRate(uint8_t rate) {
+  switch (rate) {
+    case APTX_SAMPLERATE_48000:
+      return "48 kHz ";
+    case APTX_SAMPLERATE_44100:
+      return "44.1 kHz ";
+    default:
+      return "";
+  }
+}
+
+static const char *getAptxChannelCount(uint8_t count) {
+  switch (count) {
+    case APTX_CHANNELS_MONO:
+      return "Mono ";
+    case APTX_CHANNELS_STEREO:
+      return "Stereo ";
+    default:
+      return "";
+  }
+}
+
+const char *MediaManager::getCodecName(uint16_t codec) {
+  switch (codec) {
+    case A2DP_SINK_AUDIO_CODEC_SBC:
+      return "SBC";
+    case A2DP_SINK_AUDIO_CODEC_MP3:
+      return "MP3";
+    case A2DP_SINK_AUDIO_CODEC_AAC:
+      return "AAC";
+    case A2DP_SINK_AUDIO_CODEC_ATRAC:
+      return "ATRAC";
+    case A2DP_SINK_AUDIO_CODEC_APTX:
+      return "APTX";
+    case A2DP_SINK_AUDIO_CODEC_PCM:
+      return "PCM";
+    default:
+      return "<unknown>";
+  }
+}
+
+std::string MediaManager::getCodecInfoString(
+    uint16_t codec, const btav_codec_config_t &config) {
+  std::stringstream info;
+  switch (codec) {
+    case A2DP_SINK_AUDIO_CODEC_PCM: {
+      info << getSbcSamplingRate(config.sbc_config.samp_freq)
+           << getSbcChannelCount(config.sbc_config.ch_mode)
+           << getCodecName(codec) << " (16-bit)";
+      break;
+    }
+    case A2DP_SINK_AUDIO_CODEC_SBC: {
+      info << getSbcSamplingRate(config.sbc_config.samp_freq)
+           << getSbcChannelCount(config.sbc_config.ch_mode)
+           << getCodecName(codec);
+      break;
+    }
+    case A2DP_SINK_AUDIO_CODEC_MP3: {
+      uint16_t bit_rate = config.mp3_config.bit_rate;
+      info << getMp3SamplingRate(config.mp3_config.sampling_freq)
+           << getMp3ChannelCount(config.mp3_config.channel_count)
+           << (bit_rate > 0 ? std::to_string(bit_rate) : "")
+           << (bit_rate > 0 ? " Kbps " : "")
+           << (config.mp3_config.vbr ? "(VBR) " : "")
+           << getMp3Layer(config.mp3_config.layer)
+           << (config.mp3_config.crc ? " [CRC]" : "")
+           << (config.mp3_config.mpf ? " [MPF-2]" : "");
+      break;
+    }
+    case A2DP_SINK_AUDIO_CODEC_AAC: {
+      uint32_t bit_rate = config.aac_config.bit_rate;
+      info << getAacSamplingRate(config.aac_config.sampling_freq)
+           << getAacChannelCount(config.aac_config.channel_count)
+           << (bit_rate > 0 ? std::to_string(bit_rate / 1024) : "")
+           << (bit_rate > 0 ? " Kbps " : "")
+           << (config.aac_config.vbr ? "(VBR) " : "")
+           << getAacObjectType(config.aac_config.obj_type);
+      break;
+    }
+    case A2DP_SINK_AUDIO_CODEC_APTX: {
+      info << getAptxSamplingRate(config.aptx_config.sampling_freq)
+           << getAptxChannelCount(config.aptx_config.channel_count)
+           << getCodecName(codec);
+      break;
+    }
+    default: {
+      info << "<unsupported codec (0x" << std::hex << codec << ")>";
+      break;
+    }
+  }
+  return info.str();
+}
+
+bool MediaManager::getCodecConfigFromCapabilities(
+    uint8_t codec, const uint8_t *capabilities, size_t size,
+    btav_codec_configuration_t &config) {
+  switch (codec) {
+    case A2DP_SINK_AUDIO_CODEC_PCM:
+      // This is likely SBC with the A2DP_SINK_ENABLE_SBC_DECODING flag set in
+      // Fluoride to use its own internal decoder (which then outputs PCM)
+    case A2DP_SINK_AUDIO_CODEC_SBC:
+      if (size != 4 * sizeof(uint8_t)) {
+        ALOGE(LOGTAG "%s: Invalid SBC capabilities length", __func__);
+        return false;
+      }
+      ALOGV(LOGTAG "%s: [%02x %02x %02x %02x]\n", __func__, capabilities[0],
+            capabilities[1], capabilities[2], capabilities[3]);
+      config.codec_config.sbc_config.samp_freq = capabilities[0] & 0xf0;
+      config.codec_config.sbc_config.ch_mode = capabilities[0] & 0x0f;
+      config.codec_config.sbc_config.block_len = capabilities[1] & 0xf0;
+      config.codec_config.sbc_config.num_subbands = capabilities[1] & 0x0c;
+      config.codec_config.sbc_config.alloc_mthd = capabilities[1] & 0x03;
+      config.codec_config.sbc_config.min_bitpool = capabilities[2] & 0xff;
+      config.codec_config.sbc_config.max_bitpool = capabilities[3] & 0xff;
+      break;
+
+    case A2DP_SINK_AUDIO_CODEC_MP3:
+      if (size != 4 * sizeof(uint8_t)) {
+        ALOGE(LOGTAG "%s: Invalid MP3 capabilities length", __func__);
+        return false;
+      }
+      ALOGV(LOGTAG "%s: [%02x %02x %02x %02x]\n", __func__, capabilities[0],
+            capabilities[1], capabilities[2], capabilities[3]);
+      config.codec_config.mp3_config.layer = capabilities[0] & 0xe0;
+      config.codec_config.mp3_config.crc = capabilities[0] & 0x10;
+      config.codec_config.mp3_config.channel_count = capabilities[0] & 0x0f;
+      config.codec_config.mp3_config.mpf = capabilities[1] & 0x40;
+      config.codec_config.mp3_config.sampling_freq = capabilities[1] & 0x3f;
+      config.codec_config.mp3_config.vbr = capabilities[2] & 0x80;
+      config.codec_config.mp3_config.bit_rate =
+          ((capabilities[2] & 0x7f) << 8) | (capabilities[3] & 0xff);
+      break;
+
+    case A2DP_SINK_AUDIO_CODEC_AAC:
+      if (size != 6 * sizeof(uint8_t)) {
+        ALOGE(LOGTAG "%s: Invalid AAC capabilities length", __func__);
+        return false;
+      }
+      ALOGV(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x]\n", __func__,
+            capabilities[0], capabilities[1], capabilities[2], capabilities[3],
+            capabilities[4], capabilities[5]);
+      config.codec_config.aac_config.obj_type = capabilities[0] & 0xff;
+      config.codec_config.aac_config.sampling_freq =
+          ((capabilities[1] & 0xff) << 8) | (capabilities[2] & 0xf0);
+      config.codec_config.aac_config.channel_count = capabilities[2] & 0x0c;
+      config.codec_config.aac_config.vbr = capabilities[3] & 0x80;
+      config.codec_config.aac_config.bit_rate =
+          ((capabilities[3] & 0x7f) << 16) | ((capabilities[4] & 0xff) << 8) |
+          (capabilities[5] & 0xff);
+      break;
+
+    case A2DP_SINK_AUDIO_CODEC_APTX:
+      if (size != 7 * sizeof(uint8_t)) {
+        ALOGE(LOGTAG "%s: Invalid APTX capabilities length", __func__);
+        return false;
+      }
+      ALOGV(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x %02x]\n", __func__,
+            capabilities[0], capabilities[1], capabilities[2], capabilities[3],
+            capabilities[4], capabilities[5], capabilities[6]);
+      config.codec_config.aptx_config.vendor_id =
+          capabilities[0] | (capabilities[1] << 8) | (capabilities[2] << 16) |
+          (capabilities[3] << 24);
+      config.codec_config.aptx_config.codec_id =
+          capabilities[4] | (capabilities[5] << 8);
+      config.codec_config.aptx_config.sampling_freq = capabilities[6] & 0xf0;
+      config.codec_config.aptx_config.channel_count = capabilities[6] & 0x0f;
+      break;
+
+    default:
+      ALOGE(LOGTAG "%s: Unsupported codec (%u)", __func__, codec);
+      return false;
+  }
+
+  config.codec_type = codec;
+  return true;
+}
+
+void MediaManager::clearConfiguration(MediaEndPoint *endpoint) {
+  ALOGI(LOGTAG "bus call " MEDIA_ENDPOINT_INTERFACE ".ClearConfiguration(%s)\n",
+        endpoint->transport->getTransportPath().c_str());
+
+  int res = sd_bus_call_method_async(
+      g_sdbus, nullptr, endpoint->sender.c_str(), endpoint->path.c_str(),
+      MEDIA_ENDPOINT_INTERFACE, "ClearConfiguration",
+      MediaManager::endpointCleared, nullptr, "o",
+      endpoint->transport->getTransportPath().c_str());
+
+  if (res < 0) {
+    ALOGW(LOGTAG "Could not call ClearConfiguration: %d - %s\n", -res,
+          strerror(-res));
+    return;
+  }
+}
+
+void MediaManager::clearEndpoint(MediaEndPoint *endpoint) {
+  ALOGD(LOGTAG " -->%s\n", __func__);
+  mediaEndPointCancelAll(endpoint);
+
+  if (endpoint->transport) {
+    clearConfiguration(endpoint);
+  }
+}
+
+int MediaManager::endpointCleared(sd_bus_message *reply, void *userdata,
+                                  sd_bus_error *ret_error) {
+  if (sd_bus_error_is_set(ret_error)) {
+    ALOGD(LOGTAG "DBus error calling ClearConfiguration: %d - %s\n",
+          sd_bus_error_get_errno(ret_error), ret_error->name);
+    return sd_bus_error_get_errno(ret_error);
+  }
+
+  const sd_bus_error *reply_error = sd_bus_message_get_error(reply);
+  if (sd_bus_error_is_set(reply_error)) {
+    ALOGW(LOGTAG "ClearConfiguration() reply error: %d - %s (%s)\n",
+          sd_bus_error_get_errno(reply_error), reply_error->name,
+          reply_error->message);
+    return sd_bus_error_get_errno(reply_error);
+  }
+
+  return 0;
+}
+
+void MediaManager::releaseMediaEndPoint(MediaEndPoint *endpoint) {
+  int res;
+
+  ALOGD(LOGTAG " -->%s\n", __func__);
+  if (endpoint->sd_watch) {
+    clearEndpoint(endpoint);
+
+    ALOGI(LOGTAG "bus call " MEDIA_ENDPOINT_INTERFACE ".Release()\n");
+    res = sd_bus_call_method_async(
+        g_sdbus, nullptr, endpoint->sender.c_str(), endpoint->path.c_str(),
+        MEDIA_ENDPOINT_INTERFACE, "Release", MediaManager::endpointReleased,
+        nullptr, nullptr);
+
+    if (res < 0) {
+      ALOGD(LOGTAG "Could not call Release: %d - %s\n", -res, strerror(-res));
+      // Endpoint probably exited without waiting for Release(), continue
+    }
+  }
+
+  // Remove this endpoint from the MediaManager database
+  MediaManager *pMediaManager = g_MediaManager;
+  pMediaManager->m_EndPointsList.erase(endpoint);
+
+  mediaEndPointDestroy(endpoint);
+}
+
+int MediaManager::endpointReleased(sd_bus_message *reply, void *userdata,
+                                   sd_bus_error *ret_error) {
+  if (sd_bus_error_is_set(ret_error)) {
+    ALOGD(LOGTAG "DBus error calling Release: %d - %s\n",
+          sd_bus_error_get_errno(ret_error), ret_error->name);
+    return sd_bus_error_get_errno(ret_error);
+  }
+
+  const sd_bus_error *reply_error = sd_bus_message_get_error(reply);
+  if (sd_bus_error_is_set(reply_error)) {
+    ALOGW(LOGTAG "Release() reply error: %d - %s (%s)\n",
+          sd_bus_error_get_errno(reply_error), reply_error->name,
+          reply_error->message);
+    return sd_bus_error_get_errno(reply_error);
+  }
+
+  return 0;
+}
+
+void MediaManager::endpointRequestFree(MediaEndPointRequest *request) {
+  if (request->slot) {
+    sd_bus_slot_unref(request->slot);
+  }
+
+  delete request;
+}
+
+// Cancels pending dbus requests like setConfiguration, etc
+void MediaManager::mediaEndPointCancel(MediaEndPointRequest *request) {
+  MediaEndPoint *endpoint = request->endpoint;
+
+  ALOGD(LOGTAG " --%s\n", __func__);
+
+  if (request->slot) {
+    sd_bus_slot_unref(request->slot);
+  }
+
+  endpoint->requests.erase(request);
+
+  if (request->cb) request->cb(endpoint, -1, request->user_data);
+
+  endpointRequestFree(request);
+}
+
+// Cancels all pending requests from this endpoint
+void MediaManager::mediaEndPointCancelAll(MediaEndPoint *endpoint) {
+  ALOGD(LOGTAG " --%s\n", __func__);
+  while (endpoint->requests.size() != 0) {
+    mediaEndPointCancel(*endpoint->requests.begin());
+  }
+}
+
+void MediaManager::mediaEndPointDestroy(MediaEndPoint *endpoint) {
+  ALOGD(LOGTAG " --%s\n", __func__);
+  mediaEndPointCancelAll(endpoint);
+
+  sd_bus_track_unref(endpoint->sd_watch);
+  endpoint->sd_watch = nullptr;
+
+  // Do not assume that transport is always present
+  if (endpoint->transport) {
+    endpoint->transport->triggerTransportRelease();
+  }
+  delete endpoint;
+}
+
+// Returns TRUE if end point is created otherwise FALSE
+bool MediaManager::mediaEndPointCreate(const char *sender, const char *path,
+                                       const char *uuid, bool delay_reporting,
+                                       uint8_t codec,
+                                       const uint8_t *capabilities,
+                                       size_t size) {
+  MediaEndPoint *endpoint;
+  MediaManager *pMediaManagerObj = g_MediaManager;
+
+  endpoint = new MediaEndPoint();
+  if (!endpoint) return false;
+
+  endpoint->sender = sender;
+  endpoint->path = path;
+  endpoint->codec = codec;
+
+  // Store endpoint uuid in lower_case
+  std::string lower_case_uuid = uuid;
+  for (auto &c : lower_case_uuid) {
+    c = tolower(c);
+  }
+  endpoint->uuid = lower_case_uuid;
+
+  // Initialise transport as nullptr
+  endpoint->transport = nullptr;
+
+  int res = sd_bus_track_new(g_sdbus, &(endpoint->sd_watch),
+                             MediaManager::sd_mediaEndPointExit, endpoint);
+  if (res < 0) {
+    ALOGE(LOGTAG "Failed to create tracker: %d - %s\n", -res, strerror(-res));
+    return false;
+  }
+  res = sd_bus_track_add_name(endpoint->sd_watch, sender);
+  if (res < 0) {
+    ALOGE(LOGTAG "Failed to track name: %d - %s\n", -res, strerror(-res));
+    return false;
+  }
+
+  // Add end point to the media manager object database
+  pMediaManagerObj->m_EndPointsList.insert(endpoint);
+
+  // Extract codec config from capabilities and add to relevant service
+  btav_codec_configuration_t codec_config;
+  if (!getCodecConfigFromCapabilities(codec, capabilities, size,
+                                      codec_config)) {
+    ALOGE(LOGTAG "%s: Could not parse codec capabilities\n", __func__);
+    return false;
+  }
+
+  if (pMediaManagerObj->m_ad2pSinkService &&
+      endpoint->uuid.compare(A2DPSinkService::LOCAL_UUID) == 0) {
+    if (!pMediaManagerObj->m_ad2pSinkService->addCodec(codec_config)) {
+      ALOGE(LOGTAG "%s: Could not add a2dp sink codec %u\n", __func__, codec);
+      return false;
+    }
+    pMediaManagerObj->m_ad2pSinkService->updateSupportedCodecs();
+  } else if (pMediaManagerObj->m_ad2pSourceService &&
+             endpoint->uuid.compare(A2DPSourceService::LOCAL_UUID) == 0) {
+    if (!pMediaManagerObj->m_ad2pSourceService->addCodec(codec_config)) {
+      ALOGE(LOGTAG "%s: Could not add a2dp source codec %u\n", __func__, codec);
+      return false;
+    }
+    pMediaManagerObj->m_ad2pSourceService->updateSupportedCodecs();
+  }
+
+  ALOGD(LOGTAG " Endpoint registered: sender=%s path=%s\n", sender, path);
+  return true;
+}
+
+MediaEndPoint *MediaManager::mediaFindEndPoint(const char *sender,
+                                               const char *path,
+                                               const char *uuid) {
+  MediaManager *pMediaManagerObj = g_MediaManager;
+
+  for (const auto &endpoint : pMediaManagerObj->m_EndPointsList) {
+    if (sender && (endpoint->sender != sender)) {
+      continue;
+    }
+
+    if (path && (endpoint->path != path)) {
+      continue;
+    }
+
+    return endpoint;
+  }
+
+  return nullptr;
+}
+
+int MediaManager::sd_parseEndPointProperties(
+    sd_bus_message *m, sd_bus_error *ret_error, const char **uuid,
+    bool *delay_reporting, uint8_t *codec, const uint8_t **capabilities,
+    size_t *size) {
+  bool has_uuid = false, has_codec = false;
+
+  char type;
+  const char *contents;
+  int res = sd_bus_message_peek_type(m, &type, &contents);
+  if (res < 0) {
+    return bt_error_failed(ret_error);
+  }
+  if (type != SD_BUS_TYPE_ARRAY) {
+    return bt_error_invalid_args(ret_error);
+  }
+
+  res = sd_bus_message_enter_container(m, type, contents);
+  if (res < 0) {
+    return bt_error_failed(ret_error);
+  }
+
+  for (;;) {
+    res = sd_bus_message_peek_type(m, &type, &contents);
+    if (res < 0) {
+      return bt_error_failed(ret_error);
+    }
+    if (res == 0) {
+      break;
+    }
+
+    if (type != SD_BUS_TYPE_DICT_ENTRY) {
+      return bt_error_invalid_args(ret_error);
+    }
+
+    res = sd_bus_message_enter_container(m, type, contents);
+    if (res < 0) {
+      return bt_error_failed(ret_error);
+    }
+
+    const char *key;
+    res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &key);
+    if (res < 0) {
+      return bt_error_failed(ret_error);
+    }
+
+    if (strcasecmp(key, "uuid") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_STRING));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, uuid);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+      has_uuid = true;
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "codec") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_BYTE));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+        return -1;
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BYTE, codec);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+      has_codec = true;
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "delayreporting") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, delay_reporting);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "capabilities") == 0) {
+      res = sd_bus_message_enter_container(
+          m, SD_BUS_TYPE_VARIANT,
+          TYPE_TO_STR(SD_BUS_TYPE_ARRAY, SD_BUS_TYPE_BYTE));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_array(
+          m, SD_BUS_TYPE_BYTE, reinterpret_cast<const void **>(capabilities),
+          size);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else {
+      res = sd_bus_message_skip(m, TYPE_TO_STR(SD_BUS_TYPE_VARIANT));
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    }
+
+    res = sd_bus_message_exit_container(m);
+    if (res < 0) {
+      return bt_error_failed(ret_error);
+    }
+  };
+
+  if ((!has_uuid) || (!has_codec)) {
+    return bt_error_invalid_args(ret_error);
+  }
+  return 0;
+}
+
+// Sends set configuration via DBUS
+bool MediaManager::sendSetConfiguration(MediaEndPoint *endpoint,
+                                        MediaEndPointCallBack cb,
+                                        void *user_data) {
+  sd_bus_message *m = nullptr;
+  MediaEndPointRequest *request = nullptr;
+  int res = 0;
+  const char *selfName;
+
+  if (!endpoint) {
+    ALOGD(LOGTAG " %s endpoint is not present\n", __func__);
+    goto done;
+  }
+
+  ALOGD(LOGTAG " %s set_configuration sender %s path %s \n", __func__,
+        endpoint->sender.c_str(), endpoint->path.c_str());
+
+  request = new MediaEndPointRequest();
+  request->endpoint = endpoint;
+  request->slot = nullptr;
+  request->cb = cb;
+  request->user_data = user_data;
+  endpoint->requests.insert(request);
+
+  res = sd_bus_get_unique_name(g_sdbus, &selfName);
+  if (res < 0) {
+    ALOGE(LOGTAG " %s Failed to get own name: %d - %s\n", __func__, -res,
+          strerror(-res));
+    goto done;
+  }
+
+  res = sd_bus_message_new_method_call(
+      g_sdbus, &m, selfName, endpoint->transport->getTransportPath().c_str(),
+      "org.freedesktop.DBus.Properties", "GetAll");
+  if (res < 0) {
+    ALOGE(LOGTAG " %s Failed to allocate message: %d - %s\n", __func__, -res,
+          strerror(-res));
+    goto done;
+  }
+  res = sd_bus_message_append_basic(m, SD_BUS_TYPE_STRING,
+                                    "org.bluez.MediaTransport1");
+  if (res < 0) {
+    ALOGE(LOGTAG " %s Failed to set parameter: %d - %s\n", __func__, -res,
+          strerror(-res));
+    goto done;
+  }
+
+  res = sd_bus_call_async(g_sdbus, &(request->slot), m,
+                          MediaManager::sendSetConfiguration_1, request,
+                          REQUEST_TIMEOUT * 1000);
+  if (res < 0) {
+    ALOGE(LOGTAG " %s Failed to call D-Bus function: %d - %s\n", __func__ - res,
+          strerror(-res));
+    goto done;
+  }
+
+  request = nullptr;  // so it won't be freed
+
+done:
+  if (request) {
+    endpoint->requests.erase(request);
+    endpointRequestFree(request);
+  }
+  sd_bus_message_unref(m);
+
+  return (res >= 0);
+}
+
+int MediaManager::sendSetConfiguration_1(sd_bus_message *reply, void *userdata,
+                                         sd_bus_error *ret_error) {
+  sd_bus_message *m = nullptr;
+  MediaEndPointRequest *request = static_cast<MediaEndPointRequest *>(userdata);
+  MediaEndPoint *endpoint = request->endpoint;
+  int res = 0;
+  const sd_bus_error *reply_error = nullptr;
+
+  if (sd_bus_error_is_set(ret_error)) {
+    ALOGD(LOGTAG " %s Failed to get conf properties: %s\n", __func__,
+          ret_error->name);
+    res = sd_bus_error_get_errno(ret_error);
+
+    /* Clear endpoint configuration in case of NO_REPLY error */
+    if (strcmp(ret_error->name, SD_BUS_ERROR_NO_REPLY) == 0) {
+      if (request->cb) {
+        request->cb(endpoint, res, request->user_data);
+      }
+      clearEndpoint(endpoint);
+      return 0;
+    }
+
+    goto done;
+  }
+  reply_error = sd_bus_message_get_error(reply);
+  if (sd_bus_error_is_set(reply_error)) {
+    ALOGE(LOGTAG " %s Endpoint replied with an error: %s (%s)\n", __func__,
+          reply_error->name, reply_error->message);
+    res = sd_bus_error_get_errno(reply_error);
+    goto done;
+  }
+
+  res = sd_bus_message_new_method_call(
+      g_sdbus, &m, endpoint->sender.c_str(), endpoint->path.c_str(),
+      MEDIA_ENDPOINT_INTERFACE, "SetConfiguration");
+  if (res < 0) {
+    ALOGE(LOGTAG " %s Couldn't allocate message: %d - %s\n", __func__, -res,
+          strerror(-res));
+    goto done;
+  }
+
+  res = sd_bus_message_append_basic(
+      m, SD_BUS_TYPE_OBJECT_PATH,
+      endpoint->transport->getTransportPath().c_str());
+  if (res < 0) {
+    ALOGE(LOGTAG " %s Failed to set parameter: %d - %s\n", __func__, -res,
+          strerror(-res));
+    goto done;
+  }
+
+  res = sd_bus_message_copy(m, reply, true);
+  if (res < 0) {
+    ALOGE(LOGTAG " %s Failed to copy configuration: %d - %s\n", __func__, -res,
+          strerror(-res));
+    goto done;
+  }
+
+  res = sd_bus_call_async(g_sdbus, &(request->slot), m,
+                          MediaManager::sendSetConfiguration_2, request,
+                          REQUEST_TIMEOUT * 1000);
+  if (res < 0) {
+    ALOGE(LOGTAG " %s Failed to set configuration: %d - %s\n", __func__, -res,
+          strerror(-res));
+    goto done;
+  }
+
+  request = nullptr;  // so it won't be freed
+
+done:
+  if (request) {
+    if (request->cb) {
+      request->cb(endpoint, sd_bus_error_get_errno(ret_error),
+                  request->user_data);
+    }
+    endpoint->requests.erase(request);
+    endpointRequestFree(request);
+  }
+  sd_bus_message_unref(m);
+
+  return res;
+}
+
+int MediaManager::sendSetConfiguration_2(sd_bus_message *m, void *userdata,
+                                         sd_bus_error *ret_error) {
+  MediaEndPointRequest *request = static_cast<MediaEndPointRequest *>(userdata);
+  MediaEndPoint *endpoint = request->endpoint;
+
+  if (sd_bus_error_is_set(ret_error)) {
+    ALOGD(LOGTAG " %s Endpoint replied with an error: %s", __func__,
+          ret_error->name);
+
+    /* Clear endpoint configuration in case of NO_REPLY error */
+    if (strcmp(ret_error->name, SD_BUS_ERROR_NO_REPLY) == 0) {
+      if (request->cb) {
+        request->cb(endpoint, sd_bus_error_get_errno(ret_error),
+                    request->user_data);
+      }
+      clearEndpoint(endpoint);
+      return 0;
+    }
+
+    goto done;
+  }
+
+  ALOGD(LOGTAG " %s set_configuration done\n", __func__,
+        endpoint->sender.c_str(), endpoint->path.c_str());
+
+done:
+  if (request->cb) {
+    request->cb(endpoint, sd_bus_error_get_errno(ret_error),
+                request->user_data);
+  }
+  endpoint->requests.erase(request);
+  endpointRequestFree(request);
+
+  return 0;
+}
+
+// Returns true on success, false on failure
+bool MediaManager::registerMediaInterface(void) {
+  ALOGD(LOGTAG " -->%s\n", __func__);
+
+  if (!g_sdbus) {
+    ALOGE(LOGTAG " Dbus connection to system bus is not available\n");
+    return false;
+  }
+
+  // Create a DBus interface for the media functionalities
+  static const sd_bus_vtable sSdMediaMethods[] = {
+      SD_BUS_VTABLE_START(0),
+      SD_BUS_METHOD("RegisterEndpoint", "oa{sv}", nullptr,
+                    MediaManager::sd_registerEndpoint,
+                    SD_BUS_VTABLE_UNPRIVILEGED),
+      SD_BUS_METHOD("UnregisterEndpoint", "o", nullptr,
+                    MediaManager::sd_unregisterEndpoint,
+                    SD_BUS_VTABLE_UNPRIVILEGED),
+      SD_BUS_METHOD("RegisterPlayer", "oa{sv}", nullptr,
+                    MediaManager::sd_registerPlayer,
+                    SD_BUS_VTABLE_UNPRIVILEGED),
+      SD_BUS_METHOD("UnregisterPlayer", "oa{sv}", nullptr,
+                    MediaManager::sd_unregisterPlayer,
+                    SD_BUS_VTABLE_UNPRIVILEGED),
+      SD_BUS_VTABLE_END};
+
+  int res = sd_bus_add_object_vtable(g_sdbus, &m_sdbusSlot, ADAPTER_PATH,
+                                     MEDIA_INTERFACE, sSdMediaMethods, this);
+  if (res < 0) {
+    ALOGD(LOGTAG "interface init failed on path %s: %d - %s\n", ADAPTER_PATH,
+          -res, strerror(-res));
+    return false;
+  }
+
+  ALOGD(LOGTAG " <--%s\n", __func__);
+  return true;
+}
+
+// Returns true on sucess and false on failure
+void MediaManager::unRegisterMediaInterface() {
+  ALOGD(LOGTAG " --%s\n", __func__);
+  sd_bus_slot_unref(m_sdbusSlot);
+  m_sdbusSlot = nullptr;
+}
+
+// Constructor
+MediaManager::MediaManager(A2DPSinkService *ad2pSinkService,
+                           A2DPSourceService *ad2pSourceService,
+                           AvrcpTGService *avrcpTgService)
+    : m_ad2pSinkService(ad2pSinkService),
+      m_ad2pSourceService(ad2pSourceService),
+      m_avrcpTgService(avrcpTgService),
+      m_sdbusSlot(nullptr) {
+  if (!registerMediaInterface()) {
+    ALOGE(LOGTAG " Could not register Media Interface\n");
+  }
+  // Initialise global reference to media manager for dbus callbacks
+  g_MediaManager = this;
+
+  ALOGD(LOGTAG " MediaManager is created\n");
+}
+
+// Destructor
+MediaManager::~MediaManager() {
+  ALOGD(LOGTAG " ~MediaManager");
+  unRegisterMediaInterface();
+  m_EndPointsList.clear();  // TODO: leak?
+  g_MediaManager = nullptr;
+}
+
+// Member Functions
+int MediaManager::sd_mediaEndPointExit(sd_bus_track *track, void *userdata) {
+  MediaEndPoint *endpoint = static_cast<MediaEndPoint *>(userdata);
+  MediaManager *pMediaManager = g_MediaManager;
+
+  ALOGD(LOGTAG " --%s\n", __func__);
+  sd_bus_track_unref(endpoint->sd_watch);
+  endpoint->sd_watch = nullptr;
+
+  ALOGD(LOGTAG " Endpoint unregistered: sender=%s path=%s",
+        endpoint->sender.c_str(), endpoint->path.c_str());
+
+  // Remove this endpoint from the object database
+  pMediaManager->m_EndPointsList.erase(endpoint);
+
+  // Destroy the end point info from the DBUS database
+  mediaEndPointDestroy(endpoint);
+
+  return 0;
+}
+
+void MediaManager::mediaInterfacePathFree(void *user_data) {
+  MediaManager *pMediaManager = g_MediaManager;
+  // release all the endpoints created
+  while (!pMediaManager->m_EndPointsList.empty()) {
+    releaseMediaEndPoint(*(pMediaManager->m_EndPointsList).begin());
+  }
+  // TBD the interface is unregistered is this possible?
+}
+
+// Callback set configuration is executed by dbus
+void MediaManager::setConfigurationCallBack(MediaEndPoint *endpoint, int ret,
+                                            void *user_data) {
+  // Place holder for any activitiy that follows set config
+  // empty as of now
+  ALOGD(LOGTAG " --%s (Status: %d)\n", __func__, ret);
+}
+
+// TRUE if processing of set configuration is successful, otherwise false
+bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
+  MediaEndPoint *endpoint = nullptr;
+
+  // Get the endpoint corresponding to this type
+  for (const auto &iter : m_EndPointsList) {
+    ALOGV(LOGTAG " setConfiguration, endpoint uuid %s, service uuid %s \n",
+          iter->uuid.c_str(), (transport->getUUID()).c_str());
+    if ((iter->codec == transport->getCodec()) &&
+        (iter->uuid.compare(transport->getUUID()) == 0)) {
+      ALOGV(LOGTAG " -->%s Found endpoint for codecType %d (%s)\n", __func__,
+            transport->getCodec(), getCodecName(transport->getCodec()));
+      endpoint = iter;
+      break;
+    }
+  }
+
+  if (!endpoint) {
+    ALOGD(LOGTAG " -->%s No matching endpoint is found\n", __func__);
+    return false;
+  }
+
+  // Associate transport object to the media endpoint
+  endpoint->transport = transport;
+  // Call setconfig
+  if (!sendSetConfiguration(endpoint, MediaManager::setConfigurationCallBack,
+                            nullptr)) {
+    ALOGD(LOGTAG " <--%s set Configuration fails \n", __func__);
+    endpoint->transport = nullptr;
+    return false;
+  }
+  return true;
+}
+
+// TRUE if processing of set configuration is successful, otherwise false
+bool MediaManager::findAndClearConfiguration(uint8_t codecType,
+                                             const std::string &uuid) {
+  ALOGD(LOGTAG "%s\n", __func__);
+
+  MediaEndPoint *endpoint = nullptr;
+
+  // Get the endpoint corresponding to this type
+  for (const auto &iter : m_EndPointsList) {
+    if ((iter->codec == codecType) && (iter->uuid.compare(uuid) == 0)) {
+      ALOGD(LOGTAG " %s Found endpoint for codecType %d (%s)\n", __func__,
+            codecType, getCodecName(codecType));
+      endpoint = iter;
+      break;
+    }
+  }
+
+  if (endpoint && endpoint->transport) {
+    clearConfiguration(endpoint);
+    endpoint->transport = nullptr;
+  }
+  return true;
+}
+
+void MediaManager::updateCodecsList() {
+  ALOGD(LOGTAG " --%s \n", __func__);
+
+  bool a2dp_sink_endpoint_available = false;
+  bool a2dp_source_endpoint_available = false;
+
+  for (const auto &endpoint : m_EndPointsList) {
+    if (endpoint->uuid.compare(A2DPSinkService::LOCAL_UUID) == 0) {
+      ALOGV(LOGTAG " ---- a2dpsink endpoint codec %u: %s\n", endpoint->codec,
+            getCodecName(endpoint->codec));
+      a2dp_sink_endpoint_available = true;
+    } else if (endpoint->uuid.compare(A2DPSourceService::LOCAL_UUID) == 0) {
+      ALOGV(LOGTAG " ---- a2dpsource endpoint codec %u: %s\n", endpoint->codec,
+            getCodecName(endpoint->codec));
+      a2dp_source_endpoint_available = true;
+    }
+  }
+
+  if (a2dp_sink_endpoint_available && m_ad2pSinkService) {
+    m_ad2pSinkService->updateSupportedCodecs();
+  }
+  if (a2dp_source_endpoint_available && m_ad2pSourceService) {
+    m_ad2pSourceService->updateSupportedCodecs();
+  }
+}
+
+// DBUS interface method calls
+int MediaManager::sd_registerEndpoint(sd_bus_message *m, void *userdata,
+                                      sd_bus_error *ret_error) {
+  const char *sender, *path, *uuid;
+  bool delay_reporting = false;
+  uint8_t codec;
+  const uint8_t *capabilities;
+  MediaManager *pMediaManagerObj = g_MediaManager;
+  size_t size = 0;
+  ALOGD(LOGTAG " -->%s\n", __func__);
+
+  sender = sd_bus_message_get_sender(m);
+
+  int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
+  if (res < 0) {
+    ALOGD(LOGTAG "Invalid args\n");
+    return bt_error_invalid_args(ret_error);
+  }
+
+  if (mediaFindEndPoint(sender, path, nullptr)) {
+    ALOGD(LOGTAG "Endpoint for %s (%s) already exists\n", path, sender);
+    return bt_error_already_exists(ret_error);
+  }
+
+  if (sd_parseEndPointProperties(m, ret_error, &uuid, &delay_reporting, &codec,
+                                 &capabilities, &size) < 0) {
+    ALOGD(LOGTAG "Failed to parse\n");
+    return -1;
+  }
+
+  ALOGD(LOGTAG
+        " registerEndpoint : Sender %s, Path: %s, UUID: %s , codec: %x (%s)\n",
+        sender, path, uuid, codec, getCodecName(codec));
+
+  if (!mediaEndPointCreate(sender, path, uuid, delay_reporting, codec,
+                           capabilities, size)) {
+    return bt_error_not_available(ret_error);
+  }
+
+  ALOGD(LOGTAG " <--%s\n", __func__);
+  // To reply nothing :-)
+  return sd_bus_reply_method_return(m, nullptr);
+}
+
+int MediaManager::sd_unregisterEndpoint(sd_bus_message *m, void *userdata,
+                                        sd_bus_error *ret_error) {
+  MediaEndPoint *endpoint = nullptr;
+  const char *sender, *path;
+  MediaManager *pMediaManagerObj = g_MediaManager;
+  ALOGD(LOGTAG " -->%s\n", __func__);
+
+  int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
+  if (res < 0) {
+    return bt_error_invalid_args(ret_error);
+  }
+
+  sender = sd_bus_message_get_sender(m);
+  endpoint = mediaFindEndPoint(sender, path, nullptr);
+  if (!endpoint) {
+    return bt_error_does_not_exist(ret_error);
+  }
+
+  releaseMediaEndPoint(endpoint);
+  ALOGD(LOGTAG " <--%s\n", __func__);
+  return sd_bus_reply_method_return(m, nullptr);
+}
+
+int MediaManager::sd_registerPlayer(sd_bus_message *m, void *userdata,
+                                    sd_bus_error *ret_error) {
+  ALOGD(LOGTAG "%s\n", __func__);
+
+  MediaManager *pMediaManagerObj = g_MediaManager;
+  const char *sender, *path, *uuid;
+
+  sender = sd_bus_message_get_sender(m);
+
+  int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
+  if (res < 0) {
+    ALOGD(LOGTAG "Invalid args\n");
+    return bt_error_invalid_args(ret_error);
+  }
+
+  if (mediaFindPlayer(sender, path)) {
+    ALOGE(LOGTAG "Found! Player for %s (%s) already exists!\n", path, sender);
+    return bt_error_already_exists(ret_error);
+  }
+
+  MediaMPRISPlayer *mp = mediaPlayerCreate(sender, path);
+  if (mp == nullptr) {
+    return bt_error_not_available(ret_error);
+  }
+
+  if (parsePlayerProperties(mp, m, ret_error) < 0) {
+    ALOGD(LOGTAG "Failed to parse\n");
+    return -1;
+  }
+
+  ALOGD(LOGTAG " <--%s\n", __func__);
+
+  return sd_bus_reply_method_return(m, nullptr);
+}
+
+int MediaManager::sd_unregisterPlayer(sd_bus_message *m, void *userdata,
+                                      sd_bus_error *ret_error) {
+  ALOGD(LOGTAG "%s\n", __func__);
+  MediaMPRISPlayer *player = nullptr;
+  const char *sender, *path;
+  MediaManager *pMediaManagerObj = g_MediaManager;
+
+  int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
+  if (res < 0) {
+    return bt_error_invalid_args(ret_error);
+  }
+
+  sender = sd_bus_message_get_sender(m);
+  player = mediaFindPlayer(sender, path);
+  if (!player) {
+    return bt_error_does_not_exist(ret_error);
+  }
+
+  removeMediaPlayer(player);
+
+  ALOGD(LOGTAG " <--%s\n", __func__);
+
+  return sd_bus_reply_method_return(m, nullptr);
+}
+
+MediaMPRISPlayer *MediaManager::mediaFindPlayer(const char *sender,
+                                                const char *path) {
+  MediaManager *pMediaManagerObj = g_MediaManager;
+
+  for (const auto &player : pMediaManagerObj->m_PlayerList) {
+    if (sender && (player->sender != sender)) {
+      continue;
+    }
+
+    if (path && (player->path != path)) {
+      continue;
+    }
+
+    return player;
+  }
+
+  return nullptr;
+}
+
+MediaMPRISPlayer *MediaManager::mediaPlayerCreate(const char *sender,
+                                                  const char *path) {
+  MediaMPRISPlayer *player;
+  MediaManager *pMediaManagerObj = g_MediaManager;
+
+  player = new MediaMPRISPlayer();
+
+  if (!player) return nullptr;
+
+  player->sender = sender;
+  player->path = path;
+
+  int res = sd_bus_track_new(g_sdbus, &(player->sd_watch),
+                             MediaManager::sd_mediaPlayerExit, player);
+  if (res < 0) {
+    ALOGE(LOGTAG "Failed to create tracker: %d - %s\n", -res, strerror(-res));
+    return nullptr;
+  }
+  res = sd_bus_track_add_name(player->sd_watch, sender);
+  if (res < 0) {
+    ALOGE(LOGTAG "Failed to track name: %d - %s\n", -res, strerror(-res));
+    return nullptr;
+  }
+
+  res = sd_bus_track_new(g_sdbus, &(player->sd_watchProperties),
+                         MediaManager::sd_mediaPlayerExit, player);
+  if (res < 0) {
+    ALOGE(LOGTAG "Failed to create tracker: %d - %s\n", -res, strerror(-res));
+    return nullptr;
+  }
+  res = sd_bus_track_add_name(player->sd_watchProperties, sender);
+  if (res < 0) {
+    ALOGE(LOGTAG "Failed to track name: %d - %s\n", -res, strerror(-res));
+    return nullptr;
+  }
+
+  res = sd_bus_track_new(g_sdbus, &(player->sd_watchSeek),
+                         MediaManager::sd_mediaPlayerExit, player);
+  if (res < 0) {
+    ALOGE(LOGTAG "Failed to create tracker: %d - %s\n", -res, strerror(-res));
+    return nullptr;
+  }
+  res = sd_bus_track_add_name(player->sd_watchSeek, sender);
+  if (res < 0) {
+    ALOGE(LOGTAG "Failed to track name: %d - %s\n", -res, strerror(-res));
+    return nullptr;
+  }
+
+  // Register MPRIS Player with Target Controller
+  if (pMediaManagerObj->m_avrcpTgService) {
+    pMediaManagerObj->m_avrcpTgService->registerMPRISPlayer(player);
+  }
+
+  // Add player to the media manager object database
+  pMediaManagerObj->m_PlayerList.insert(player);
+
+  ALOGD(LOGTAG " Player registered: sender=%s path=%s\n", sender, path);
+  return player;
+}
+
+int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
+                                        sd_bus_message *m,
+                                        sd_bus_error *ret_error) {
+  char type;
+  const char *contents;
+
+  bool *property = nullptr;
+
+  int res = sd_bus_message_peek_type(m, &type, &contents);
+  if (res < 0) {
+    return bt_error_failed(ret_error);
+  }
+  if (type != SD_BUS_TYPE_ARRAY) {
+    return bt_error_invalid_args(ret_error);
+  }
+
+  res = sd_bus_message_enter_container(m, type, contents);
+  if (res < 0) {
+    return bt_error_failed(ret_error);
+  }
+
+  for (;;) {
+    res = sd_bus_message_peek_type(m, &type, &contents);
+    if (res < 0) {
+      return bt_error_failed(ret_error);
+    }
+    if (res == 0) {
+      break;
+    }
+
+    if (type != SD_BUS_TYPE_DICT_ENTRY) {
+      return bt_error_invalid_args(ret_error);
+    }
+
+    res = sd_bus_message_enter_container(m, type, contents);
+    if (res < 0) {
+      return bt_error_failed(ret_error);
+    }
+
+    const char *key;
+    res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &key);
+    if (res < 0) {
+      return bt_error_failed(ret_error);
+    }
+
+    if (strcasecmp(key, "CanPlay") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, property);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->canPlay = *property;
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "CanGoNext") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, property);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->canGoNext = *property;
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "CanControl") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, property);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->canControl = *property;
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else {
+      res = sd_bus_message_skip(m, TYPE_TO_STR(SD_BUS_TYPE_VARIANT));
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    }
+
+    res = sd_bus_message_exit_container(m);
+    if (res < 0) {
+      return bt_error_failed(ret_error);
+    }
+  };
+
+  return 0;
+}
+
+void MediaManager::removeMediaPlayer(MediaMPRISPlayer *player) {
+  ALOGD(LOGTAG "%s\n", __func__);
+  MediaManager *pMediaManagerObj = g_MediaManager;
+
+  if (pMediaManagerObj->m_avrcpTgService) {
+    pMediaManagerObj->m_avrcpTgService->unregisterMPRISPlayer(player);
+  }
+
+  sd_bus_track_unref(player->sd_watch);
+  player->sd_watch = nullptr;
+
+  sd_bus_track_unref(player->sd_watchProperties);
+  player->sd_watchProperties = nullptr;
+
+  sd_bus_track_unref(player->sd_watchSeek);
+  player->sd_watchSeek = nullptr;
+
+  delete player;
+}
+
+int MediaManager::sd_mediaPlayerExit(sd_bus_track *track, void *userdata) {
+  MediaMPRISPlayer *player = static_cast<MediaMPRISPlayer *>(userdata);
+  MediaManager *pMediaManager = g_MediaManager;
+
+  ALOGD(LOGTAG " --%s\n", __func__);
+  sd_bus_track_unref(player->sd_watch);
+  player->sd_watch = nullptr;
+  sd_bus_track_unref(player->sd_watchProperties);
+  player->sd_watchProperties = nullptr;
+  sd_bus_track_unref(player->sd_watchSeek);
+  player->sd_watchSeek = nullptr;
+
+  ALOGV(LOGTAG " -- sender=%s path=%s", player->sender.c_str(),
+        player->path.c_str());
+
+  // Remove this player from MediaManager database
+  pMediaManager->m_PlayerList.erase(player);
+
+  // Destroy the player info from the DBUS database
+  removeMediaPlayer(player);
+
+  return 0;
+}
+
+/***** MPRIS client *****/
+// TODO: extract common block
+
+void MediaMPRISPlayer::Play() {
+  ALOGD(LOGTAG "%s\n", __func__);
+  if (canPlay && canControl && sd_watch) {
+    ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Play()\n");
+    int res = sd_bus_call_method_async(
+        g_sdbus, nullptr, sender.c_str(), path.c_str(),
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Play", nullptr, nullptr, nullptr);
+
+    if (res < 0) {
+      ALOGD(LOGTAG "Could not call Play: %d - %s\n", -res, strerror(-res));
+    }
+  }
+}
+
+void MediaMPRISPlayer::Stop() {
+  ALOGD(LOGTAG "%s\n", __func__);
+  if (canControl && sd_watch) {
+    ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Stop()\n");
+    int res = sd_bus_call_method_async(
+        g_sdbus, nullptr, sender.c_str(), path.c_str(),
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Stop", nullptr, nullptr, nullptr);
+
+    if (res < 0) {
+      ALOGD(LOGTAG "Could not call Stop: %d - %s\n", -res, strerror(-res));
+    }
+  }
+}
+
+void MediaMPRISPlayer::Pause() {
+  ALOGD(LOGTAG "%s\n", __func__);
+  if (canPause && canControl && sd_watch) {
+    ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Pause()\n");
+    int res = sd_bus_call_method_async(
+        g_sdbus, nullptr, sender.c_str(), path.c_str(),
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Pause", nullptr, nullptr, nullptr);
+
+    if (res < 0) {
+      ALOGD(LOGTAG "Could not call Pause: %d - %s\n", -res, strerror(-res));
+    }
+  }
+}
+
+void MediaMPRISPlayer::Next() {
+  ALOGD(LOGTAG "%s\n", __func__);
+  if (canGoNext && canControl && sd_watch) {
+    ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Next()\n");
+    int res = sd_bus_call_method_async(
+        g_sdbus, nullptr, sender.c_str(), path.c_str(),
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Next", nullptr, nullptr, nullptr);
+
+    if (res < 0) {
+      ALOGD(LOGTAG "Could not call Next: %d - %s\n", -res, strerror(-res));
+    }
+  }
+}
+
+void MediaMPRISPlayer::Previous() {
+  ALOGD(LOGTAG "%s\n", __func__);
+  if (canGoPrevious && canControl && sd_watch) {
+    ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Previous()\n");
+    int res = sd_bus_call_method_async(
+        g_sdbus, nullptr, sender.c_str(), path.c_str(),
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Previous", nullptr, nullptr, nullptr);
+
+    if (res < 0) {
+      ALOGD(LOGTAG "Could not call Previous: %d - %s\n", -res, strerror(-res));
+    }
+  }
+}
