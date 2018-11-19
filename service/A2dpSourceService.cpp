@@ -195,10 +195,10 @@ int A2DPSourceService::serviceProcessData(void *data) {
     return 0;
   }
   if (m_btA2dpSourceVendorIF) {
-    tBuffer->size = m_btA2dpSourceVendorIF->btav_send_encoded_data_vendor(
-        &m_devAddr, tBuffer->buffer, tBuffer->size, tBuffer->codec);
-    return 1;
+    return (m_btA2dpSourceVendorIF->btav_send_encoded_data_vendor(
+        &m_devAddr, tBuffer->buffer, tBuffer->size, tBuffer->codec));
   }
+
   ALOGD(LOGTAG "serviceProcessData failed\n");
   return -1;
 }
@@ -473,7 +473,7 @@ void A2DPSourceService::connectionStateCb(const RawAddress &bd_addr,
         // Can notify the agent waiting for connection state after connection
         // request as the connection is in progress
         break;
-      case BTAV_CONNECTION_STATE_CONNECTED:
+      case BTAV_CONNECTION_STATE_CONNECTED: {
         gA2dpSourceService->m_deviceState = DeviceState::KConnected;
         gA2dpSourceService->m_devAddr = data->bd_addr;
         // Should notify the state change to all registered callers
@@ -481,10 +481,10 @@ void A2DPSourceService::connectionStateCb(const RawAddress &bd_addr,
 
         // TODO: would this be better done on avrcptg connectCb? or somewhere
         // else?
-        gA2dpSourceService->m_btA2dpSourceVendorIF->start_stream(
+        int ret = gA2dpSourceService->m_btA2dpSourceVendorIF->start_stream(
             &data->bd_addr);
-        break;
-
+        ALOGD(LOGTAG " -BTAV_CONNECTION_STATE_CONNECTED start_stream %d\n", ret);
+        } break;
       case BTAV_CONNECTION_STATE_DISCONNECTING:
         gA2dpSourceService->m_deviceState = DeviceState::KPending;
         gA2dpSourceService->m_devAddr = data->bd_addr;

@@ -946,7 +946,7 @@ bool MediaManager::registerMediaInterface(void) {
       SD_BUS_METHOD("RegisterPlayer", "oa{sv}", nullptr,
                     MediaManager::sd_registerPlayer,
                     SD_BUS_VTABLE_UNPRIVILEGED),
-      SD_BUS_METHOD("UnregisterPlayer", "oa{sv}", nullptr,
+      SD_BUS_METHOD("UnregisterPlayer", "o", nullptr,
                     MediaManager::sd_unregisterPlayer,
                     SD_BUS_VTABLE_UNPRIVILEGED),
       SD_BUS_VTABLE_END};
@@ -1214,8 +1214,6 @@ int MediaManager::sd_registerPlayer(sd_bus_message *m, void *userdata,
     return -1;
   }
 
-  ALOGD(LOGTAG " <--%s\n", __func__);
-
   return sd_bus_reply_method_return(m, nullptr);
 }
 
@@ -1265,6 +1263,8 @@ MediaMPRISPlayer *MediaManager::mediaFindPlayer(const char *sender,
 
 MediaMPRISPlayer *MediaManager::mediaPlayerCreate(const char *sender,
                                                   const char *path) {
+  ALOGD(LOGTAG "%s\n", __func__);
+
   MediaMPRISPlayer *player;
   MediaManager *pMediaManagerObj = g_MediaManager;
 
@@ -1286,30 +1286,23 @@ MediaMPRISPlayer *MediaManager::mediaPlayerCreate(const char *sender,
     ALOGE(LOGTAG "Failed to track name: %d - %s\n", -res, strerror(-res));
     return nullptr;
   }
+  std::string properties_match = "type='signal',"
+           "sender='" + player->sender + "',"
+           "interface='org.freedesktop.DBus.Properties'";
 
-  res = sd_bus_track_new(g_sdbus, &(player->sd_watchProperties),
-                         MediaManager::sd_mediaPlayerExit, player);
-  if (res < 0) {
-    ALOGE(LOGTAG "Failed to create tracker: %d - %s\n", -res, strerror(-res));
-    return nullptr;
-  }
-  res = sd_bus_track_add_name(player->sd_watchProperties, sender);
-  if (res < 0) {
-    ALOGE(LOGTAG "Failed to track name: %d - %s\n", -res, strerror(-res));
-    return nullptr;
-  }
+  res = sd_bus_add_match(g_sdbus, nullptr,
+           properties_match.c_str(),
+           sd_playerPropertiesChanged,
+           nullptr);
 
-  res = sd_bus_track_new(g_sdbus, &(player->sd_watchSeek),
-                         MediaManager::sd_mediaPlayerExit, player);
-  if (res < 0) {
-    ALOGE(LOGTAG "Failed to create tracker: %d - %s\n", -res, strerror(-res));
-    return nullptr;
-  }
-  res = sd_bus_track_add_name(player->sd_watchSeek, sender);
-  if (res < 0) {
-    ALOGE(LOGTAG "Failed to track name: %d - %s\n", -res, strerror(-res));
-    return nullptr;
-  }
+  std::string seeked_match = "type='signal',"
+           "sender='" + player->sender + "',"
+           "interface='org.mpris.MediaPlayer2.Player'";
+
+  res = sd_bus_add_match(g_sdbus, nullptr,
+           seeked_match.c_str(),
+           sd_playerSeekedSignal,
+           nullptr);
 
   // Register MPRIS Player with Target Controller
   if (pMediaManagerObj->m_avrcpTgService) {
@@ -1326,10 +1319,12 @@ MediaMPRISPlayer *MediaManager::mediaPlayerCreate(const char *sender,
 int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
                                         sd_bus_message *m,
                                         sd_bus_error *ret_error) {
+  ALOGD(LOGTAG "%s\n", __func__);
   char type;
   const char *contents;
-
-  bool *property = nullptr;
+  bool has_properties = false;
+  bool boolproperty;
+  double doubleproperty;
 
   int res = sd_bus_message_peek_type(m, &type, &contents);
   if (res < 0) {
@@ -1350,7 +1345,14 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       return bt_error_failed(ret_error);
     }
     if (res == 0) {
+      if (!has_properties){
+        ALOGI(LOGTAG "MPRIS player registered without properties!\n");
+      }
       break;
+    }
+
+    if (!has_properties) {
+      has_properties = true;
     }
 
     if (type != SD_BUS_TYPE_DICT_ENTRY) {
@@ -1368,6 +1370,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       return bt_error_failed(ret_error);
     }
 
+    // TODO: extract common block
     if (strcasecmp(key, "CanPlay") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
                                            TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
@@ -1375,12 +1378,30 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
         return bt_error_invalid_args(ret_error);
       }
 
-      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, property);
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, &boolproperty);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
 
-      mpris->canPlay = *property;
+      mpris->canPlay = boolproperty;
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "CanPause") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, &boolproperty);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->canPause = boolproperty;
 
       res = sd_bus_message_exit_container(m);
       if (res < 0) {
@@ -1393,12 +1414,30 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
         return bt_error_invalid_args(ret_error);
       }
 
-      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, property);
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, &boolproperty);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
 
-      mpris->canGoNext = *property;
+      mpris->canGoNext = boolproperty;
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "CanGoPrevious") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, &boolproperty);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->canGoPrevious = boolproperty;
 
       res = sd_bus_message_exit_container(m);
       if (res < 0) {
@@ -1411,12 +1450,31 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
         return bt_error_invalid_args(ret_error);
       }
 
-      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, property);
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BOOLEAN, &boolproperty);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
 
-      mpris->canControl = *property;
+      mpris->canControl = boolproperty;
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "Volume") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_DOUBLE));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_DOUBLE, &doubleproperty);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->volume = doubleproperty;
+      ALOGD(LOGTAG "%d\n", mpris->volume);
 
       res = sd_bus_message_exit_container(m);
       if (res < 0) {
@@ -1428,7 +1486,6 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
         return bt_error_failed(ret_error);
       }
     }
-
     res = sd_bus_message_exit_container(m);
     if (res < 0) {
       return bt_error_failed(ret_error);
@@ -1436,6 +1493,92 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
   };
 
   return 0;
+}
+
+int MediaManager::sd_playerRequestCompleted(sd_bus_message *reply, void *userdata,
+                                   sd_bus_error *ret_error) {
+  ALOGD(LOGTAG "%s\n", __func__);
+
+  if (sd_bus_error_is_set(ret_error)) {
+    ALOGD(LOGTAG "DBus error completing MPRIS Player request: %d - %s\n",
+          sd_bus_error_get_errno(ret_error), ret_error->name);
+    return sd_bus_error_get_errno(ret_error);
+  }
+
+  const sd_bus_error *reply_error = sd_bus_message_get_error(reply);
+  if (sd_bus_error_is_set(reply_error)) {
+    ALOGW(LOGTAG "Player Request() %d reply error: %d - %s (%s)\n",
+          sd_bus_error_get_errno(reply_error), reply_error->name,
+          reply_error->message);
+    return sd_bus_error_get_errno(reply_error);
+  }
+
+  return 0;
+}
+
+int MediaManager::sd_playerPropertiesChanged(sd_bus_message *m, void *userdata,
+                                   sd_bus_error *ret_error) {
+  ALOGD(LOGTAG "%s\n", __func__);
+
+  if (!sd_bus_message_is_signal(m,
+              "org.freedesktop.DBus.Properties",
+              "PropertiesChanged")) {
+    ALOGE(LOGTAG "-- this is not a PropertiesChanged signal\n");
+
+    return 0;
+  }
+
+  const char *sender = sd_bus_message_get_sender(m);
+  const char *path = sd_bus_message_get_path(m);
+  MediaMPRISPlayer *player = mediaFindPlayer(sender, path);
+
+  if (!player) {
+    ALOGD(LOGTAG "Player for %s (%s) does not exists\n", path, sender);
+    return bt_error_does_not_exist(ret_error);
+  }
+
+  // First read string "org.mpris.MediaPlayer2.Player"
+  int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &path);
+  if (res < 0) {
+    ALOGD(LOGTAG "Invalid args\n");
+    return bt_error_invalid_args(ret_error);
+  }
+
+  if (parsePlayerProperties(player, m, ret_error) < 0) {
+    ALOGD(LOGTAG "Failed to parse\n");
+    return -1;
+  }
+  
+  return 1;
+}
+
+int MediaManager::sd_playerSeekedSignal(sd_bus_message *m, void *userdata,
+                                   sd_bus_error *ret_error) {
+  ALOGD(LOGTAG "%s\n", __func__);
+
+  if (!sd_bus_message_is_signal(m,
+              "org.mpris.MediaPlayer2.Player",
+              "Seeked")) {
+    ALOGE(LOGTAG "-- this is not a Seeked signal\n");
+    return 0;
+  }
+
+  const char *sender = sd_bus_message_get_sender(m);
+  const char *path = sd_bus_message_get_path(m);
+  MediaMPRISPlayer *player = mediaFindPlayer(sender, path);
+
+  if (!player) {
+    ALOGD(LOGTAG "Player for %s (%s) does not exists\n", path, sender);
+    return bt_error_does_not_exist(ret_error);
+  } else {
+    int64_t position;
+    int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_INT64, &position);
+    if (res < 0) {
+      ALOGD(LOGTAG "Invalid args\n");
+      return bt_error_invalid_args(ret_error);
+    }
+    player->Seeked(position);
+  }
 }
 
 void MediaManager::removeMediaPlayer(MediaMPRISPlayer *player) {
@@ -1449,12 +1592,6 @@ void MediaManager::removeMediaPlayer(MediaMPRISPlayer *player) {
   sd_bus_track_unref(player->sd_watch);
   player->sd_watch = nullptr;
 
-  sd_bus_track_unref(player->sd_watchProperties);
-  player->sd_watchProperties = nullptr;
-
-  sd_bus_track_unref(player->sd_watchSeek);
-  player->sd_watchSeek = nullptr;
-
   delete player;
 }
 
@@ -1465,10 +1602,6 @@ int MediaManager::sd_mediaPlayerExit(sd_bus_track *track, void *userdata) {
   ALOGD(LOGTAG " --%s\n", __func__);
   sd_bus_track_unref(player->sd_watch);
   player->sd_watch = nullptr;
-  sd_bus_track_unref(player->sd_watchProperties);
-  player->sd_watchProperties = nullptr;
-  sd_bus_track_unref(player->sd_watchSeek);
-  player->sd_watchSeek = nullptr;
 
   ALOGV(LOGTAG " -- sender=%s path=%s", player->sender.c_str(),
         player->path.c_str());
@@ -1483,7 +1616,6 @@ int MediaManager::sd_mediaPlayerExit(sd_bus_track *track, void *userdata) {
 }
 
 /***** MPRIS client *****/
-// TODO: extract common block
 
 void MediaMPRISPlayer::Play() {
   ALOGD(LOGTAG "%s\n", __func__);
@@ -1491,8 +1623,7 @@ void MediaMPRISPlayer::Play() {
     ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Play()\n");
     int res = sd_bus_call_method_async(
         g_sdbus, nullptr, sender.c_str(), path.c_str(),
-        MEDIA_MPRIS_PLAYER_INTERFACE, "Play", nullptr, nullptr, nullptr);
-
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Play", MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
     if (res < 0) {
       ALOGD(LOGTAG "Could not call Play: %d - %s\n", -res, strerror(-res));
     }
@@ -1505,8 +1636,7 @@ void MediaMPRISPlayer::Stop() {
     ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Stop()\n");
     int res = sd_bus_call_method_async(
         g_sdbus, nullptr, sender.c_str(), path.c_str(),
-        MEDIA_MPRIS_PLAYER_INTERFACE, "Stop", nullptr, nullptr, nullptr);
-
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Stop", MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
     if (res < 0) {
       ALOGD(LOGTAG "Could not call Stop: %d - %s\n", -res, strerror(-res));
     }
@@ -1519,8 +1649,7 @@ void MediaMPRISPlayer::Pause() {
     ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Pause()\n");
     int res = sd_bus_call_method_async(
         g_sdbus, nullptr, sender.c_str(), path.c_str(),
-        MEDIA_MPRIS_PLAYER_INTERFACE, "Pause", nullptr, nullptr, nullptr);
-
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Pause", MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
     if (res < 0) {
       ALOGD(LOGTAG "Could not call Pause: %d - %s\n", -res, strerror(-res));
     }
@@ -1533,8 +1662,7 @@ void MediaMPRISPlayer::Next() {
     ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Next()\n");
     int res = sd_bus_call_method_async(
         g_sdbus, nullptr, sender.c_str(), path.c_str(),
-        MEDIA_MPRIS_PLAYER_INTERFACE, "Next", nullptr, nullptr, nullptr);
-
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Next", MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
     if (res < 0) {
       ALOGD(LOGTAG "Could not call Next: %d - %s\n", -res, strerror(-res));
     }
@@ -1542,15 +1670,19 @@ void MediaMPRISPlayer::Next() {
 }
 
 void MediaMPRISPlayer::Previous() {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ALOGD(LOGTAG "%s in sender %s in path %s \n", __func__,sender.c_str(),path.c_str());
   if (canGoPrevious && canControl && sd_watch) {
     ALOGI(LOGTAG "bus call " MEDIA_MPRIS_PLAYER_INTERFACE ".Previous()\n");
     int res = sd_bus_call_method_async(
         g_sdbus, nullptr, sender.c_str(), path.c_str(),
-        MEDIA_MPRIS_PLAYER_INTERFACE, "Previous", nullptr, nullptr, nullptr);
-
+        MEDIA_MPRIS_PLAYER_INTERFACE, "Previous", MediaManager::sd_playerRequestCompleted, nullptr, nullptr);
     if (res < 0) {
       ALOGD(LOGTAG "Could not call Previous: %d - %s\n", -res, strerror(-res));
     }
   }
+}
+
+void MediaMPRISPlayer::Seeked(int x) {
+  ALOGD(LOGTAG "%s %d\n", __func__, x);
+  // TODO: Needs to call setPlayPosition() in device ???
 }

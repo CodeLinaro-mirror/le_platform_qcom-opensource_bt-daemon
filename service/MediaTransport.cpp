@@ -56,8 +56,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define A2DP_STREAM_OMTU (100)
 
 // In Milli seconds
-// Fetch data from Fluoride stack every DATA_TIMER_DURATION us
-#define DATA_TIMER_DURATION (35 * 1000ull)  // 35ms
+// Fetch/Push data from Fluoride stack every DATA_X_TIMER_DURATION us
+#define DATA_SINK_TIMER_DURATION (35 * 1000ull)  // 35ms
+#define DATA_SOURCE_TIMER_DURATION (20 * 1000ull)  // 20ms
+
 #define DATA_TIMER_PRECISION (2 * 1000ull)  // 2ms
 
 // Iterative index for each transport fd
@@ -72,6 +74,7 @@ MediaTransport::MediaTransport(Device *pDevice, A2dpProfileService *pService,
       m_fd(-1),
       m_imtu(0),
       m_omtu(0),
+      m_timerDuration(0),
       m_state(State::KIdle),
       m_transportFd{-1, -1},
       m_stopFd(-1),
@@ -138,7 +141,7 @@ void MediaTransport::processData() {
     if (m_service->m_srvUUID == A2DPSinkService::LOCAL_UUID) {
       // case for Writing (Sink)
       if (!(m_pollFds[SERVICE_FD].revents & POLLOUT)) {
-        ALOGI(LOGTAG "  %s: App endpoint not ready\n", __func__);
+        ALOGI(LOGTAG "  %s: App endpoint not ready for writing\n", __func__);
         // exit loop, application socket is not ready for writing\n",
         break;
       }
@@ -184,8 +187,8 @@ void MediaTransport::processData() {
     } else {
       // case for Reading (Source)
       if (!(m_pollFds[SERVICE_FD].revents & POLLIN)) {
-        ALOGI(LOGTAG "  %s: App endpoint not ready\n", __func__);
-        // exit loop, application socket is not ready for writing\n",
+        ALOGI(LOGTAG "  %s: App endpoint not ready for reading\n", __func__);
+        // exit loop, application socket is not ready for reading\n",
         break;
       }
 
@@ -201,7 +204,7 @@ void MediaTransport::processData() {
 
       // TODO: review line below
       // if (errno == EINTR) continue;
-      if (nBytesRead < 0) {
+      if (nBytesRead <=0) {
         bt_bdaddr_t bdAddr = m_device->getDeviceAddr();
         ALOGD(LOGTAG "  %s: Error Reading from FD %d Bytes\n", __func__,
               nBytesRead);
@@ -211,8 +214,9 @@ void MediaTransport::processData() {
       }
 
       // Feed Data to Service
-      if (nBytesRead != 0) {
-        m_service->serviceProcessData(&transportBuffer);
+      if (nBytesRead > 0) {
+        int ret = m_service->serviceProcessData(&transportBuffer);
+        ALOGI(LOGTAG " -- ret from  btav_send_encoded_data_vendor: %d\n", ret);
       }
     }
   }
@@ -226,16 +230,18 @@ int MediaTransport::sd_dataTimerExpiry(sd_event_source *s, uint64_t usec,
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
   pTransport->processData();
 
-  sd_event_source_set_time(s, usec + DATA_TIMER_DURATION);  // periodic timer
+  sd_event_source_set_time(s, usec + pTransport->getTimerDuration());  // periodic timer
+
   return 0;
 }
 
 // Starts the data fetch timer
 void MediaTransport::startDataTimer() {
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ALOGE(LOGTAG " --%s %d\n", __func__, m_timerDuration);
+
   if (!m_dataTimer) {
     int res = sd_event_add_time(g_eventLoop, &m_dataTimer, CLOCK_MONOTONIC,
-                                get_timer_delay(DATA_TIMER_DURATION),
+                                get_timer_delay(m_timerDuration),
                                 DATA_TIMER_PRECISION,
                                 MediaTransport::sd_dataTimerExpiry, this);
     if (res < 0) {
@@ -309,6 +315,10 @@ int MediaTransport::sd_acquire(sd_bus_message *m, void *userdata,
     return -1;
   }
   pTransport->updateTransportStateOnInterface(State::KActive);
+
+  if (!pTransport->m_dataTimer) {
+    pTransport->startDataTimer();
+  }
 
   ALOGD(LOGTAG " <--%s\n", __func__);
   return 0;
@@ -613,16 +623,21 @@ bool MediaTransport::mediaTransportInit() {
     goto fail;
   }
 
-  // Prepare transport buffers to be used
+  // Prepare transport buffers and timers to be used 
   if (m_service->m_srvUUID == A2DPSinkService::LOCAL_UUID) {
+    m_imtu = A2DP_STREAM_IMTU;
+    m_omtu = A2DP_STREAM_OMTU; 
     m_buffer.resize(calculateBufferSize());
     if (m_buffer.size() == 0) {
       goto fail;
     }
+
+    m_timerDuration = DATA_SINK_TIMER_DURATION;
+  } else {
+    m_timerDuration = DATA_SOURCE_TIMER_DURATION;
   }
 
-  m_imtu = A2DP_STREAM_IMTU;
-  m_omtu = A2DP_STREAM_OMTU;
+
 
   static const sd_bus_vtable sSdTransportVTable[] = {
       SD_BUS_VTABLE_START(0),
@@ -821,7 +836,7 @@ std::string MediaTransport::getUUID() const { return m_service->m_srvUUID; }
 
 // Calculates the transaction buffer based on the codec type
 // Ref: Bluetooth A2DP Spec Version : 1.0
-// Buffer size is calculated as <DATA_TIMER_DURATION> worth of codec data at
+// Buffer size is calculated as <SINK_DATA_TIMER_DURATION> worth of codec data at
 // max bitrate (Stereo, 48KHz, high quality), rounded up
 
 uint32_t MediaTransport::calculateBufferSize() {
@@ -829,19 +844,19 @@ uint32_t MediaTransport::calculateBufferSize() {
   switch (m_codec) {
     case A2DP_SINK_AUDIO_CODEC_SBC:
       // Max bit rate = 345 kbps @ 48kHz stereo, high quality
-      bufferSize = (DATA_TIMER_DURATION * 345000 + 7999999) / (8 * 1000000);
+      bufferSize = (DATA_SINK_TIMER_DURATION * 345000 + 7999999) / (8 * 1000000);
       break;
     case A2DP_SINK_AUDIO_CODEC_MP3:
       // Max bit rate = 320 kbps stereo
-      bufferSize = (DATA_TIMER_DURATION * 320000 + 7999999) / (8 * 1000000);
+      bufferSize = (DATA_SINK_TIMER_DURATION * 320000 + 7999999) / (8 * 1000000);
       break;
     case A2DP_SINK_AUDIO_CODEC_AAC:
       // TODO: Max bit rate = ??? kbps (assuming 320 as per MP3 for now)
-      bufferSize = (DATA_TIMER_DURATION * 320000 + 7999999) / (8 * 1000000);
+      bufferSize = (DATA_SINK_TIMER_DURATION * 320000 + 7999999) / (8 * 1000000);
       break;
     case A2DP_SINK_AUDIO_CODEC_APTX:
       // Max bit rate = 384 kbps @ 48kHz stereo
-      bufferSize = (DATA_TIMER_DURATION * 384000 + 7999999) / (8 * 1000000);
+      bufferSize = (DATA_SINK_TIMER_DURATION * 384000 + 7999999) / (8 * 1000000);
       break;
     default:
       // TBD: For now other codec types are not supported
