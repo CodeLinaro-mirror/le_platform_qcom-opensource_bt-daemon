@@ -30,21 +30,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef SERVICE_COMMON_HPP_
 #define SERVICE_COMMON_HPP_
 
-#include <systemd/sd-journal.h>
+#include <adk/log.h>
 
 #include <functional>
 #include <vector>
-
-#undef ALOGV
-#undef ALOGD
-#undef ALOGI
-#undef ALOGW
-#undef ALOGE
-#define ALOGV(...) sd_journal_print(LOG_DEBUG, __VA_ARGS__)
-#define ALOGD(...) sd_journal_print(LOG_NOTICE, __VA_ARGS__)
-#define ALOGI(...) sd_journal_print(LOG_INFO, __VA_ARGS__)
-#define ALOGW(...) sd_journal_print(LOG_WARNING, __VA_ARGS__)
-#define ALOGE(...) sd_journal_print(LOG_ERR, __VA_ARGS__)
 
 // Generic template for enums
 template <class T>

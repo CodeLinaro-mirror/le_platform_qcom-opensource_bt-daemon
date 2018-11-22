@@ -44,7 +44,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "A2dpSourceService.hpp"
 #include "AvrcpCTService.hpp"
 #include "AvrcpTGService.hpp"
-
 #include "Common.hpp"
 #include "Error.hpp"
 #include "MediaManager.hpp"
@@ -126,7 +125,7 @@ Adapter::~Adapter() {
   sd_bus_slot_unref(m_sdbusSlot);
   m_sdbusSlot = nullptr;
 
-  ALOGD(LOGTAG "Adapter unregistered\n");
+  ADK_LOG_NOTICE(LOGTAG "Adapter unregistered\n");
 
   if (m_btVendorInterface) {
     m_btVendorInterface->cleanup();
@@ -146,11 +145,11 @@ bool Adapter::init() {
   // de-initialised after each power off, but we need it now too to use the API
   int res = m_btIF->init(&sBluetoothCallbacks);
   if (res != BT_STATUS_SUCCESS) {
-    ALOGE(LOGTAG "Failed to init BT interface: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG "Failed to init BT interface: %d - %s\n", -res,
+                  strerror(-res));
     return false;
   }
-  ALOGD(LOGTAG "Initialised BT interface\n");
+  ADK_LOG_NOTICE(LOGTAG "Initialised BT interface\n");
 
   m_btIF->set_os_callouts(&callouts);  // Not sure about the usage
 
@@ -218,8 +217,8 @@ bool Adapter::init() {
   res = sd_bus_add_object_vtable(g_sdbus, &m_sdbusSlot, sObjPath,
                                  ADAPTER_INTERFACE, sSdAdapterVTable, this);
   if (res < 0) {
-    ALOGD(LOGTAG "interface init failed on path %s: %d - %s\n", sObjPath, -res,
-          strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "interface init failed on path %s: %d - %s\n",
+                   sObjPath, -res, strerror(-res));
     return false;
   }
 
@@ -240,7 +239,7 @@ bool Adapter::init() {
 }
 
 void Adapter::adapterStateChangeCb(bt_state_t state) {
-  ALOGD(LOGTAG "%s: state %d\n", __func__, state);
+  ADK_LOG_NOTICE(LOGTAG "%s: state %d\n", __func__, state);
   queueBtCallback([state](void) -> void {
     Adapter *pAdapter = g_Adapter;
 
@@ -311,7 +310,7 @@ void Adapter::adapterStateChangeCb(bt_state_t state) {
 
 void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
                                   bt_property_t *properties) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
   struct CallbackData {
     bt_status_t status;
@@ -379,15 +378,16 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
                                   1000ull),
                   0, Adapter::discoverableTimerExpired, pAdapter);
               if (res < 0) {
-                ALOGE(LOGTAG "Failed to create timer: %d - %s\n", -res,
-                      strerror(-res));
+                ADK_LOG_ERROR(LOGTAG "Failed to create timer: %d - %s\n", -res,
+                              strerror(-res));
               }
             }
           }
         } break;
         case BT_PROPERTY_ADAPTER_DISCOVERY_TIMEOUT:
-          ALOGD(LOGTAG
-                " adapterPropertiesCb:BT_PROPERTY_ADAPTER_DISCOVERY_TIMEOUT\n");
+          ADK_LOG_NOTICE(
+              LOGTAG
+              " adapterPropertiesCb:BT_PROPERTY_ADAPTER_DISCOVERY_TIMEOUT\n");
           // Only seems to get called just after power on, not sure has much to
           // do with device discovery (which comes via discoveryStateChangedCb)
           pAdapter->m_discovering = false;
@@ -397,9 +397,10 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
         case BT_PROPERTY_ADAPTER_BONDED_DEVICES:
           // Gives the list of Bonded device address upon power on for us to
           // create the Device object for paired devices
-          ALOGD(LOGTAG
-                " adapterPropertiesCb:BT_PROPERTY_ADAPTER_BONDED_DEVICES %d\n",
-                property.value.size() / sizeof(bt_bdaddr_t));
+          ADK_LOG_NOTICE(
+              LOGTAG
+              " adapterPropertiesCb:BT_PROPERTY_ADAPTER_BONDED_DEVICES %d\n",
+              property.value.size() / sizeof(bt_bdaddr_t));
           // Create the device object for the bonded devices with bond state as
           // true whose properties will be updated on later callbacks
           for (size_t i = 0; i < (property.value.size() / sizeof(bt_bdaddr_t));
@@ -411,17 +412,20 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
 
             const auto &iter = pAdapter->m_devices.find(bdAddr);
             if (iter == pAdapter->m_devices.end()) {
-              Device * pRemoteDev = new Device(pAdapter, bdAddr, std::string(),
-                              std::string(), 0, 0, BT_BOND_STATE_BONDED);
+              Device *pRemoteDev =
+                  new Device(pAdapter, bdAddr, std::string(), std::string(), 0,
+                             0, BT_BOND_STATE_BONDED);
               pAdapter->m_devices.insert({bdAddr, pRemoteDev});
             } else {
-              ALOGE(LOGTAG " FLUORIDE is sending a duplicated bonded device - %s!\n",
-                bdAddr.ToString().c_str());
+              ADK_LOG_ERROR(
+                  LOGTAG
+                  " FLUORIDE is sending a duplicated bonded device - %s!\n",
+                  bdAddr.ToString().c_str());
             }
           }
           break;
         default:
-          ALOGD(LOGTAG "Unhandled property %d\n", property.type);
+          ADK_LOG_NOTICE(LOGTAG "Unhandled property %d\n", property.type);
           break;
       }
     }
@@ -430,7 +434,7 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
 void Adapter::remoteDevicePropertiesCb(bt_status_t status, bt_bdaddr_t *pBdAddr,
                                        int numProperties,
                                        bt_property_t *properties) {
-  ALOGD(LOGTAG "%s %s\n", __func__, pBdAddr->ToString().c_str());
+  ADK_LOG_NOTICE(LOGTAG "%s %s\n", __func__, pBdAddr->ToString().c_str());
   struct CallbackData {
     bt_status_t status;
     bt_bdaddr_t bdAddr;
@@ -469,7 +473,7 @@ Device *Adapter::getDevice(const bt_bdaddr_t &bdAddr) {
 }
 
 void Adapter::deviceFoundCb(int numProperties, bt_property_t *properties) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   struct CallbackData {
     std::vector<BtProperty> properties;
   };
@@ -534,7 +538,7 @@ void Adapter::deviceFoundCb(int numProperties, bt_property_t *properties) {
 
 void Adapter::bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
                                  bt_bond_state_t state) {
-  ALOGD(LOGTAG "%s: state %d\n", __func__, state);
+  ADK_LOG_NOTICE(LOGTAG "%s: state %d\n", __func__, state);
   struct CallbackData {
     bt_status_t status;
     bt_bdaddr_t bdAddr;
@@ -584,7 +588,7 @@ void Adapter::bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
 
 void Adapter::aclStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
                                 bt_acl_state_t state) {
-  ALOGD(LOGTAG "%s: state %d\n", __func__, state);
+  ADK_LOG_NOTICE(LOGTAG "%s: state %d\n", __func__, state);
   struct CallbackData {
     bt_status_t status;
     bt_bdaddr_t bdAddr;
@@ -613,7 +617,7 @@ void Adapter::aclStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
 }
 
 void Adapter::discoveryStateChangedCb(bt_discovery_state_t state) {
-  ALOGD(LOGTAG "%s: state %d\n", __func__, state);
+  ADK_LOG_NOTICE(LOGTAG "%s: state %d\n", __func__, state);
   queueBtCallback([state](void) -> void {
     Adapter *pAdapter = g_Adapter;
     switch (state) {
@@ -627,15 +631,15 @@ void Adapter::discoveryStateChangedCb(bt_discovery_state_t state) {
     int res = sd_bus_emit_properties_changed(
         g_sdbus, sObjPath, ADAPTER_INTERFACE, "Discovering", nullptr);
     if (res < 0) {
-      ALOGE(LOGTAG "Failed to emit PropertiesChanged signal: %d - %s\n", -res,
-            strerror(-res));
+      ADK_LOG_ERROR(LOGTAG "Failed to emit PropertiesChanged signal: %d - %s\n",
+                    -res, strerror(-res));
     }
   });
 }
 
 void Adapter::pinRequestCb(bt_bdaddr_t *bdAddr, bt_bdname_t *bdName,
                            uint32_t cod, bool min16Digit) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   struct CallbackData {
     bt_bdaddr_t bdAddr;
     std::string bdName;
@@ -670,7 +674,7 @@ void Adapter::pinRequestCb(bt_bdaddr_t *bdAddr, bt_bdname_t *bdName,
 void Adapter::sspRequestCb(bt_bdaddr_t *bdAddr, bt_bdname_t *bdName,
                            uint32_t cod, bt_ssp_variant_t pairingVariant,
                            uint32_t passKey) {
-  ALOGD(LOGTAG "%s: name %s\n", __func__, bdName);
+  ADK_LOG_NOTICE(LOGTAG "%s: name %s\n", __func__, bdName);
   struct CallbackData {
     bt_bdaddr_t bdAddr;
     std::string bdName;
@@ -699,31 +703,33 @@ void Adapter::sspRequestCb(bt_bdaddr_t *bdAddr, bt_bdname_t *bdName,
 }
 
 void Adapter::threadEventCb(bt_cb_thread_evt event) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
 void Adapter::dutModeRecvCb(uint16_t opcode, uint8_t *buf, uint8_t len) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
 void Adapter::leTestModeRecvCb(bt_status_t status, uint16_t pktCount) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
 void Adapter::energyInfoCb(bt_activity_energy_info *energy_info,
                            bt_uid_traffic_t *uid_data) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
-void Adapter::bredrCleanupCb(bool status) { ALOGD(LOGTAG "%s\n", __func__); }
+void Adapter::bredrCleanupCb(bool status) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+}
 
 void Adapter::updateSnooplogStatusCb(bool status) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
 int Adapter::enableTimerExpired(sd_event_source *s, uint64_t usec,
                                 void *userdata) {
-  ALOGD(LOGTAG "Adapter::enableTimerExpired\n");
+  ADK_LOG_NOTICE(LOGTAG "Adapter::enableTimerExpired\n");
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
   pAdapter->m_state = BT_ADAPTER_OFF;
   pAdapter->m_powered = false;
@@ -733,7 +739,7 @@ int Adapter::enableTimerExpired(sd_event_source *s, uint64_t usec,
 
 int Adapter::disableTimerExpired(sd_event_source *s, uint64_t usec,
                                  void *userdata) {
-  ALOGD(LOGTAG "Adapter::disableTimerExpired\n");
+  ADK_LOG_NOTICE(LOGTAG "Adapter::disableTimerExpired\n");
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
   pAdapter->m_state = BT_ADAPTER_ON;
   pAdapter->m_powered = true;
@@ -743,7 +749,7 @@ int Adapter::disableTimerExpired(sd_event_source *s, uint64_t usec,
 
 int Adapter::discoverableTimerExpired(sd_event_source *s, uint64_t usec,
                                       void *userdata) {
-  ALOGD(LOGTAG "Adapter::discoverableTimerExpired\n");
+  ADK_LOG_NOTICE(LOGTAG "Adapter::discoverableTimerExpired\n");
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
   bt_property_t prop;
   bt_scan_mode_t scan_mode = BT_SCAN_MODE_CONNECTABLE;
@@ -758,7 +764,7 @@ int Adapter::discoverableTimerExpired(sd_event_source *s, uint64_t usec,
 char const *Adapter::getAdapterObjectPath() { return sObjPath; }
 
 void Adapter::flushDeviceList(bool bAll) {
-  ALOGD(LOGTAG "Adapter::flushDeviceList\n");
+  ADK_LOG_NOTICE(LOGTAG "Adapter::flushDeviceList\n");
   auto iter = m_devices.begin();
   while (iter != m_devices.end()) {
     Device *dev = iter->second;
@@ -774,7 +780,8 @@ void Adapter::flushDeviceList(bool bAll) {
 int32_t Adapter::createBonding(bt_bdaddr_t *bdAddr) {
   // Check if paring is in progress
   if (m_isPairing) {
-    ALOGD(LOGTAG "Pairing not allowed as another pairing is in progress\n");
+    ADK_LOG_NOTICE(LOGTAG
+                   "Pairing not allowed as another pairing is in progress\n");
     return BT_STATUS_BUSY;
   }
   int ret = m_btIF->create_bond(bdAddr, 1);  // transport as 1 is BR_EDR
@@ -823,7 +830,7 @@ void Adapter::probeDeviceServices(Device *dev) {
   // When target is acting as Sink it plays the AVRCP CT role, register
   // the bluez control interfaces required to control the remote device.
   if (uuids.find(A2DPSinkService::REMOTE_UUID) != uuids.end()) {
-    ALOGD(LOGTAG " Found a UUID which supports the Audio control\n");
+    ADK_LOG_NOTICE(LOGTAG " Found a UUID which supports the Audio control\n");
     // Register the Control object interface for the remote device
     AvrcpCTService *pAvrcp = findConnectableService<AvrcpCTService>();
     if (pAvrcp) {
@@ -851,14 +858,15 @@ int Adapter::disconnectProfiles(Device *dev, sd_bus_message *m,
                                 const std::string &uuid,
                                 sd_bus_error *ret_error) {
   if (!m_powered) {
-    ALOGD(LOGTAG "disconnectProfiles not ready \n");
+    ADK_LOG_NOTICE(LOGTAG "disconnectProfiles not ready \n");
     return bt_error_not_ready(ret_error);
   }
-  ALOGV(LOGTAG "%s\n", __func__);
+  ADK_LOG_DEBUG(LOGTAG "%s\n", __func__);
   int bSent = false;
   if (!uuid.empty()) {
     ProfileService *pServ = findConnectableService(uuid);
-    if ((pServ) && (pServ->getServiceState() == ProfileService::State::KRunning)) {
+    if ((pServ) &&
+        (pServ->getServiceState() == ProfileService::State::KRunning)) {
       bt_bdaddr_t devAddr = dev->getDeviceAddr();
       pServ->disconnect(&devAddr);
       // Add a reference to the msg, so it can be returned upon connection
@@ -866,14 +874,16 @@ int Adapter::disconnectProfiles(Device *dev, sd_bus_message *m,
       dev->setDisconnectReqTimer(m);
       return 1;  // indicate success to sd-bus, reply will come later
     }
-    ALOGD(LOGTAG " No Matching Profile with connected state available\n");
+    ADK_LOG_NOTICE(LOGTAG
+                   " No Matching Profile with connected state available\n");
     return bt_error_not_available(
         ret_error);  // there is no connectable service for the remote uuid
   } else {
     std::set<std::string> connUuids = dev->getSupportedUUIDs();
     for (const auto &uuid : connUuids) {
       ProfileService *pServ = findConnectableService(uuid);
-      if (pServ && (pServ->getServiceState() == ProfileService::State::KRunning)) {
+      if (pServ &&
+          (pServ->getServiceState() == ProfileService::State::KRunning)) {
         bt_bdaddr_t devAddr = dev->getDeviceAddr();
         pServ->disconnect(&devAddr);
         bSent = true;
@@ -881,7 +891,7 @@ int Adapter::disconnectProfiles(Device *dev, sd_bus_message *m,
     }
   }
   if (!bSent) {
-    ALOGE(LOGTAG " No profile services to disconnect\n");
+    ADK_LOG_ERROR(LOGTAG " No profile services to disconnect\n");
     return bt_error_not_available(ret_error);
   }
   // Add a reference to the msg, so it can be returned upon disconnection
@@ -895,16 +905,16 @@ int Adapter::disconnectProfiles(Device *dev, sd_bus_message *m,
 int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
                              const std::string &uuid, sd_bus_error *ret_error) {
   if (!m_powered) {
-    ALOGD(LOGTAG "connectProfiles not ready \n");
+    ADK_LOG_NOTICE(LOGTAG "connectProfiles not ready \n");
     return bt_error_not_ready(ret_error);
   }
-  ALOGV(LOGTAG "%s\n", __func__);
+  ADK_LOG_DEBUG(LOGTAG "%s\n", __func__);
   if (!uuid.empty()) {
     // check if the connect request is for specific uuid and the service
     // availabilty before connection initiation
     ProfileService *pServ = findConnectableService(uuid);
     if (pServ) {
-      ALOGD(LOGTAG " Got a Connectable service available \n");
+      ADK_LOG_NOTICE(LOGTAG " Got a Connectable service available \n");
       if ((pServ->getServiceState() == ProfileService::State::KRunning) &&
           (pServ->getIsConnectable())) {
         bt_bdaddr_t devAddr = dev->getDeviceAddr();
@@ -917,16 +927,17 @@ int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
           // Connection of some services is deferred and only connected as part
           // of another profile/service connection (ex. avrcp connects as part
           // of a2dp connection).
-          ALOGD(LOGTAG " Profile not connectable in isolation %s.\n",
-                uuid.c_str());
+          ADK_LOG_NOTICE(LOGTAG " Profile not connectable in isolation %s.\n",
+                         uuid.c_str());
           return bt_error_failed(ret_error);
         }
       } else {
-        ALOGD(LOGTAG " Already connected\n");
+        ADK_LOG_NOTICE(LOGTAG " Already connected\n");
         return bt_error_already_connected(ret_error);
       }
     }
-    ALOGD(LOGTAG " No Matching Profile with connectable state available\n");
+    ADK_LOG_NOTICE(LOGTAG
+                   " No Matching Profile with connectable state available\n");
     // there is no connectable service for the remote uuid
     return bt_error_not_available(ret_error);
   } else {
@@ -939,7 +950,7 @@ int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
       ProfileService *pServ = findConnectableService(uuid);
       if (pServ) {
         bServiceFound = true;  // at least one service match was found
-        ALOGV(LOGTAG " Found service for uuid %s", uuid.c_str());
+        ADK_LOG_DEBUG(LOGTAG " Found service for uuid %s", uuid.c_str());
         if ((pServ->getServiceState() == ProfileService::State::KRunning) &&
             (pServ->getIsConnectable())) {
           bt_bdaddr_t devAddr = dev->getDeviceAddr();
@@ -955,10 +966,10 @@ int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
 
     if (!bConnectRequestSent) {
       if (bServiceFound) {
-        ALOGD(LOGTAG " Already connected\n");
+        ADK_LOG_NOTICE(LOGTAG " Already connected\n");
         return bt_error_already_connected(ret_error);
       } else {
-        ALOGD(LOGTAG " No connectable profile services available\n");
+        ADK_LOG_NOTICE(LOGTAG " No connectable profile services available\n");
         return bt_error_failed(ret_error);
       }
     }
@@ -974,46 +985,46 @@ void Adapter::adapterUpdateMediaManager(MediaManager *mediaManager) {
 
 int Adapter::sd_startDiscovery(sd_bus_message *m, void *userdata,
                                sd_bus_error *ret_error) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
   if (pAdapter->m_discovering) {
     return bt_error_in_progress(ret_error);
   }
 
   if (!pAdapter->m_powered) {
-    ALOGD(LOGTAG " sd_startDiscovery not ready \n");
+    ADK_LOG_NOTICE(LOGTAG " sd_startDiscovery not ready \n");
     return bt_error_not_ready(ret_error);
   }
 
   // Clear just the discovered device list
   pAdapter->flushDeviceList(false);
   if (pAdapter->m_btIF->start_discovery() != BT_STATUS_SUCCESS) {
-    ALOGE(LOGTAG "Start Discovery failed: \n");
+    ADK_LOG_ERROR(LOGTAG "Start Discovery failed: \n");
     return bt_error_failed(ret_error);
   }
 
   pAdapter->m_discovering = true;
-  ALOGD(LOGTAG " Start Discovery successful \n");
+  ADK_LOG_NOTICE(LOGTAG " Start Discovery successful \n");
 
   return sd_bus_reply_method_return(m, nullptr);
 }
 int Adapter::sd_stopDiscovery(sd_bus_message *m, void *userdata,
                               sd_bus_error *ret_error) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
 
   if ((!pAdapter->m_powered) || (!pAdapter->m_discovering)) {
-    ALOGD(LOGTAG " sd_stopDiscovery not ready \n");
+    ADK_LOG_NOTICE(LOGTAG " sd_stopDiscovery not ready \n");
     return bt_error_not_ready(ret_error);
   }
 
   if (pAdapter->m_btIF->cancel_discovery() != BT_STATUS_SUCCESS) {
-    ALOGE(LOGTAG "Stop Discovery failed: \n");
+    ADK_LOG_ERROR(LOGTAG "Stop Discovery failed: \n");
     return bt_error_failed(ret_error);
   }
 
   pAdapter->m_discovering = false;
-  ALOGD(LOGTAG " Stop Discovery successful \n");
+  ADK_LOG_NOTICE(LOGTAG " Stop Discovery successful \n");
 
   return sd_bus_reply_method_return(m, nullptr);
 }
@@ -1204,7 +1215,7 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
     // first power on, but required again after a power off)
     res = pAdapter->m_btIF->init(&sBluetoothCallbacks);
     if ((res != BT_STATUS_SUCCESS) && (res != BT_STATUS_DONE)) {
-      ALOGE(LOGTAG "Failed to init BT interface: %d\n", res);
+      ADK_LOG_ERROR(LOGTAG "Failed to init BT interface: %d\n", res);
       return bt_error_failed(ret_error);
     }
 
@@ -1219,13 +1230,13 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
                                   get_timer_delay(ENABLE_TIMEOUT_DELAY), 0,
                                   Adapter::enableTimerExpired, pAdapter);
       if (res < 0) {
-        ALOGW(LOGTAG "Failed to create enable timer: %d - %s\n", -res,
-              strerror(-res));
+        ADK_LOG_WARNING(LOGTAG "Failed to create enable timer: %d - %s\n", -res,
+                        strerror(-res));
         return bt_error_failed(ret_error);
       }
       pAdapter->m_state = BT_ADAPTER_TURNING_ON;
     } else {
-      ALOGE(LOGTAG "Adapter::SetPowered ON Failed\n");
+      ADK_LOG_ERROR(LOGTAG "Adapter::SetPowered ON Failed\n");
       return bt_error_failed(ret_error);
     }
   } else {
@@ -1241,13 +1252,13 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
                                   get_timer_delay(DISABLE_TIMEOUT_DELAY), 0,
                                   Adapter::disableTimerExpired, pAdapter);
       if (res < 0) {
-        ALOGW(LOGTAG "Failed to create disable timer: %d - %s\n", -res,
-              strerror(-res));
+        ADK_LOG_WARNING(LOGTAG "Failed to create disable timer: %d - %s\n",
+                        -res, strerror(-res));
         return bt_error_failed(ret_error);
       }
       pAdapter->m_state = BT_ADAPTER_TURNING_OFF;
     } else {
-      ALOGE(LOGTAG "Adapter::SetPowered OFF Failed\n");
+      ADK_LOG_ERROR(LOGTAG "Adapter::SetPowered OFF Failed\n");
       return bt_error_failed(ret_error);
     }
   }
@@ -1270,7 +1281,7 @@ int Adapter::sd_setBtDiscoverable(sd_bus *bus, const char *path,
   }
 
   if (!pAdapter->m_powered) {
-    ALOGD(LOGTAG "Request failed due to Adapter being off\n");
+    ADK_LOG_NOTICE(LOGTAG "Request failed due to Adapter being off\n");
     return bt_error_failed(ret_error);
   }
 
@@ -1301,7 +1312,7 @@ int Adapter::sd_setBtDiscoverableTimeout(sd_bus *bus, const char *path,
   }
 
   if (!pAdapter->m_powered) {
-    ALOGD(LOGTAG "Request failed due to Adapter being off\n");
+    ADK_LOG_NOTICE(LOGTAG "Request failed due to Adapter being off\n");
     return bt_error_failed(ret_error);
   }
 

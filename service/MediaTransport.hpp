@@ -92,6 +92,8 @@ class MediaTransport {
   uint16_t m_imtu;
   // Transport output mtu
   uint16_t m_omtu;
+  // Read/write timer
+  uint64_t m_timerDuration;
   // Transport state
   State m_state;
   // Pair of socket descriptors for this transport
@@ -135,12 +137,14 @@ class MediaTransport {
   std::string getUUID() const;
 
   uint16_t getCodec() const { return m_codec; }
+  uint64_t getTimerDuration() const { return m_timerDuration; }
 
   // Set size of a2dpSrc buffer based on Fluoride callback info
   // TODO: Review input and output mtu approach for both a2dp roles
   void SetSrcMTU(uint16_t mtu) {
     m_buffer.resize(mtu);
     m_imtu = mtu;
+    m_omtu = mtu;
   }
 
   // Initializes the Media Transport Interface on Dbus

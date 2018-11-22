@@ -56,8 +56,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define A2DP_STREAM_OMTU (100)
 
 // In Milli seconds
-// Fetch data from Fluoride stack every DATA_TIMER_DURATION us
-#define DATA_TIMER_DURATION (35 * 1000ull)  // 35ms
+// Fetch/Push data from Fluoride stack every DATA_X_TIMER_DURATION us
+#define DATA_SINK_TIMER_DURATION (35 * 1000ull)  // 35ms
+#define DATA_SOURCE_TIMER_DURATION (20 * 1000ull)  // 20ms
+
 #define DATA_TIMER_PRECISION (2 * 1000ull)  // 2ms
 
 // Iterative index for each transport fd
@@ -72,19 +74,20 @@ MediaTransport::MediaTransport(Device *pDevice, A2dpProfileService *pService,
       m_fd(-1),
       m_imtu(0),
       m_omtu(0),
+      m_timerDuration(0),
       m_state(State::KIdle),
       m_transportFd{-1, -1},
       m_stopFd(-1),
       m_pollFds{-1, -1},
       m_dataTimer(nullptr),
       m_sdbusSlot(nullptr) {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   pthread_mutex_init(&m_processDataMutex, nullptr);
 }
 
 // Destructor
 MediaTransport::~MediaTransport() {
-  ALOGD(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   if (m_dataTimer) {
     sd_event_source_unref(m_dataTimer);
     m_dataTimer = nullptr;
@@ -101,7 +104,7 @@ MediaTransport::~MediaTransport() {
 void MediaTransport::processData() {
   // TODO: adjust mutexed section to read or write
   if (pthread_mutex_trylock(&m_processDataMutex)) {
-    ALOGE(LOGTAG "  -->%s Waiting for write to complete\n", __func__);
+    ADK_LOG_ERROR(LOGTAG "  -->%s Waiting for write to complete\n", __func__);
     return;
   }
   // Controls the piggybacked read/write
@@ -110,27 +113,29 @@ void MediaTransport::processData() {
   for (;;) {
     int rv = poll(m_pollFds, 2, 10);
     if (rv < 0) {
-      ALOGD(LOGTAG "  %s: Error Occured in Poll: %d - %s\n", __func__, -rv,
-            strerror(-rv));
+      ADK_LOG_NOTICE(LOGTAG "  %s: Error Occured in Poll: %d - %s\n", __func__,
+                     -rv, strerror(-rv));
       break;
     }
 
     // Process poll events
     // Case 1: Check if Transport Stop is signalled
     if (m_pollFds[STOP_FD].revents & POLLIN) {
-      ALOGD(LOGTAG "  %s: Sink Transport Stop signalled, abort write\n",
-            __func__);
+      ADK_LOG_NOTICE(LOGTAG
+                     "  %s: Sink Transport Stop signalled, abort write\n",
+                     __func__);
       // Make sure eventfd is reset (read from it) so this event doesn't
       // re-trigger next time the loop starts up
       eventfd_t event;
       if (eventfd_read(m_stopFd, &event) < 0) {
-        ALOGW(LOGTAG "  %s: Unable to read from eventfd: %s\n", __func__,
-              strerror(errno));
+        ADK_LOG_WARNING(LOGTAG "  %s: Unable to read from eventfd: %s\n",
+                        __func__, strerror(errno));
       }
       break;
     } else if (m_pollFds[STOP_FD].revents) {
       // Some poll error occurred, exit cleanly in any case
-      ALOGW("  %s: Poll error on eventfd: %d", m_pollFds[STOP_FD].revents);
+      ADK_LOG_WARNING("  %s: Poll error on eventfd: %d",
+                      m_pollFds[STOP_FD].revents);
       break;
     }
 
@@ -138,7 +143,7 @@ void MediaTransport::processData() {
     if (m_service->m_srvUUID == A2DPSinkService::LOCAL_UUID) {
       // case for Writing (Sink)
       if (!(m_pollFds[SERVICE_FD].revents & POLLOUT)) {
-        ALOGI(LOGTAG "  %s: App endpoint not ready\n", __func__);
+        ADK_LOG_INFO(LOGTAG "  %s: App endpoint not ready for writing\n", __func__);
         // exit loop, application socket is not ready for writing\n",
         break;
       }
@@ -171,8 +176,8 @@ void MediaTransport::processData() {
                 nBytesToWrite);
       if (nBytesWritten < 0) {
         bt_bdaddr_t bdAddr = m_device->getDeviceAddr();
-        ALOGD(LOGTAG "  %s: Error Writing to FD %d Bytes\n", __func__,
-              nBytesWritten);
+        ADK_LOG_NOTICE(LOGTAG "  %s: Error Writing to FD %d Bytes\n", __func__,
+                       nBytesWritten);
         // Disconnect A2DP as the endpoint is unable to consume
         m_service->disconnect(&bdAddr);
         break;
@@ -184,8 +189,8 @@ void MediaTransport::processData() {
     } else {
       // case for Reading (Source)
       if (!(m_pollFds[SERVICE_FD].revents & POLLIN)) {
-        ALOGI(LOGTAG "  %s: App endpoint not ready\n", __func__);
-        // exit loop, application socket is not ready for writing\n",
+        ADK_LOG_INFO(LOGTAG "  %s: App endpoint not ready for reading\n", __func__);
+        // exit loop, application socket is not ready for reading\n",
         break;
       }
 
@@ -201,18 +206,22 @@ void MediaTransport::processData() {
 
       // TODO: review line below
       // if (errno == EINTR) continue;
-      if (nBytesRead < 0) {
+      if (nBytesRead <= 0) {
         bt_bdaddr_t bdAddr = m_device->getDeviceAddr();
-        ALOGD(LOGTAG "  %s: Error Reading from FD %d Bytes\n", __func__,
-              nBytesRead);
+        ADK_LOG_NOTICE(LOGTAG "  %s: Error Reading from FD %d Bytes\n",
+                       __func__, nBytesRead);
         // Disconnect A2DP as the endpoint is unable to provide
         m_service->disconnect(&bdAddr);
         break;
       }
 
       // Feed Data to Service
-      if (nBytesRead != 0) {
-        m_service->serviceProcessData(&transportBuffer);
+      if (nBytesRead > 0) {
+        int ret = m_service->serviceProcessData(&transportBuffer);
+        // TODO: Remove this log message as it will generate a lot of output on
+        // a running system even under normal operation. Keep for now for debug.
+        ADK_LOG_DEBUG(
+            LOGTAG " -- ret from  btav_send_encoded_data_vendor: %d\n", ret);
       }
     }
   }
@@ -226,69 +235,72 @@ int MediaTransport::sd_dataTimerExpiry(sd_event_source *s, uint64_t usec,
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
   pTransport->processData();
 
-  sd_event_source_set_time(s, usec + DATA_TIMER_DURATION);  // periodic timer
+  sd_event_source_set_time(s, usec + pTransport->getTimerDuration());  // periodic timer
+
   return 0;
 }
 
 // Starts the data fetch timer
 void MediaTransport::startDataTimer() {
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s %d\n", __func__, m_timerDuration);
+
   if (!m_dataTimer) {
     int res = sd_event_add_time(g_eventLoop, &m_dataTimer, CLOCK_MONOTONIC,
-                                get_timer_delay(DATA_TIMER_DURATION),
+                                get_timer_delay(m_timerDuration),
                                 DATA_TIMER_PRECISION,
                                 MediaTransport::sd_dataTimerExpiry, this);
     if (res < 0) {
-      ALOGW(LOGTAG "Failed to start timer: %d - %s\n", -res, strerror(-res));
+      ADK_LOG_WARNING(LOGTAG "Failed to start timer: %d - %s\n", -res,
+                      strerror(-res));
       return;
     }
     res = sd_event_source_set_enabled(m_dataTimer, SD_EVENT_ON);
     if (res < 0) {
-      ALOGW(LOGTAG "Failed to make timer periodic: %d - %s\n", -res,
-            strerror(-res));
+      ADK_LOG_WARNING(LOGTAG "Failed to make timer periodic: %d - %s\n", -res,
+                      strerror(-res));
       return;
     }
   }
 }
 
 void MediaTransport::stopDataTimer() {
-  ALOGD(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
   if (m_dataTimer) {
     sd_event_source_unref(m_dataTimer);
     m_dataTimer = nullptr;
   } else {
-    ALOGD(LOGTAG " %s Data timer is absent\n", __func__);
+    ADK_LOG_NOTICE(LOGTAG " %s Data timer is absent\n", __func__);
   }
-  ALOGD(LOGTAG " <--%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
 }
 
 // This function sends the transport state to orbplayer
 void MediaTransport::updateTransportStateOnInterface(State state) {
-  ALOGD(LOGTAG " --%s: state %d\n", __func__, state);
+  ADK_LOG_NOTICE(LOGTAG " --%s: state %d\n", __func__, state);
   m_state = state;
   int res = sd_bus_emit_properties_changed(
       g_sdbus, m_path.c_str(), MEDIA_TRANSPORT_INTERFACE, "State", nullptr);
   if (res < 0) {
-    ALOGE(LOGTAG " Emit failed (%s): %d - %s\n", m_path.c_str(), -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", m_path.c_str(), -res,
+                  strerror(-res));
     return;
   }
 }
 
 void MediaTransport::volumeChanged() {
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   int res = sd_bus_emit_properties_changed(
       g_sdbus, m_path.c_str(), MEDIA_TRANSPORT_INTERFACE, "Volume", nullptr);
   if (res < 0) {
-    ALOGE(LOGTAG " Emit failed (%s): %d - %s\n", m_path.c_str(), -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", m_path.c_str(), -res,
+                  strerror(-res));
     return;
   }
 }
 
 int MediaTransport::sd_acquire(sd_bus_message *m, void *userdata,
                                sd_bus_error *ret_error) {
-  ALOGD(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
 
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
 
@@ -297,25 +309,29 @@ int MediaTransport::sd_acquire(sd_bus_message *m, void *userdata,
     return bt_error_not_available(ret_error);
   }
 
-  ALOGD(LOGTAG " --%s - m_imtu: %d, m_omtu: %d\n", __func__, pTransport->m_imtu,
-        pTransport->m_omtu);
+  ADK_LOG_NOTICE(LOGTAG " --%s - m_imtu: %d, m_omtu: %d\n", __func__,
+                 pTransport->m_imtu, pTransport->m_omtu);
   int res = sd_bus_reply_method_return(
       m,
       TYPE_TO_STR(SD_BUS_TYPE_UNIX_FD, SD_BUS_TYPE_UINT16, SD_BUS_TYPE_UINT16),
       pTransport->m_transportFd[SOCKET_DESCRIPTOR_APP], pTransport->m_imtu,
       pTransport->m_omtu);
   if (!res) {
-    ALOGE(LOGTAG " Reply failed: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Reply failed: %d - %s\n", -res, strerror(-res));
     return -1;
   }
   pTransport->updateTransportStateOnInterface(State::KActive);
 
-  ALOGD(LOGTAG " <--%s\n", __func__);
+  if (!pTransport->m_dataTimer) {
+    pTransport->startDataTimer();
+  }
+
+  ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
   return 0;
 }
 
 void MediaTransport::startMediaTransport() {
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   updateTransportStateOnInterface(State::KPending);
 
   // Prepare the pollfd events to be monitored
@@ -334,18 +350,19 @@ void MediaTransport::startMediaTransport() {
 }
 
 void MediaTransport::stopMediaTransport(void) {
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   updateTransportStateOnInterface(State::KIdle);
   // Signal pending service data thread about transport stop
   if (eventfd_write(m_stopFd, 1ULL) == -1) {
-    ALOGE("%s unable to write to eventFd: %s", __func__, strerror(errno));
+    ADK_LOG_ERROR("%s unable to write to eventFd: %s", __func__,
+                  strerror(errno));
   }
   stopDataTimer();
 }
 
 int MediaTransport::sd_try_acquire(sd_bus_message *m, void *userdata,
                                    sd_bus_error *ret_error) {
-  ALOGD(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
 
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
 
@@ -360,7 +377,7 @@ int MediaTransport::sd_try_acquire(sd_bus_message *m, void *userdata,
 int MediaTransport::sd_release(sd_bus_message *m, void *userdata,
                                sd_bus_error *ret_error) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
-  ALOGD(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
 
   // free the timer
   if (pTransport->m_dataTimer) {
@@ -412,8 +429,8 @@ int MediaTransport::sd_get_configuration(sd_bus *bus, const char *path,
     log << " " << std::hex << std::setw(2) << std::setfill('0')
         << (uint32_t)(pTransport->m_configuration[i]);
   }
-  ALOGV(LOGTAG "GetConfiguration: [%u] - %s\n",
-        pTransport->m_configuration.size(), log.str().c_str());
+  ADK_LOG_DEBUG(LOGTAG "GetConfiguration: [%u] - %s\n",
+                pTransport->m_configuration.size(), log.str().c_str());
 
   return sd_bus_message_append_array(
       reply, SD_BUS_TYPE_BYTE, pTransport->m_configuration.data(),
@@ -467,7 +484,8 @@ int MediaTransport::sd_set_delay(sd_bus *bus, const char *path,
     int res =
         sd_bus_emit_properties_changed(bus, path, interface, property, nullptr);
     if (res < 0) {
-      ALOGE(LOGTAG " Emit failed (%s): %d - %s\n", path, -res, strerror(-res));
+      ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", path, -res,
+                    strerror(-res));
     }
     return 0;
   } else {
@@ -505,8 +523,8 @@ int MediaTransport::sd_set_volume(sd_bus *bus, const char *path,
   // Do Nothing with the volume TBD
   res = sd_bus_emit_properties_changed(bus, path, interface, property, nullptr);
   if (res < 0) {
-    ALOGE(LOGTAG " Emit failed (%s - %s - %s): %d - %s\n", path, interface,
-          property, -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Emit failed (%s - %s - %s): %d - %s\n", path,
+                  interface, property, -res, strerror(-res));
   }
   return 0;
 }
@@ -529,8 +547,9 @@ void MediaTransport::updateConfigurationData(
                            codec_config.sbc_config.alloc_mthd;
       m_configuration[2] = codec_config.sbc_config.min_bitpool;
       m_configuration[3] = codec_config.sbc_config.max_bitpool;
-      ALOGD(LOGTAG " %s: [%02x %02x %02x %02x]\n", __func__, m_configuration[0],
-            m_configuration[1], m_configuration[2], m_configuration[3]);
+      ADK_LOG_NOTICE(LOGTAG " %s: [%02x %02x %02x %02x]\n", __func__,
+                     m_configuration[0], m_configuration[1], m_configuration[2],
+                     m_configuration[3]);
       break;
 
     case A2DP_SINK_AUDIO_CODEC_MP3:
@@ -544,8 +563,9 @@ void MediaTransport::updateConfigurationData(
       m_configuration[2] = codec_config.mp3_config.vbr |
                            ((codec_config.mp3_config.bit_rate >> 8) & 0x7f);
       m_configuration[3] = ((codec_config.mp3_config.bit_rate) & 0xff);
-      ALOGD(LOGTAG " %s: [%02x %02x %02x %02x]\n", __func__, m_configuration[0],
-            m_configuration[1], m_configuration[2], m_configuration[3]);
+      ADK_LOG_NOTICE(LOGTAG " %s: [%02x %02x %02x %02x]\n", __func__,
+                     m_configuration[0], m_configuration[1], m_configuration[2],
+                     m_configuration[3]);
       break;
 
     case A2DP_SINK_AUDIO_CODEC_AAC:
@@ -560,9 +580,10 @@ void MediaTransport::updateConfigurationData(
                            ((codec_config.aac_config.bit_rate >> 16) & 0x7f);
       m_configuration[4] = ((codec_config.aac_config.bit_rate >> 8) & 0xff);
       m_configuration[5] = ((codec_config.aac_config.bit_rate) & 0xff);
-      ALOGD(LOGTAG " %s: [%02x %02x %02x %02x %02x %02x]\n", __func__,
-            m_configuration[0], m_configuration[1], m_configuration[2],
-            m_configuration[3], m_configuration[4], m_configuration[5]);
+      ADK_LOG_NOTICE(LOGTAG " %s: [%02x %02x %02x %02x %02x %02x]\n", __func__,
+                     m_configuration[0], m_configuration[1], m_configuration[2],
+                     m_configuration[3], m_configuration[4],
+                     m_configuration[5]);
       break;
 
     case A2DP_SINK_AUDIO_CODEC_APTX:
@@ -576,22 +597,23 @@ void MediaTransport::updateConfigurationData(
       m_configuration[5] = (codec_config.aptx_config.codec_id >> 8) & 0xff;
       m_configuration[6] = codec_config.aptx_config.sampling_freq |
                            codec_config.aptx_config.channel_count;
-      ALOGD(LOGTAG " %s: [%02x %02x %02x %02x %02x %02x %02x]\n", __func__,
-            m_configuration[0], m_configuration[1], m_configuration[2],
-            m_configuration[3], m_configuration[4], m_configuration[5],
-            m_configuration[6]);
+      ADK_LOG_NOTICE(LOGTAG " %s: [%02x %02x %02x %02x %02x %02x %02x]\n",
+                     __func__, m_configuration[0], m_configuration[1],
+                     m_configuration[2], m_configuration[3], m_configuration[4],
+                     m_configuration[5], m_configuration[6]);
       break;
 
     default:
-      ALOGD(LOGTAG
-            " %s: Unsupported codec, dont allow any configuration to be set\n",
-            __func__);
+      ADK_LOG_NOTICE(
+          LOGTAG
+          " %s: Unsupported codec, dont allow any configuration to be set\n",
+          __func__);
       break;
   }
 }
 
 bool MediaTransport::mediaTransportInit() {
-  ALOGD(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
   std::string devPath = m_device->getDeviceObjectPath();
   int res;
 
@@ -602,27 +624,32 @@ bool MediaTransport::mediaTransportInit() {
   // Create socket pair
   if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, m_transportFd) ==
       -1) {
-    ALOGE(LOGTAG " < --%s socket pair creation failed: %d - %s\n", __func__,
-          errno, strerror(errno));
+    ADK_LOG_ERROR(LOGTAG " < --%s socket pair creation failed: %d - %s\n",
+                  __func__, errno, strerror(errno));
     goto fail;
   }
 
   m_stopFd = eventfd(0, EFD_NONBLOCK);
   if (m_stopFd == -1) {
-    ALOGE(LOGTAG "m_stopFd creation failed\n", __func__);
+    ADK_LOG_ERROR(LOGTAG "m_stopFd creation failed\n", __func__);
     goto fail;
   }
 
-  // Prepare transport buffers to be used
+  // Prepare transport buffers and timers to be used 
   if (m_service->m_srvUUID == A2DPSinkService::LOCAL_UUID) {
+    m_imtu = A2DP_STREAM_IMTU;
+    m_omtu = A2DP_STREAM_OMTU; 
     m_buffer.resize(calculateBufferSize());
     if (m_buffer.size() == 0) {
       goto fail;
     }
+
+    m_timerDuration = DATA_SINK_TIMER_DURATION;
+  } else {
+    m_timerDuration = DATA_SOURCE_TIMER_DURATION;
   }
 
-  m_imtu = A2DP_STREAM_IMTU;
-  m_omtu = A2DP_STREAM_OMTU;
+
 
   static const sd_bus_vtable sSdTransportVTable[] = {
       SD_BUS_VTABLE_START(0),
@@ -658,22 +685,23 @@ bool MediaTransport::mediaTransportInit() {
                                  MEDIA_TRANSPORT_INTERFACE, sSdTransportVTable,
                                  this);
   if (res < 0) {
-    ALOGD(LOGTAG "interface init failed on path %s: %d - %s\n", m_path.c_str(),
-          -res, strerror(-res));
+    ADK_LOG_NOTICE(LOGTAG "interface init failed on path %s: %d - %s\n",
+                   m_path.c_str(), -res, strerror(-res));
     goto fail;
   }
 
   res = sd_bus_emit_object_added(g_sdbus, m_path.c_str());
 
   if (res < 0) {
-    ALOGE(LOGTAG "object manager failed to signal new path %s: %d - %s\n",
-          m_path.c_str(), -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG
+                  "object manager failed to signal new path %s: %d - %s\n",
+                  m_path.c_str(), -res, strerror(-res));
     goto fail;
   }
-  ALOGV(LOGTAG "New transport for codec %d in path %s\n", m_codec,
-        m_path.c_str());
+  ADK_LOG_DEBUG(LOGTAG "New transport for codec %d in path %s\n", m_codec,
+                m_path.c_str());
 
-  ALOGD(LOGTAG " <--%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
   return true;
 fail:
   mediaTransportDeInit();
@@ -683,11 +711,12 @@ fail:
 bool MediaTransport::mediaTransportInit(
     const btav_codec_config_t &codec_config) {
   if (m_service->m_srvUUID != A2DPSinkService::LOCAL_UUID) {
-    ALOGE(LOGTAG " %s Unsupported service.\n", __func__);
+    ADK_LOG_ERROR(LOGTAG " %s Unsupported service.\n", __func__);
     return false;
   }
-  ALOGD(LOGTAG " %s Codec: %s\n", __func__,
-        MediaManager::getCodecInfoString(m_codec, codec_config).c_str());
+  ADK_LOG_NOTICE(
+      LOGTAG " %s Codec: %s\n", __func__,
+      MediaManager::getCodecInfoString(m_codec, codec_config).c_str());
 
   updateConfigurationData(codec_config);
   return mediaTransportInit();
@@ -696,10 +725,11 @@ bool MediaTransport::mediaTransportInit(
 bool MediaTransport::mediaTransportInit(
     const btav_a2dp_codec_config_t &a2dp_codec_config) {
   if (m_service->m_srvUUID != A2DPSourceService::LOCAL_UUID) {
-    ALOGE(LOGTAG " %s Unsupported service.\n", __func__);
+    ADK_LOG_ERROR(LOGTAG " %s Unsupported service.\n", __func__);
     return false;
   }
-  ALOGD(LOGTAG " %s %s\n", __func__, a2dp_codec_config.ToString().c_str());
+  ADK_LOG_NOTICE(LOGTAG " %s %s\n", __func__,
+                 a2dp_codec_config.ToString().c_str());
 
   btav_codec_config_t codec_config;
 
@@ -772,7 +802,7 @@ bool MediaTransport::mediaTransportInit(
       break;
 
     default:
-      ALOGD(LOGTAG " %s: Unsupported codec\n", __func__);
+      ADK_LOG_NOTICE(LOGTAG " %s: Unsupported codec\n", __func__);
       return false;
   }
 
@@ -781,10 +811,10 @@ bool MediaTransport::mediaTransportInit(
 }
 
 void MediaTransport::mediaTransportDeInit() {
-  ALOGD(LOGTAG " --%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
 
   sd_bus_emit_object_removed(g_sdbus, m_path.c_str());
-  ALOGV(LOGTAG "transport object removed");
+  ADK_LOG_DEBUG(LOGTAG "transport object removed");
 
   sd_bus_slot_unref(m_sdbusSlot);
   m_sdbusSlot = nullptr;
@@ -807,8 +837,9 @@ void MediaTransport::mediaTransportDeInit() {
 
 void MediaTransport::triggerTransportRelease() {
   bt_bdaddr_t bdAddr = m_device->getDeviceAddr();
-  ALOGD(LOGTAG "%s Endpoint is unregistered, initiate service disconnection\n",
-        __func__);
+  ADK_LOG_NOTICE(
+      LOGTAG "%s Endpoint is unregistered, initiate service disconnection\n",
+      __func__);
   // Disconnect A2DP as the endpoint is unable to consume
   m_service->disconnect(&bdAddr);
 }
@@ -821,7 +852,7 @@ std::string MediaTransport::getUUID() const { return m_service->m_srvUUID; }
 
 // Calculates the transaction buffer based on the codec type
 // Ref: Bluetooth A2DP Spec Version : 1.0
-// Buffer size is calculated as <DATA_TIMER_DURATION> worth of codec data at
+// Buffer size is calculated as <SINK_DATA_TIMER_DURATION> worth of codec data at
 // max bitrate (Stereo, 48KHz, high quality), rounded up
 
 uint32_t MediaTransport::calculateBufferSize() {
@@ -829,19 +860,19 @@ uint32_t MediaTransport::calculateBufferSize() {
   switch (m_codec) {
     case A2DP_SINK_AUDIO_CODEC_SBC:
       // Max bit rate = 345 kbps @ 48kHz stereo, high quality
-      bufferSize = (DATA_TIMER_DURATION * 345000 + 7999999) / (8 * 1000000);
+      bufferSize = (DATA_SINK_TIMER_DURATION * 345000 + 7999999) / (8 * 1000000);
       break;
     case A2DP_SINK_AUDIO_CODEC_MP3:
       // Max bit rate = 320 kbps stereo
-      bufferSize = (DATA_TIMER_DURATION * 320000 + 7999999) / (8 * 1000000);
+      bufferSize = (DATA_SINK_TIMER_DURATION * 320000 + 7999999) / (8 * 1000000);
       break;
     case A2DP_SINK_AUDIO_CODEC_AAC:
       // TODO: Max bit rate = ??? kbps (assuming 320 as per MP3 for now)
-      bufferSize = (DATA_TIMER_DURATION * 320000 + 7999999) / (8 * 1000000);
+      bufferSize = (DATA_SINK_TIMER_DURATION * 320000 + 7999999) / (8 * 1000000);
       break;
     case A2DP_SINK_AUDIO_CODEC_APTX:
       // Max bit rate = 384 kbps @ 48kHz stereo
-      bufferSize = (DATA_TIMER_DURATION * 384000 + 7999999) / (8 * 1000000);
+      bufferSize = (DATA_SINK_TIMER_DURATION * 384000 + 7999999) / (8 * 1000000);
       break;
     default:
       // TBD: For now other codec types are not supported

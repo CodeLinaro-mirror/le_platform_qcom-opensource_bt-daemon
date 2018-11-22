@@ -87,8 +87,8 @@ typedef void (*MediaEndPointCallBack)(MediaEndPoint *endpoint, int ret,
 #define A2DP_APTX_VENDOR_ID 0x4f
 #define A2DP_APTX_VENDOR_CODEC_ID 0x01
 
-// MediaMPRISPlayer implements a client of the MediaPlayer2.Player MPRIS
-// interface
+// MediaMPRISPlayer implements a client of the org.mpris.MediaPlayer2.Player
+// MPRIS interface
 struct MediaMPRISPlayer {
   // Methods
   void Next();
@@ -107,12 +107,12 @@ struct MediaMPRISPlayer {
   bool canGoPrevious;
   bool canControl;
 
+  uint32_t volume; // TODO: is this the correct type, double?
+
   // Other data
   std::string sender; /* Player DBus bus id */
   std::string path;   /* Player object path */
   sd_bus_track *sd_watch;
-  sd_bus_track *sd_watchProperties;
-  sd_bus_track *sd_watchSeek;
 };
 
 class MediaManager {
@@ -154,6 +154,10 @@ class MediaManager {
   static int parsePlayerProperties(MediaMPRISPlayer *player,
                                    sd_bus_message *msg, sd_bus_error *er);
   static void removeMediaPlayer(MediaMPRISPlayer *player);
+
+  static int sd_playerRequestCompleted(sd_bus_message *, void *, sd_bus_error *);
+  static int sd_playerPropertiesChanged(sd_bus_message *, void *, sd_bus_error *);
+  static int sd_playerSeekedSignal(sd_bus_message *, void *, sd_bus_error *);
 
   static bool sendSetConfiguration(MediaEndPoint *, MediaEndPointCallBack,
                                    void *);

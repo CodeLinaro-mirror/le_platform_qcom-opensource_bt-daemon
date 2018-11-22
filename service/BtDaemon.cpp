@@ -77,8 +77,8 @@ void queueBtCallback(std::function<void(void)> &&handler) {
   static eventfd_t u = 1;
   ssize_t res = write(callbackFd, &u, sizeof(u));
   if (res != sizeof(u)) {
-    ALOGE(LOGTAG " Failed to write to queue fd: %d - %s\n", errno,
-          strerror(errno));
+    ADK_LOG_ERROR(LOGTAG " Failed to write to queue fd: %d - %s\n", errno,
+                  strerror(errno));
   }
 }
 
@@ -87,8 +87,8 @@ static int callbackEventHandler(sd_event_source *s, int fd, uint32_t revents,
   eventfd_t u;
   ssize_t res = read(callbackFd, &u, sizeof(u));
   if (res != sizeof(u)) {
-    ALOGE(LOGTAG " Failed to read to queue fd: %d - %s\n", errno,
-          strerror(errno));
+    ADK_LOG_ERROR(LOGTAG " Failed to read to queue fd: %d - %s\n", errno,
+                  strerror(errno));
     return -1;
   }
   if (res == 0) {
@@ -109,7 +109,7 @@ static int callbackEventHandler(sd_event_source *s, int fd, uint32_t revents,
 
 // TODO
 // static void disconnected_dbus(DBusConnection *conn, void *data) {
-//        ALOGV (LOGTAG "Disconnected from D-Bus. Exiting.");
+//        ADK_LOG_DEBUG (LOGTAG "Disconnected from D-Bus. Exiting.");
 //        g_main_loop_quit(event_loop);
 //}
 
@@ -117,20 +117,21 @@ static sd_bus *connect_dbus(void) {
   sd_bus *sdbus;
   int res = sd_bus_open_system(&sdbus);
   if (res < 0) {
-    ALOGE(LOGTAG " Unable open D-Bus: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Unable open D-Bus: %d - %s\n", -res, strerror(-res));
     return nullptr;
   }
 
   res = sd_bus_request_name(sdbus, BTIF_NAME, 0);
   if (res < 0) {
-    ALOGE(LOGTAG " Failed to get name: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Failed to get name: %d - %s\n", -res,
+                  strerror(-res));
     return nullptr;
   }
 
   // TODO
   //    g_dbus_set_disconnect_function(conn, disconnected_dbus, nullptr,
   //    nullptr); if ( g_dbus_attach_object_manager(conn) != TRUE ) {//SYSTEMD
-  //            ALOGE (LOGTAG" Unable to attach Object Manager\n");
+  //            ADK_LOG_ERROR (LOGTAG" Unable to attach Object Manager\n");
   //    }
   return sdbus;
 }
@@ -152,7 +153,7 @@ int main(int argc, char *argv[]) {
 
   g_sdbus = connect_dbus();
   if (!g_sdbus) {
-    ALOGE(LOGTAG "Unable to get on D-Bus");
+    ADK_LOG_ERROR(LOGTAG "Unable to get on D-Bus");
     goto done;
   }
 
@@ -161,62 +162,64 @@ int main(int argc, char *argv[]) {
   g_btd = new BtDaemon();
 
   if (!g_btd->init()) {
-    ALOGE(LOGTAG " Daemon Init failed\n");
+    ADK_LOG_ERROR(LOGTAG " Daemon Init failed\n");
     goto done;
   }
 
   res = sd_event_default(&g_eventLoop);
   if (res < 0) {
-    ALOGE(LOGTAG " Failed to get event loop: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Failed to get event loop: %d - %s\n", -res,
+                  strerror(-res));
     goto done;
   }
 
   res = sd_bus_attach_event(g_sdbus, g_eventLoop, SD_EVENT_PRIORITY_NORMAL);
   if (res < 0) {
-    ALOGE(LOGTAG " Failed to attach event loop: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Failed to attach event loop: %d - %s\n", -res,
+                  strerror(-res));
     goto done;
   }
 
   res = sd_event_add_signal(g_eventLoop, nullptr, SIGINT, nullptr, nullptr);
   if (res < 0) {
-    ALOGE(LOGTAG " Failed to install SIGINT handler: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Failed to install SIGINT handler: %d - %s\n", -res,
+                  strerror(-res));
     goto done;
   }
 
   res = sd_event_add_signal(g_eventLoop, nullptr, SIGTERM, nullptr, nullptr);
   if (res < 0) {
-    ALOGE(LOGTAG " Failed to install SIGTERM handler: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Failed to install SIGTERM handler: %d - %s\n", -res,
+                  strerror(-res));
     goto done;
   }
 
   res = sd_event_add_signal(g_eventLoop, nullptr, SIGHUP, nullptr, nullptr);
   if (res < 0) {
-    ALOGE(LOGTAG " Failed to install SIGHUP handler: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Failed to install SIGHUP handler: %d - %s\n", -res,
+                  strerror(-res));
     goto done;
   }
 
   callbackFd = eventfd(0, EFD_CLOEXEC | EFD_SEMAPHORE);
   if (callbackFd == -1) {
-    ALOGE(LOGTAG " Failed to create queue fd: %d - %s\n", errno,
-          strerror(errno));
+    ADK_LOG_ERROR(LOGTAG " Failed to create queue fd: %d - %s\n", errno,
+                  strerror(errno));
     goto done;
   }
 
   res = sd_event_add_io(g_eventLoop, NULL, callbackFd, EPOLLIN,
                         callbackEventHandler, nullptr);
   if (res < 0) {
-    ALOGE(LOGTAG " Failed to install callback handler: %d - %s\n", -res,
-          strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Failed to install callback handler: %d - %s\n", -res,
+                  strerror(-res));
     goto done;
   }
 
   res = sd_event_loop(g_eventLoop);
   if (res < 0) {
-    ALOGE(LOGTAG " Failed to run event loop: %d - %s\n", -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG " Failed to run event loop: %d - %s\n", -res,
+                  strerror(-res));
     goto done;
   }
 
@@ -253,21 +256,21 @@ bool BtDaemon::loadBtStack(void) {
 
   int res = hw_get_module(BT_STACK_MODULE_ID, &module);
   if (res < 0) {
-    ALOGE(LOGTAG "Failed to get BT module: %d\n", res);
+    ADK_LOG_ERROR(LOGTAG "Failed to get BT module: %d\n", res);
     return false;
   }
 
   struct hw_device_t *hwDev;
   res = module->methods->open(module, BT_STACK_MODULE_ID, &hwDev);
   if (res < 0) {
-    ALOGE(LOGTAG "Failed to open BT module: %d\n", res);
+    ADK_LOG_ERROR(LOGTAG "Failed to open BT module: %d\n", res);
     return false;
   }
 
   m_btDev = reinterpret_cast<bluetooth_device_t *>(hwDev);
   m_btIF = m_btDev->get_bluetooth_interface();
   if (!m_btIF) {
-    ALOGE(LOGTAG " hw_get_bt_interface failed\n");
+    ADK_LOG_ERROR(LOGTAG " hw_get_bt_interface failed\n");
     m_btDev->common.close(&m_btDev->common);
     m_btDev = nullptr;
     return false;
@@ -290,15 +293,16 @@ void BtDaemon::unloadBtStack(void) {
 
 bool BtDaemon::init(void) {
   if (!loadBtStack()) {
-    ALOGE(LOGTAG " Fluoride stack load failed\n");
+    ADK_LOG_ERROR(LOGTAG " Fluoride stack load failed\n");
     return false;
   }
 
   // Enable org.freedesktop.DBus.ObjectManager interface on root object path
   int res = sd_bus_add_object_manager(g_sdbus, nullptr, "/");
   if (res < 0) {
-    ALOGE(LOGTAG "failed to add object manager on root object path: %d - %s\n",
-          -res, strerror(-res));
+    ADK_LOG_ERROR(LOGTAG
+                  "failed to add object manager on root object path: %d - %s\n",
+                  -res, strerror(-res));
     return false;
   }
 
@@ -306,7 +310,7 @@ bool BtDaemon::init(void) {
   m_adapter = new Adapter(m_btIF, nullptr);
 
   if (m_adapter->init() < 0) {
-    ALOGE(LOGTAG " Adapter handling initialization failed");
+    ADK_LOG_ERROR(LOGTAG " Adapter handling initialization failed");
     delete m_adapter;
     m_adapter = nullptr;
     return false;
