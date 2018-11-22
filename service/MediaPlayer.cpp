@@ -207,7 +207,7 @@ int MediaPlayer::sd_playerAction(sd_bus_message *m, void *userdata,
     key = AvrcpCTService::CMD_ID_PLAY;
   } else if (member == "Pause") {
     key = AvrcpCTService::CMD_ID_PAUSE;
-  } else if (member == "STOP") {
+  } else if (member == "Stop") {
     key = AvrcpCTService::CMD_ID_STOP;
   } else if (member == "Next") {
     key = AvrcpCTService::CMD_ID_FORWARD;
