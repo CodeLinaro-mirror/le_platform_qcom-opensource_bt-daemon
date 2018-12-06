@@ -34,7 +34,8 @@ cpp_sources = \
             Device.cpp \
             MediaManager.cpp \
             MediaPlayer.cpp \
-            MediaTransport.cpp
+            MediaTransport.cpp \
+            ProfileService.cpp
 
 requiredlibs = -lpthread -lm -ldl -lrt -lbtvendorhal -lbttypes
 
