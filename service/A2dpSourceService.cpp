@@ -115,17 +115,9 @@ void A2DPSourceService::enableService() {
 
 void A2DPSourceService::disableService() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  // A2dpSrc service will be disabled both on destruction
-  // or when the Adapter is powered off
-
-  m_state = State::KStopped;
-  m_deviceState = DeviceState::KDisconnected;
-
-  // Free any resource associated with this connection
-  Device *device = gA2dpSourceService->m_adapter->getDevice(m_devAddr);
-  if (device) {
-    device->devRemoveConnection(gA2dpSourceService->m_srvUUID);
-  }
+  // Clear any object associated with the base service like
+  // endpoint connections and transport (if any).
+  A2dpProfileService::disableService();
 
   // Cleanup stack interfaces
   if (m_btA2dpSourceIF) {

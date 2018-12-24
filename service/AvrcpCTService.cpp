@@ -205,12 +205,30 @@ bool AvrcpCTService::registerControlObjectForDevice(Device *avrcpDev) {
     return false;
   }
 
+
+  res = sd_bus_emit_interfaces_added(g_sdbus, devPath.c_str(),
+                                     AUDIO_CONTROL_INTERFACE, nullptr);
+  if (res < 0) {
+    ADK_LOG_NOTICE(LOGTAG
+                   "object manager failed to signal new interface %s in %s: %d - %s\n",
+                   AUDIO_CONTROL_INTERFACE, devPath.c_str(), -res, strerror(-res));
+    return false;
+  }
   return true;
 }
 
 void AvrcpCTService::unregisterControlObjectForDevice(Device *avrcpDev) {
   std::string devPath = avrcpDev->getDeviceObjectPath();
   if (!devPath.empty()) {
+
+    int res = sd_bus_emit_interfaces_removed(g_sdbus, devPath.c_str(),
+                                             AUDIO_CONTROL_INTERFACE, nullptr);
+    if (res < 0) {
+      ADK_LOG_NOTICE(LOGTAG
+                     "object manager failed to signal deleted interface %s in %s: %d\n",
+                     AUDIO_CONTROL_INTERFACE, devPath.c_str(), -res, strerror(-res));
+    }
+
     ADK_LOG_NOTICE(LOGTAG " Removing Control Interface for device on path %s\n",
                    devPath.c_str());
     sd_bus_slot_unref(*avrcpDev->ControlIFSlot());
@@ -758,6 +776,8 @@ void AvrcpCTService::deviceDisconnectedHandler(const bt_bdaddr_t &bdAddr) {
   if (deviceIter != m_AvrcpDevices.end()) {
     ADK_LOG_NOTICE(LOGTAG " Device is part of the connected list\n");
     Device *pAvrcpDev = deviceIter->second;
+    // Emit a MediaPlayer1 Status update on Disconnecting.
+    pAvrcpDev->setPlayState(PlayState::STOPPED);
     m_AvrcpDevices.erase(
         deviceIter);  // TODO: check that we are not leaking a Device
     sd_bus_emit_properties_changed(

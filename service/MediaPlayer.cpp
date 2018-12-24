@@ -45,6 +45,13 @@ MediaPlayer::MediaPlayer(Device *device)
 }
 
 MediaPlayer::~MediaPlayer() {
+  int res = sd_bus_emit_interfaces_removed(g_sdbus, m_path.c_str(),
+                                           MEDIAPLAYER_INTERFACE, nullptr);
+  if (res < 0) {
+    ADK_LOG_NOTICE(LOGTAG
+                   "object manager failed to signal deleted interface %s in %s: %d\n",
+                   MEDIAPLAYER_INTERFACE, m_path.c_str(), -res, strerror(-res));
+  }
   sd_bus_slot_unref(m_sdbusSlot);
   m_sdbusSlot = nullptr;
 }
@@ -114,6 +121,15 @@ bool MediaPlayer::registerDeviceMediaPlayerObject() {
   if (res < 0) {
     ADK_LOG_NOTICE(LOGTAG "interface init failed on path %s: %d - %s\n",
                    m_path.c_str(), -res, strerror(-res));
+    return false;
+  }
+
+  res = sd_bus_emit_interfaces_added(g_sdbus, m_path.c_str(),
+                                     MEDIAPLAYER_INTERFACE, nullptr);
+  if (res < 0) {
+    ADK_LOG_NOTICE(LOGTAG
+                   "object manager failed to signal new interface %s in %s: %d - %s\n",
+                   MEDIAPLAYER_INTERFACE, m_path.c_str(), -res, strerror(-res));
     return false;
   }
 
@@ -207,7 +223,7 @@ int MediaPlayer::sd_playerAction(sd_bus_message *m, void *userdata,
     key = AvrcpCTService::CMD_ID_PLAY;
   } else if (member == "Pause") {
     key = AvrcpCTService::CMD_ID_PAUSE;
-  } else if (member == "STOP") {
+  } else if (member == "Stop") {
     key = AvrcpCTService::CMD_ID_STOP;
   } else if (member == "Next") {
     key = AvrcpCTService::CMD_ID_FORWARD;

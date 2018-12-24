@@ -102,16 +102,10 @@ void A2DPSinkService::enableService() {
 
 void A2DPSinkService::disableService() {
   ADK_LOG_NOTICE(LOGTAG "disableService\n");
+  // Clear any object associated with the base service like
+  // endpoint connections and transport (if any).
+  A2dpProfileService::disableService();
   m_btA2dpSinkVendorIF->audio_focus_state_vendor(0, &m_devAddr);
-  // Clear of any object associated with the service like connection and
-  // transport if any based on sink connection state
-  m_state = State::KStopped;
-  m_deviceState = DeviceState::KDisconnected;
-
-  Device *device = gA2dpSinkService->m_adapter->getDevice(m_devAddr);
-  if (device) {
-    device->devRemoveConnection(gA2dpSinkService->m_srvUUID);
-  }
 
   // Cleanup stack interfaces
   if (m_btA2dpSinkIF) {
