@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -74,19 +74,19 @@ AvrcpTGService::AvrcpTGService(Adapter *pAdapter)
     : AvrcpProfileService(pAdapter, LOCAL_UUID, REMOTE_UUID),
       m_btAvrcpIF(nullptr),
       m_btAvrcpVendorIF(nullptr) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   gAvrcpTGService = this;
 }
 
 AvrcpTGService::~AvrcpTGService() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-
   disableService();
   gAvrcpTGService = nullptr;
 }
 
 void AvrcpTGService::enableService(void) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  const bt_interface_t *pBtIf = m_adapter->getBtInterface();
+  const bt_interface_t *pBtIf = getAdapter()->getBtInterface();
   if (!pBtIf) {
     return;
   }
@@ -97,13 +97,13 @@ void AvrcpTGService::enableService(void) {
     return;
   }
 
-  m_state = State::KInitialized;
+  serviceState() = State::kInitialized;
 
   if (m_btAvrcpIF->init(&sAvrcpTargetCbs) == BT_STATUS_SUCCESS) {
     ADK_LOG_NOTICE(LOGTAG " enableService int ctrl Success \n");
   }
 
-  m_state = State::KRunning;
+  serviceState() = State::kRunning;
   ADK_LOG_NOTICE(LOGTAG " enableService Avrcp Success \n");
 }
 
@@ -126,7 +126,7 @@ void AvrcpTGService::disableService(void) {
             .begin());  // TODO: check that we are not leaking a Device
   }
 
-  m_state = State::KStopped;
+  serviceState() = State::kStopped;
 }
 
 bool AvrcpTGService::setVolume(uint8_t volume) {
@@ -296,7 +296,7 @@ void AvrcpTGService::deviceConnectedHandler(const bt_bdaddr_t &bdAddr) {
     ADK_LOG_NOTICE(LOGTAG " Device Already Connected\n");
   } else {
     // Add the device object reference to avrcp connected device list
-    pAvrcpDev = m_adapter->getDevice(bdAddr);
+    pAvrcpDev = getAdapter()->getDevice(bdAddr);
     if (pAvrcpDev) {
       m_AvrcpDevices.insert({bdAddr, pAvrcpDev});
     }

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -38,6 +38,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <sys/eventfd.h>
 #include <unistd.h>
 
 #include <hardware/bt_av_vendor.h>
@@ -306,8 +307,11 @@ bool BtDaemon::init(void) {
     return false;
   }
 
+  // create media manager
+  m_mediaManager = new MediaManager();
+
   // Create the Adapter Object for handling BT functionlaity
-  m_adapter = new Adapter(m_btIF, nullptr);
+  m_adapter = new Adapter(m_btIF, m_mediaManager);
 
   if (m_adapter->init() < 0) {
     ADK_LOG_ERROR(LOGTAG " Adapter handling initialization failed");
@@ -318,15 +322,6 @@ bool BtDaemon::init(void) {
   // Create an Agent Manager object of service to handle user/ app intervention
   // for device pairing
   m_agentManager = new AgentManager();
-
-  // create media manager
-  m_mediaManager =
-      new MediaManager(m_adapter->findConnectableService<A2DPSinkService>(),
-                       m_adapter->findConnectableService<A2DPSourceService>(),
-                       m_adapter->findConnectableService<AvrcpTGService>());
-
-  // Update mediamanager reference to adapter
-  m_adapter->adapterUpdateMediaManager(m_mediaManager);
 
   return true;
 }

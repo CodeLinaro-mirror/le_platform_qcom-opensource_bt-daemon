@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -40,7 +40,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <list>
 #include <map>
 
-#include "A2dpSinkService.hpp"
+#include "A2dpSinkServiceNonSplit.hpp"
 #include "A2dpSourceService.hpp"
 #include "AvrcpCTService.hpp"
 #include "AvrcpTGService.hpp"
@@ -52,11 +52,12 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #define ADAPTER_INTERFACE "org.bluez.Adapter1"
 
-#define LOGTAG "Adapter "
+#define LOGTAG "ADAPTER "
 #define BT_DISCOVERABLE_TIMEOUT 30  // 30 seconds
 
-static char const *sObjPath =
-    "/org/bluez/hci0";  // Object path of D-Bus interface
+// Object path of D-Bus interface
+static char const *sObjPath = "/org/bluez/hci0";
+
 Adapter *g_Adapter = nullptr;
 
 static bool SetWakeAlarm(uint64_t delay_millis, bool should_wake, alarm_cb cb,
@@ -88,7 +89,7 @@ static bt_callbacks_t sBluetoothCallbacks = {
 static btvendor_callbacks_t sVendorCallbacks = {
     sizeof(sVendorCallbacks), Adapter::bredrCleanupCb, nullptr};
 
-Adapter::Adapter(const bt_interface_t *bt_interface, void *config)
+Adapter::Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager)
     : m_stopping(false),
       m_btIF(bt_interface),
       m_btVendorInterface(nullptr),
@@ -104,7 +105,7 @@ Adapter::Adapter(const bt_interface_t *bt_interface, void *config)
       m_discoverableTimer(nullptr),
       m_isPairing(false),
       m_sdbusSlot(nullptr),
-      m_mediaManager(nullptr) {}
+      m_mediaManager(mediaManager) {}
 
 Adapter::~Adapter() {
   m_stopping = true;
@@ -222,19 +223,6 @@ bool Adapter::init() {
     return false;
   }
 
-  // Create the instance of supported services
-  ProfileService *pService = new A2DPSinkService(this);
-  m_services.insert({pService->m_remoteUUID, pService});
-
-  pService = new AvrcpCTService(this);
-  m_services.insert({pService->m_remoteUUID, pService});
-
-  pService = new A2DPSourceService(this);
-  m_services.insert({pService->m_remoteUUID, pService});
-
-  pService = new AvrcpTGService(this);
-  m_services.insert({pService->m_remoteUUID, pService});
-
   return true;
 }
 
@@ -301,6 +289,14 @@ void Adapter::adapterStateChangeCb(bt_state_t state) {
         // Clean up the complete device list even paired as it will be
         // initialized on adapter poweron/enable
         pAdapter->flushDeviceList(true);
+
+        // Remove services associated with the adapter
+        for (const auto &serviceIter : pAdapter->m_services) {
+          delete serviceIter.second;
+          pAdapter->m_services.erase(serviceIter.first);
+        }
+		pAdapter->m_mediaManager->updateAdapterServices(
+                   nullptr, nullptr, nullptr);
       } break;
     }
     sd_bus_emit_properties_changed(g_sdbus, sObjPath, ADAPTER_INTERFACE,
@@ -829,7 +825,7 @@ void Adapter::probeDeviceServices(Device *dev) {
 
   // When target is acting as Sink it plays the AVRCP CT role, register
   // the bluez control interfaces required to control the remote device.
-  if (uuids.find(A2DPSinkService::REMOTE_UUID) != uuids.end()) {
+  if (uuids.find(A2dpSinkService::REMOTE_UUID) != uuids.end()) {
     ADK_LOG_NOTICE(LOGTAG " Found a UUID which supports the Audio control\n");
     // Register the Control object interface for the remote device
     AvrcpCTService *pAvrcp = findConnectableService<AvrcpCTService>();
@@ -842,9 +838,10 @@ void Adapter::probeDeviceServices(Device *dev) {
 }
 
 void Adapter::onDeviceRemoval(Device *dev) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   std::set<std::string> uuids = dev->getSupportedUUIDs();
   if ((uuids.find(AvrcpCTService::REMOTE_UUID) != uuids.end()) ||
-      (uuids.find(A2DPSinkService::REMOTE_UUID) != uuids.end())) {
+      (uuids.find(A2dpSinkService::REMOTE_UUID) != uuids.end())) {
     // unregister the Control object interface for the device when its getting
     // removed
     AvrcpCTService *pAvrcp = findConnectableService<AvrcpCTService>();
@@ -866,7 +863,7 @@ int Adapter::disconnectProfiles(Device *dev, sd_bus_message *m,
   if (!uuid.empty()) {
     ProfileService *pServ = findConnectableService(uuid);
     if ((pServ) &&
-        (pServ->getServiceState() == ProfileService::State::KRunning)) {
+        (pServ->serviceState() == ProfileService::State::kRunning)) {
       bt_bdaddr_t devAddr = dev->getDeviceAddr();
       pServ->disconnect(&devAddr);
       // Add a reference to the msg, so it can be returned upon connection
@@ -883,7 +880,7 @@ int Adapter::disconnectProfiles(Device *dev, sd_bus_message *m,
     for (const auto &uuid : connUuids) {
       ProfileService *pServ = findConnectableService(uuid);
       if (pServ &&
-          (pServ->getServiceState() == ProfileService::State::KRunning)) {
+          (pServ->serviceState() == ProfileService::State::kRunning)) {
         bt_bdaddr_t devAddr = dev->getDeviceAddr();
         pServ->disconnect(&devAddr);
         bSent = true;
@@ -915,8 +912,8 @@ int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
     ProfileService *pServ = findConnectableService(uuid);
     if (pServ) {
       ADK_LOG_NOTICE(LOGTAG " Got a Connectable service available \n");
-      if ((pServ->getServiceState() == ProfileService::State::KRunning) &&
-          (pServ->getIsConnectable())) {
+      if ((pServ->serviceState() == ProfileService::State::kRunning) &&
+          (pServ->isConnectable())) {
         bt_bdaddr_t devAddr = dev->getDeviceAddr();
         if (pServ->connect(&devAddr)) {
           // Add a reference to the msg, so it can be returned upon connection
@@ -951,8 +948,8 @@ int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
       if (pServ) {
         bServiceFound = true;  // at least one service match was found
         ADK_LOG_DEBUG(LOGTAG " Found service for uuid %s", uuid.c_str());
-        if ((pServ->getServiceState() == ProfileService::State::KRunning) &&
-            (pServ->getIsConnectable())) {
+        if ((pServ->serviceState() == ProfileService::State::kRunning) &&
+            (pServ->isConnectable())) {
           bt_bdaddr_t devAddr = dev->getDeviceAddr();
           if (pServ->connect(&devAddr)) {
             // Add a reference to the msg, so it can be returned upon connection
@@ -977,10 +974,6 @@ int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
     // (note that 0 causes org.freedesktop.DBus.Error.UnknownMethod)
     return 1;
   }
-}
-
-void Adapter::adapterUpdateMediaManager(MediaManager *mediaManager) {
-  m_mediaManager = mediaManager;
 }
 
 int Adapter::sd_startDiscovery(sd_bus_message *m, void *userdata,
@@ -1195,6 +1188,7 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
                              const char *interface, const char *property,
                              sd_bus_message *value, void *userdata,
                              sd_bus_error *ret_error) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
   int enable;
 
@@ -1219,6 +1213,25 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
       return bt_error_failed(ret_error);
     }
 
+    // Create and instance for each of the supported services
+    ProfileService *pService;
+    pService = new A2dpSinkServiceNonSplit(pAdapter);
+
+    pAdapter->m_services.insert({pService->remoteUUID(), pService});
+
+    pService = new AvrcpCTService(pAdapter);
+    pAdapter->m_services.insert({pService->remoteUUID(), pService});
+
+    pService = new A2dpSourceService(pAdapter);
+    pAdapter->m_services.insert({pService->remoteUUID(), pService});
+
+    pService = new AvrcpTGService(pAdapter);
+    pAdapter->m_services.insert({pService->remoteUUID(), pService});
+
+    pAdapter->m_mediaManager->updateAdapterServices(
+                   pAdapter->findConnectableService<A2dpSinkService>(),
+                   pAdapter->findConnectableService<A2dpSourceService>(),
+                   pAdapter->findConnectableService<AvrcpTGService>());
     // Enable the services created for the adapter
     for (const auto &serviceIter : pAdapter->m_services) {
       serviceIter.second->enableService();

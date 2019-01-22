@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -32,17 +32,17 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "Adapter.hpp"
 
 void A2dpProfileService::disableService() {
-  Device *device = m_adapter->getDevice(m_devAddr);
+  Device *device = getAdapter()->getDevice(m_connectedDevAddr);
   if (device) {
     std::shared_ptr<MediaTransport> transport = device->getTransport();
     if (transport) {
-      m_adapter->m_mediaManager->findAndClearConfiguration(
-           transport->getCodec(), m_srvUUID);
+      getAdapter()->m_mediaManager->findAndClearConfiguration(
+           transport->getCodec(), srvUUID());
       device->setTransport({});
     }
-    device->devRemoveConnection(m_srvUUID);
+    device->devRemoveConnection(srvUUID());
   }
-  m_state = State::KStopped;
-  m_deviceState = DeviceState::KDisconnected;
-  m_devAddr = {};
+  serviceState() = State::kStopped;
+  m_deviceState = DeviceState::kDisconnected;
+  m_connectedDevAddr = {};
 }

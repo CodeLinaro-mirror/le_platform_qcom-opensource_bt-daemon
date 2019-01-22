@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -47,124 +47,57 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <systemd/sd-bus.h>
 #include <systemd/sd-event.h>
 
-#include <list>
 #include <string>
 #include <vector>
 
-#include "Adapter.hpp"
-#include "Error.hpp"
 #include "ProfileService.hpp"
 
+class Device;
+
+
 /**
- * @file MediaManager.hpp
- * @brief Adapter header file
+ * @file MediaTransport.hpp
+ * @brief MediaTransport header file
  */
-
-typedef struct {
-  uint8_t *buffer;
-  uint32_t size;
-  uint16_t codec;
-} TransportBuffer;
-
-class A2dpProfileService;
-
 class MediaTransport {
  public:
-  enum class State { KIdle, KPending, KActive };
+  enum class State { kIdle, kPending, kActive };
 
- private:
-  // Reference to Device using the transport
-  Device *m_device;
-  // Reference to Service using the transport
-  A2dpProfileService *m_service;
+  virtual ~MediaTransport();
 
-  // codec
-  uint16_t m_codec;
-  uint16_t m_delay;
-  // Transport details
-  // Transport object
-  std::string m_path;
-  // Transport codec configuration
-  std::vector<uint8_t> m_configuration;
-  // Transport file descriptor
-  int m_fd;
-  // Transport input mtu
-  uint16_t m_imtu;
-  // Transport output mtu
-  uint16_t m_omtu;
-  // Read/write timer
-  uint64_t m_timerDuration;
-  // Transport state
-  State m_state;
-  // Pair of socket descriptors for this transport
-  int m_transportFd[2];
-  // Fd to poll if this transport is stopped.
-  int m_stopFd;
-  // Fds to poll
-  struct pollfd m_pollFds[2];
-  // Data timer used by transport
-  sd_event_source *m_dataTimer;
-  // Transaction Buffer details
-  std::vector<uint8_t> m_buffer;
-  pthread_mutex_t m_processDataMutex;
+  // Generic Public APIs for A2DP services to handle transport
+  void startMediaTransport();
+  void stopMediaTransport();
+  bool setMTUs(uint16_t imtu, uint16_t omtu);
+  void triggerTransportRelease();
 
-  sd_bus_slot *m_sdbusSlot;
-
-  uint32_t calculateBufferSize();
-  void processData();
-
-  void updateConfigurationData(const btav_codec_config_t &codec_config);
-  bool mediaTransportInit();
-
-  static const char *to_string(State state);
-  void updateTransportStateOnInterface(State state);
-
- public:
-  MediaTransport(Device *pDevice, A2dpProfileService *pService, uint16_t codec);
-  ~MediaTransport();
-
-  // Gets the transport path of the object
-  // Returns path of the transport
-  std::string getTransportPath();
-  void startMediaTransport(void);
-  void stopMediaTransport(void);
-
-  // Returns state of transport state, readOnly for other objects
-  // Tells if the transport is acquired or not
-  State getTransportState();
-
-  // Returns profile UUID for which this transport has been setup
-  std::string getUUID() const;
-
-  uint16_t getCodec() const { return m_codec; }
-  uint64_t getTimerDuration() const { return m_timerDuration; }
-
-  // Set size of a2dpSrc buffer based on Fluoride callback info
-  // TODO: Review input and output mtu approach for both a2dp roles
-  void SetSrcMTU(uint16_t mtu) {
-    m_buffer.resize(mtu);
-    m_imtu = mtu;
-    m_omtu = mtu;
-  }
-
-  // Initializes the Media Transport Interface on Dbus
-  bool mediaTransportInit(const btav_codec_config_t &codecConfig);
-  bool mediaTransportInit(const btav_a2dp_codec_config_t &a2dp_codec_config);
-
-  static int sd_dataTimerExpiry(sd_event_source *s, uint64_t usec,
-                                void *userdata);
-  void startDataTimer();
-  void stopDataTimer();
-
+  // Emit remote device Volume changes in DBUS transport interface
   void volumeChanged();
 
+  // Accessors:
+  // DBus object transport path getter
+  std::string getTransportPath() const { return m_path; }
+  // Transport state getter to query whether transport is acquired
+  State getTransportState() const { return m_state; }
+  // UUID getter retuning profile for which this transport has been setup
+  std::string getUUID() const{ return m_service->srvUUID(); }
+  // Codec getter for this transport
+  uint16_t getCodec() const { return m_codec; }
+  // Getter for Service associated to this transport
+  A2dpProfileService * getService() const { return m_service; }
+  // Setter/Getter for delay associated to this transport
+  uint16_t delay() const { return m_delay;}
+  uint16_t& delay() { return m_delay;}
+
+  // SD-bus static entries:
+  // RPC methods
   static int sd_acquire(sd_bus_message *m, void *userdata,
                         sd_bus_error *ret_error);
   static int sd_try_acquire(sd_bus_message *m, void *userdata,
                             sd_bus_error *ret_error);
   static int sd_release(sd_bus_message *m, void *userdata,
                         sd_bus_error *ret_error);
-
+  // RPC Property getters
   static int sd_get_device(sd_bus *bus, const char *path, const char *interface,
                            const char *property, sd_bus_message *reply,
                            void *userdata, sd_bus_error *ret_error);
@@ -190,11 +123,68 @@ class MediaTransport {
   static int sd_get_volume(sd_bus *bus, const char *path, const char *interface,
                            const char *property, sd_bus_message *reply,
                            void *userdata, sd_bus_error *ret_error);
+  // RPC Property setters
   static int sd_set_volume(sd_bus *bus, const char *path, const char *interface,
                            const char *property, sd_bus_message *value,
                            void *userdata, sd_bus_error *ret_error);
-  void mediaTransportDeInit();
-  void triggerTransportRelease();
-};
 
+ protected:
+  MediaTransport(Device *pDevice, A2dpProfileService *pService, uint16_t codec);
+
+  // Other initialization methods
+  bool mediaTransportInit();
+  virtual void mediaTransportDeInit();
+  void updateTransportStateOnInterface(State state);
+  void updateConfigurationData(const btav_codec_config_t &codec_config);
+
+  // Accessors
+  Device * getDevice() const { return m_device; }
+  uint16_t& codec() { return m_codec; }
+  uint16_t iMtu() const { return m_imtu; }
+  uint16_t oMtu() const { return m_omtu; }
+
+private:
+  virtual void doStartMediaTransport() {}
+  virtual void doStopMediaTransport() {}
+  virtual bool doSetMTUs() { return true; }
+
+  virtual int doAcquire(sd_bus_message *m, sd_bus_error *ret_error) = 0;
+  virtual int doRelease(sd_bus_message *m, sd_bus_error *ret_error) = 0;
+  virtual int doSetDelay(sd_bus *bus, const char *path, const char *interface,
+                         const char *property, sd_bus_message *value,
+                         sd_bus_error *ret_error);
+
+  static const char *to_string(State state);
+
+  // Iterative index for each transport fd
+  static int fdIndex;
+
+  // DBUS private data
+  // Transport DBUS object path name
+  std::string m_path;
+  // Transport Service SD BUS slot
+  sd_bus_slot *m_sdbusSlot;
+
+  // Codec for the transport
+  uint16_t m_codec;
+
+  // Transport codec configuration
+  std::vector<uint8_t> m_configuration;
+
+  // Transport input and output mtus
+  uint16_t m_imtu;
+  uint16_t m_omtu;
+
+  // Transport delay
+  uint16_t m_delay;
+
+  // Transport internal state
+  State m_state;
+
+  // Remote Device using the transport
+  Device *m_device;
+
+  // Service using the transport
+  A2dpProfileService *m_service;
+};
 #endif  // MEDIATRANSPORT_HPP

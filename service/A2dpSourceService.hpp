@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -38,18 +38,17 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <vector>
 
-#include "MediaTransport.hpp"
 #include "ProfileService.hpp"
 
-class A2DPSourceService final : public A2dpProfileService {
+class A2dpSourceService final : public A2dpProfileService {
  public:
   static constexpr const char *REMOTE_UUID =
       "0000110b-0000-1000-8000-00805f9b34fb";  // aka A2DP Sink
   static constexpr const char *LOCAL_UUID =
       "0000110a-0000-1000-8000-00805f9b34fb";  // aka A2DP Source
 
-  A2DPSourceService(Adapter *pAdapter);
-  ~A2DPSourceService();
+  explicit A2dpSourceService(Adapter *pAdapter);
+  ~A2dpSourceService() override;
 
   // From A2dpProfileService
   void enableService();
@@ -57,10 +56,9 @@ class A2DPSourceService final : public A2dpProfileService {
   bool connect(bt_bdaddr_t *devAddr);
   bool disconnect(bt_bdaddr_t *devAddr);
   int serviceProcessData(void *data);
-  bool addCodec(const btav_codec_configuration_t &codec);
-  void updateSupportedCodecs();
+  bool addSupportedCodec(const btav_codec_configuration_t &codec);
 
-  // Bt a2dpsource callbacks
+  // Bt A2dpSource callbacks
   static void connectionStateCb(const RawAddress &bd_addr,
                                 btav_connection_state_t state);
   static void audioStateCb(const RawAddress &bd_addr, btav_audio_state_t state);
@@ -75,7 +73,9 @@ class A2DPSourceService final : public A2dpProfileService {
   static void registrationVendorCb(bool state);
 
  private:
-  static A2DPSourceService *gA2dpSourceService;
+  void updateSupportedCodecs();
+
+  static A2dpSourceService *gA2dpSourceService;
   btav_source_interface_t *m_btA2dpSourceIF;
   btav_vendor_interface_t *m_btA2dpSourceVendorIF;
   std::vector<btav_a2dp_codec_config_t> m_codecList;

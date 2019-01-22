@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -28,167 +28,32 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "A2dpSinkService.hpp"
-
 #include "Adapter.hpp"
 #include "Common.hpp"
 #include "MediaManager.hpp"
 
-#define LOGTAG "A2DPSinkService "
+#define LOGTAG "A2DPSINK_SERVICE "
 
-static btav_sink_callbacks_t sBtA2dpSinkCbs = {
-    sizeof(sBtA2dpSinkCbs),
-    A2DPSinkService::connectionStateCb,
-    A2DPSinkService::audioStateCb,
-    A2DPSinkService::audioConfigCb,
-};
-
-static btav_sink_vendor_callbacks_t sBtA2dpSinkVendorCbs = {
-    sizeof(sBtA2dpSinkVendorCbs), A2DPSinkService::audioFocusRequestVendorCb,
-    A2DPSinkService::audioCodecConfigVendorCb,
-    A2DPSinkService::audioDataReadVendorCb,
-    A2DPSinkService::registrationVendorCb};
-
-A2DPSinkService *A2DPSinkService::gA2dpSinkService = nullptr;
-
-A2DPSinkService::A2DPSinkService(Adapter *pAdapter)
+A2dpSinkService::A2dpSinkService(Adapter *pAdapter)
     : A2dpProfileService(pAdapter, LOCAL_UUID, REMOTE_UUID),
       m_btA2dpSinkIF(nullptr),
       m_btA2dpSinkVendorIF(nullptr) {
-  gA2dpSinkService = this;
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
-A2DPSinkService::~A2DPSinkService() {
-  disableService();
-  gA2dpSinkService = nullptr;
+A2dpSinkService::~A2dpSinkService() {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  m_codecList.clear();
 }
 
-void A2DPSinkService::enableService() {
-  ADK_LOG_NOTICE(LOGTAG "enableService\n");
-  const bt_interface_t *pBtIf = m_adapter->getBtInterface();
-  if (!pBtIf) {
-    ADK_LOG_NOTICE(LOGTAG "enableService failed: no Bt interface\n");
-    return;
-  }
-
-  m_btA2dpSinkIF = (btav_sink_interface_t *)pBtIf->get_profile_interface(
-      BT_PROFILE_ADVANCED_AUDIO_SINK_ID);
-  m_btA2dpSinkVendorIF =
-      (btav_sink_vendor_interface_t *)pBtIf->get_profile_interface(
-          BT_PROFILE_ADVANCED_AUDIO_SINK_VENDOR_ID);
-
-  if (!m_btA2dpSinkIF || !m_btA2dpSinkVendorIF) {
-    ADK_LOG_NOTICE(LOGTAG "enableService failed: no sink\n");
-    return;
-  }
-  // Init of Vendor Interface takes RTP header as flag
-  // parameter"A2DP_SINK_RETREIVE_RTP_HEADER", as of now it is not included
-  // during init
-  bt_status_t status = m_btA2dpSinkIF->init(&sBtA2dpSinkCbs);
-  if (status != BT_STATUS_SUCCESS) {
-    ADK_LOG_NOTICE(LOGTAG "failed to init A2DP sink base: %d\n", status);
-  }
-
-  uint8_t streamParam =
-      A2DP_SINK_RETREIVE_RTP_HEADER | A2DP_SINK_ENABLE_DELAY_REPORTING;
-  status = m_btA2dpSinkVendorIF->init_vendor(
-      &sBtA2dpSinkVendorCbs, /*max_a2dp_conn*/ 1, 0, streamParam);
-  if (status != BT_STATUS_SUCCESS) {
-    ADK_LOG_NOTICE(LOGTAG "failed to init A2DP sink vendor: %d\n", status);
-  }
-
-  m_state = State::KRunning;
-  ADK_LOG_NOTICE(LOGTAG "enableService: running\n");
-}
-
-void A2DPSinkService::disableService() {
-  ADK_LOG_NOTICE(LOGTAG "disableService\n");
-  // Clear any object associated with the base service like
-  // endpoint connections and transport (if any).
-  A2dpProfileService::disableService();
-  m_btA2dpSinkVendorIF->audio_focus_state_vendor(0, &m_devAddr);
-
-  // Cleanup stack interfaces
-  if (m_btA2dpSinkIF) {
-    m_btA2dpSinkIF->cleanup();
-    m_btA2dpSinkIF = nullptr;
-  }
-  if (m_btA2dpSinkVendorIF) {
-    m_btA2dpSinkVendorIF->cleanup_vendor();
-    m_btA2dpSinkVendorIF = nullptr;
-  }
-}
-
-bool A2DPSinkService::connect(bt_bdaddr_t *devAddr) {
-  ADK_LOG_NOTICE(LOGTAG " A2DP Sink connection request\n");
-  if (m_deviceState == DeviceState::KConnected ||
-      m_deviceState == DeviceState::KPending) {
-    ADK_LOG_NOTICE(LOGTAG " A2DP Sink Active connection with %s\n",
-                   m_devAddr.ToString().c_str());
-    return false;
-  }
-
-  // Send the connection request for the device and update the device connection
-  // state to pending
-  if ((m_btA2dpSinkIF) &&
-      (m_btA2dpSinkIF->connect(*devAddr) == BT_STATUS_SUCCESS)) {
-    ADK_LOG_NOTICE(LOGTAG
-                   " A2DP Sink connection initiated with device with %s\n",
-                   devAddr->ToString().c_str());
-    m_devAddr = *devAddr;
-    m_deviceState = DeviceState::KPending;
-    return true;
-  }
-  return false;
-}
-
-bool A2DPSinkService::disconnect(bt_bdaddr_t *devAddr) {
-  ADK_LOG_NOTICE(LOGTAG "disconnect\n");
-  if (m_deviceState == DeviceState::KDisconnected) {
-    ADK_LOG_NOTICE(LOGTAG " No A2DP Sink Active connection available \n");
-    return false;
-  }
-  if (m_devAddr == *devAddr) {
-    ADK_LOG_NOTICE(LOGTAG " A2DP Sink DisConnecting from %s\n",
-                   m_devAddr.ToString().c_str());
-    if (m_btA2dpSinkIF) {
-      m_btA2dpSinkIF->disconnect(*devAddr);
-      m_deviceState = DeviceState::KPending;
-      return true;
-    }
-  }
-  return false;
-}
-
-int A2DPSinkService::serviceProcessData(void *data) {
-  TransportBuffer *tBuffer = (TransportBuffer *)data;
-
-  if (!tBuffer->buffer) {
-    ADK_LOG_NOTICE(LOGTAG
-                   " serviceProcessData : Sink Buffer is not allocated\n");
-    tBuffer->size = 0;
-    return 0;
-  }
-  if (m_btA2dpSinkVendorIF) {
-    tBuffer->size = m_btA2dpSinkVendorIF->get_a2dp_sink_streaming_data_vendor(
-        tBuffer->codec, tBuffer->buffer, tBuffer->size);
-    return 1;
-  }
-  ADK_LOG_NOTICE(LOGTAG "serviceProcessData failed\n");
-  return -1;
-}
-
-void A2DPSinkService::updateDelay(uint16_t delay) {
-  m_btA2dpSinkVendorIF->update_qahw_delay_vendor(delay);
-}
-
-bool A2DPSinkService::addCodec(const btav_codec_configuration_t &codec) {
+bool A2dpSinkService::addSupportedCodec(const btav_codec_configuration_t &codec) {
   ADK_LOG_DEBUG(LOGTAG "%s: %u (%s)\n", __func__, codec.codec_type,
                 MediaManager::getCodecName(codec.codec_type));
 
   // The A2DP Sink Vendor interface only accepts codec configs with a single
   // sample rate set in the bitfield, so if multiple bits are set, the config
   // must be split into multiple duplicates - one for each sample rate.
-  btav_codec_configuration_t split_codec = codec;
+  btav_codec_configuration_t codec_item = codec;
 
   switch (codec.codec_type) {
     case A2DP_SINK_AUDIO_CODEC_PCM:
@@ -199,8 +64,8 @@ bool A2DPSinkService::addCodec(const btav_codec_configuration_t &codec) {
                                     SBC_SAMP_FREQ_32, SBC_SAMP_FREQ_16};
       for (auto &rate : rates) {
         if (codec.codec_config.sbc_config.samp_freq & rate) {
-          split_codec.codec_config.sbc_config.samp_freq = rate;
-          m_codecList.push_back(split_codec);
+          codec_item.codec_config.sbc_config.samp_freq = rate;
+          m_codecList.push_back(codec_item);
         }
       }
     } break;
@@ -214,9 +79,9 @@ bool A2DPSinkService::addCodec(const btav_codec_configuration_t &codec) {
         for (auto &rate : rates) {
           if (codec.codec_config.mp3_config.layer & layer) {
             if (codec.codec_config.mp3_config.sampling_freq & rate) {
-              split_codec.codec_config.mp3_config.layer = layer;
-              split_codec.codec_config.mp3_config.sampling_freq = rate;
-              m_codecList.push_back(split_codec);
+              codec_item.codec_config.mp3_config.layer = layer;
+              codec_item.codec_config.mp3_config.sampling_freq = rate;
+              m_codecList.push_back(codec_item);
             }
           }
         }
@@ -236,9 +101,9 @@ bool A2DPSinkService::addCodec(const btav_codec_configuration_t &codec) {
         for (auto &rate : rates) {
           if (codec.codec_config.aac_config.obj_type & type) {
             if (codec.codec_config.aac_config.sampling_freq & rate) {
-              split_codec.codec_config.aac_config.obj_type = type;
-              split_codec.codec_config.aac_config.sampling_freq = rate;
-              m_codecList.push_back(split_codec);
+              codec_item.codec_config.aac_config.obj_type = type;
+              codec_item.codec_config.aac_config.sampling_freq = rate;
+              m_codecList.push_back(codec_item);
             }
           }
         }
@@ -250,8 +115,8 @@ bool A2DPSinkService::addCodec(const btav_codec_configuration_t &codec) {
                                     APTX_SAMPLERATE_44100};
       for (auto &rate : rates) {
         if (codec.codec_config.aptx_config.sampling_freq & rate) {
-          split_codec.codec_config.aptx_config.sampling_freq = rate;
-          m_codecList.push_back(split_codec);
+          codec_item.codec_config.aptx_config.sampling_freq = rate;
+          m_codecList.push_back(codec_item);
         }
       }
     } break;
@@ -260,11 +125,69 @@ bool A2DPSinkService::addCodec(const btav_codec_configuration_t &codec) {
       ADK_LOG_ERROR(LOGTAG "%s: Codec type not supported\n", __func__);
       return false;
   }
-
+  updateSupportedCodecs();
   return true;
 }
 
-void A2DPSinkService::updateSupportedCodecs() {
+void A2dpSinkService::disableService() {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  // Clear any object associated with the base service like
+  // endpoint connections and transport (if any).
+  A2dpProfileService::disableService();
+
+  // Cleanup stack interfaces
+  if (m_btA2dpSinkIF) {
+    m_btA2dpSinkIF->cleanup();
+    m_btA2dpSinkIF = nullptr;
+  }
+  if (m_btA2dpSinkVendorIF) {
+    m_btA2dpSinkVendorIF->cleanup_vendor();
+    m_btA2dpSinkVendorIF = nullptr;
+  }
+}
+
+bool A2dpSinkService::connect(bt_bdaddr_t *devAddr) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  if (getDeviceState() == DeviceState::kConnected ||
+      getDeviceState() == DeviceState::kPending) {
+    ADK_LOG_NOTICE(LOGTAG " A2DP Sink Active connection with %s\n",
+                   getConnectedDevice().ToString().c_str());
+    return false;
+  }
+
+  // Send the connection request for the device and update the device connection
+  // state to pending
+  if ((m_btA2dpSinkIF) &&
+      (m_btA2dpSinkIF->connect(*devAddr) == BT_STATUS_SUCCESS)) {
+    ADK_LOG_NOTICE(LOGTAG
+                   " A2DP Sink connection initiated with device with %s\n",
+                   devAddr->ToString().c_str());
+    setDeviceForService(DeviceState::kPending, *devAddr);
+    return true;
+  }
+  return false;
+}
+
+bool A2dpSinkService::disconnect(bt_bdaddr_t *devAddr) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  if (getDeviceState() == DeviceState::kDisconnected) {
+    ADK_LOG_NOTICE(LOGTAG " No A2DP Sink Active connection available \n");
+    return false;
+  }
+  if (getConnectedDevice() == *devAddr) {
+    ADK_LOG_NOTICE(LOGTAG " A2DP Sink DisConnecting from %s\n",
+                   getConnectedDevice().ToString().c_str());
+    if (m_btA2dpSinkIF) {
+      m_btA2dpSinkIF->disconnect(*devAddr);
+      setDeviceForService(DeviceState::kPending, *devAddr);
+      return true;
+    }
+  }
+  return false;
+}
+
+void A2dpSinkService::updateSupportedCodecs() {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   if (!m_btA2dpSinkVendorIF) {
     ADK_LOG_INFO(LOGTAG "%s: no service (yet)", __func__);
     return;
@@ -279,181 +202,4 @@ void A2DPSinkService::updateSupportedCodecs() {
     return;
   }
   ADK_LOG_NOTICE(LOGTAG "%s: codecs updated", __func__);
-}
-
-void A2DPSinkService::connectionStateCb(const RawAddress &bd_addr,
-                                        btav_connection_state_t state) {
-  ADK_LOG_NOTICE(LOGTAG "%s: state %d", __func__, state);
-  struct CallbackData {
-    btav_connection_state_t state;
-    bt_bdaddr_t bd_addr;
-  };
-  std::shared_ptr<CallbackData> data =
-      std::make_shared<CallbackData>(CallbackData{state, bd_addr});
-  queueBtCallback([data](void) -> void {
-    Device *device = gA2dpSinkService->m_adapter->getDevice(data->bd_addr);
-    if (!device) {
-      return;
-    }
-
-    switch (data->state) {
-      case BTAV_CONNECTION_STATE_DISCONNECTED: {
-        gA2dpSinkService->m_deviceState = DeviceState::KDisconnected;
-        gA2dpSinkService->m_devAddr = {};
-        // Clear configuration (clears end point configuration and corresponding
-        // transport)
-        std::shared_ptr<MediaTransport> transport = device->getTransport();
-        if (transport) {
-          if (!gA2dpSinkService->m_adapter->m_mediaManager
-                   ->findAndClearConfiguration(transport->getCodec(),
-                                               LOCAL_UUID)) {
-            ADK_LOG_ERROR(
-                LOGTAG
-                " Device::devClearConfiguration setConfiguration failed\n");
-          }
-          device->setTransport({});
-        }
-
-        // Need to Call the device associated with disconnection to free any
-        // resource associated with the connection
-        device->devRemoveConnection(gA2dpSinkService->m_srvUUID);
-        // Update vendor interface state in Fluoride
-        gA2dpSinkService->m_btA2dpSinkVendorIF->audio_focus_state_vendor(
-            0, &data->bd_addr);
-      } break;
-      case BTAV_CONNECTION_STATE_CONNECTING:
-        gA2dpSinkService->m_deviceState = DeviceState::KPending;
-        gA2dpSinkService->m_devAddr = data->bd_addr;
-        // Can notify the agent waiting for connection state after connection
-        // request as the connection is in progress
-        break;
-      case BTAV_CONNECTION_STATE_CONNECTED:
-        gA2dpSinkService->m_deviceState = DeviceState::KConnected;
-        gA2dpSinkService->m_devAddr = data->bd_addr;
-        // Should notify the state change to all registered callers
-        device->devAddConnection(gA2dpSinkService->m_srvUUID);
-        break;
-      case BTAV_CONNECTION_STATE_DISCONNECTING:
-        gA2dpSinkService->m_deviceState = DeviceState::KPending;
-        gA2dpSinkService->m_devAddr = data->bd_addr;
-        break;
-    }
-  });
-}
-
-void A2DPSinkService::audioStateCb(const RawAddress &bd_addr,
-                                   btav_audio_state_t state) {
-  ADK_LOG_NOTICE(LOGTAG "%s: state %d", __func__, state);
-  struct CallbackData {
-    btav_audio_state_t state;
-    bt_bdaddr_t bd_addr;
-  };
-  std::shared_ptr<CallbackData> data =
-      std::make_shared<CallbackData>(CallbackData{state, bd_addr});
-  queueBtCallback([data](void) -> void {
-    Device *device = gA2dpSinkService->m_adapter->getDevice(data->bd_addr);
-    if (!device) {
-      return;
-    }
-    std::shared_ptr<MediaTransport> transport = device->getTransport();
-    if (!transport) {
-      return;
-    }
-
-    switch (data->state) {
-      case BTAV_AUDIO_STATE_STARTED:
-        if ((transport->getTransportState() == MediaTransport::State::KIdle) &&
-            gA2dpSinkService->m_btA2dpSinkVendorIF) {
-          // Update vendor interface state in Fluoride
-          gA2dpSinkService->m_btA2dpSinkVendorIF
-              ->update_streaming_device_vendor(&data->bd_addr);
-          gA2dpSinkService->m_btA2dpSinkVendorIF->audio_focus_state_vendor(
-              3, &data->bd_addr);
-
-          // Signal transport, start timer to fetch and feed data
-          transport->startMediaTransport();
-          ADK_LOG_NOTICE(LOGTAG " Audio Started:%d\n", data->state);
-        }
-        break;
-      case BTAV_AUDIO_STATE_REMOTE_SUSPEND:
-        ADK_LOG_NOTICE(LOGTAG " Audio Suspended\n");
-        // Fall through
-      case BTAV_AUDIO_STATE_STOPPED:
-        // Signal transport to stop, cancel data timer
-        if ((transport->getTransportState() != MediaTransport::State::KIdle) &&
-            gA2dpSinkService->m_btA2dpSinkVendorIF) {
-          transport->stopMediaTransport();
-          gA2dpSinkService->m_btA2dpSinkVendorIF->audio_focus_state_vendor(
-              0, &data->bd_addr);
-          ADK_LOG_NOTICE(LOGTAG " Audio Stopped:%d\n", data->state);
-        }
-        break;
-      default:
-        break;
-    }
-  });
-}
-
-void A2DPSinkService::audioConfigCb(const RawAddress &bd_addr,
-                                    uint32_t sample_rate,
-                                    uint8_t channel_count) {
-  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
-}
-
-void A2DPSinkService::audioFocusRequestVendorCb(bt_bdaddr_t *bd_addr) {
-  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
-}
-
-void A2DPSinkService::audioCodecConfigVendorCb(
-    bt_bdaddr_t *bd_addr, uint16_t codec_type,
-    btav_codec_config_t codec_config) {
-  ADK_LOG_NOTICE(LOGTAG "%s: type %d", __func__, codec_type);
-  struct CallbackData {
-    bt_bdaddr_t bd_addr;
-    uint16_t codec_type;
-    btav_codec_config_t codec_config;
-  };
-  std::shared_ptr<CallbackData> data = std::make_shared<CallbackData>(
-      CallbackData{*bd_addr, codec_type, codec_config});
-  queueBtCallback([data](void) -> void {
-
-    // create media transport interface and send set config to the end point
-    Device *device = gA2dpSinkService->m_adapter->getDevice(data->bd_addr);
-    if (!device) {
-      return;
-    }
-
-    // Create the transport
-    std::shared_ptr<MediaTransport> transport =
-        std::make_shared<MediaTransport>(device, gA2dpSinkService,
-                                         data->codec_type);
-    device->setTransport(transport);
-
-    // Initialize the media transport with the codec parameters
-    if (!transport->mediaTransportInit(data->codec_config)) {
-      ADK_LOG_ERROR(LOGTAG
-                    "Device::devSetConfiguration mediaTransportInit failed \n");
-      // TODO Have to initiate disconnection of the profile as there isn't any
-      // media endpoint available  for the connected codec configuration from
-      // app.
-    }
-
-    // Update the details to the end point
-    if (!gA2dpSinkService->m_adapter->m_mediaManager->setConfiguration(
-            transport)) {
-      ADK_LOG_ERROR(LOGTAG "setConfiguration failed\n");
-      // TO-FIX:
-      // Temporary hack -  don't disconnect the BT ACL link until
-      // the MediaTransport interface is ready
-      // transport->triggerTransportRelease();
-    }
-  });
-}
-
-void A2DPSinkService::audioDataReadVendorCb(bt_bdaddr_t *bd_addr) {
-  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
-}
-
-void A2DPSinkService::registrationVendorCb(bool state) {
-  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
 }

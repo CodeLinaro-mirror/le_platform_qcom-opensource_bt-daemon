@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -51,14 +51,14 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 /**
  * @file MediaManager.hpp
- * @brief Adapter header file
+ * @brief MediaManager header file
  */
 struct MediaEndPoint;
 struct MediaEndPointRequest;
 struct MediaMPRISPlayer;
 class MediaTransport;
-class A2DPSinkService;
-class A2DPSourceService;
+class A2dpSinkService;
+class A2dpSourceService;
 class AvrcpTGService;
 
 typedef void (*MediaEndPointCallBack)(MediaEndPoint *endpoint, int ret,
@@ -119,15 +119,13 @@ class MediaManager {
  private:
   std::set<MediaEndPoint *> m_EndPointsList;
   std::set<MediaMPRISPlayer *> m_PlayerList;
-  A2DPSinkService *m_ad2pSinkService;
-  A2DPSourceService *m_ad2pSourceService;
+  A2dpSinkService *m_ad2pSinkService;
+  A2dpSourceService *m_ad2pSourceService;
   AvrcpTGService *m_avrcpTgService;
   sd_bus_slot *m_sdbusSlot;
 
  public:
-  MediaManager(A2DPSinkService *ad2pSinkService,
-               A2DPSourceService *ad2pSourceService,
-               AvrcpTGService *avrcpTgService);
+  MediaManager();
   ~MediaManager();
 
   static void clearConfiguration(MediaEndPoint *);
@@ -189,7 +187,9 @@ class MediaManager {
   bool setConfiguration(std::shared_ptr<MediaTransport> transport);
   bool findAndClearConfiguration(uint8_t bluezCodecType,
                                  const std::string &uuid);
-
+  void updateAdapterServices(A2dpSinkService *ad2pSinkService,
+                             A2dpSourceService *ad2pSourceService,
+                             AvrcpTGService *avrcpTgService);
   void updateCodecsList();
 
   // Returns a string representing the codec and its config parameters
