@@ -152,6 +152,9 @@ class Adapter {
 
   // Vendor specific BT Interface callbacks
   static void bredrCleanupCb(bool status);
+
+  static void vendor_hci_event_recv_cb(uint8_t event_code, uint8_t *buf, uint8_t len);
+
   static void updateSnooplogStatusCb(bool status);
 
   static int sd_startDiscovery(sd_bus_message *m, void *userdata,
@@ -160,9 +163,10 @@ class Adapter {
                               sd_bus_error *ret_error);
   static int sd_removeDevice(sd_bus_message *m, void *userdata,
                              sd_bus_error *ret_error);
+  static int sd_setAFHMap(sd_bus_message *m, void *userdata,
+                             sd_bus_error *ret_error);
   static int sd_setDiscoveryFilter(sd_bus_message *m, void *userdata,
                                    sd_bus_error *ret_error);
-
   static int sd_getBtAddress(sd_bus *bus, const char *path,
                              const char *interface, const char *property,
                              sd_bus_message *reply, void *userdata,

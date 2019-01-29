@@ -36,6 +36,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <hardware/hardware.h>
 
 #include <cstring>
+#include <sstream>
 #include <iostream>
 #include <list>
 #include <map>
@@ -88,7 +89,7 @@ static bt_callbacks_t sBluetoothCallbacks = {
     Adapter::leTestModeRecvCb,    Adapter::energyInfoCb};
 
 static btvendor_callbacks_t sVendorCallbacks = {
-    sizeof(sVendorCallbacks), Adapter::bredrCleanupCb, nullptr};
+    sizeof(sVendorCallbacks), Adapter::bredrCleanupCb, nullptr, nullptr, Adapter::vendor_hci_event_recv_cb};
 
 Adapter::Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager)
     : m_stopping(false),
@@ -176,9 +177,10 @@ bool Adapter::init() {
                     Adapter::sd_stopDiscovery, SD_BUS_VTABLE_UNPRIVILEGED),
       SD_BUS_METHOD("RemoveDevice", "o", nullptr, Adapter::sd_removeDevice,
                     SD_BUS_VTABLE_UNPRIVILEGED),
+      SD_BUS_METHOD("SetAFHMap", "s", nullptr,
+                    Adapter::sd_setAFHMap, SD_BUS_VTABLE_UNPRIVILEGED),
       SD_BUS_METHOD("SetDiscoveryFilter", "a{sv}", nullptr,
                     Adapter::sd_setDiscoveryFilter, SD_BUS_VTABLE_UNPRIVILEGED),
-
       SD_BUS_PROPERTY("Address", "s", Adapter::sd_getBtAddress, 0,
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_PROPERTY("Name", "s", Adapter::sd_getBtName, 0,
@@ -724,6 +726,26 @@ void Adapter::bredrCleanupCb(bool status) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
+void Adapter::vendor_hci_event_recv_cb(uint8_t event_code, uint8_t *buf, uint8_t len) {
+   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+   ADK_LOG_NOTICE(LOGTAG "vendor_hci:: Event: %02x Len: %02x", event_code, len);
+   int index = 2;
+   while (index < (len+2)) {
+       if ((index % 16) == 0) {
+         ADK_LOG_NOTICE(LOGTAG "\n");
+       }
+       ADK_LOG_NOTICE(LOGTAG "%02x", buf[index-2]);
+       index++;
+   }
+   // Return status 0 on success
+   ADK_LOG_NOTICE(LOGTAG "Status: %02x", buf[len-1]);
+   if (buf[len-1] == 0) {
+     ADK_LOG_NOTICE(LOGTAG "\nVendor specific command completed successfully");
+   } else {
+     ADK_LOG_NOTICE(LOGTAG "\nVendor specific command failed");
+   }
+}
+
 void Adapter::updateSnooplogStatusCb(bool status) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
@@ -1035,6 +1057,45 @@ int Adapter::sd_stopDiscovery(sd_bus_message *m, void *userdata,
   ADK_LOG_NOTICE(LOGTAG " Stop Discovery successful \n");
 
   return sd_bus_reply_method_return(m, nullptr);
+}
+
+int Adapter::sd_setAFHMap(sd_bus_message *m, void *userdata,
+                             sd_bus_error *ret_error) {
+
+  ADK_LOG_DEBUG("BTAdapter::sd_setAFHMap");
+#define MAP_SIZE 10
+#define VSC_OCF (0x003F | (0x03 << 10))
+  const char *afhMap;
+  std::string token;
+  uint8_t final_afhMap[MAP_SIZE];
+  int index = 0;
+  bool status = true;
+  Adapter *pAdapter = static_cast<Adapter *>(userdata);
+
+  int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &afhMap);
+  if (res < 0) {
+    return bt_error_invalid_args(ret_error);
+  }
+
+  ADK_LOG_DEBUG("BTAdapter::sd_setAFHMap:  %s", afhMap);
+  // Convert the bad channel byte stream to integer
+  std::stringstream ss(afhMap);
+
+  while (getline(ss, token, ',')) {
+      if (index >= MAP_SIZE) {
+        ADK_LOG_DEBUG("BTAdapter::Ignore AFH mapping - invalid map received, greater than expected size of %d", MAP_SIZE);
+        status = false;
+        break;
+      }
+      final_afhMap[index] = std::stoi (token,nullptr,0);
+      ADK_LOG_DEBUG("BTAdapter::AfhMap received: %d -> %d", index+1, final_afhMap[index]);
+      index++;
+  }
+
+  if (status) {
+    pAdapter->m_btVendorInterface->hci_cmd_send(VSC_OCF, final_afhMap, MAP_SIZE);
+  }
+  return(1);
 }
 
 int Adapter::sd_removeDevice(sd_bus_message *m, void *userdata,
