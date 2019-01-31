@@ -40,6 +40,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <list>
 #include <map>
 
+#include "A2dpSinkServiceSplit.hpp"
 #include "A2dpSinkServiceNonSplit.hpp"
 #include "A2dpSourceService.hpp"
 #include "AvrcpCTService.hpp"
@@ -96,6 +97,7 @@ Adapter::Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager)
       m_bdAddr(RawAddress::kEmpty),
       m_bdCOD(0),
       m_discovering(false),
+      m_splitmode(false),
       m_powered(false),
       m_discoverable(false),
       m_state(BT_ADAPTER_OFF),
@@ -188,6 +190,9 @@ bool Adapter::init() {
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_WRITABLE_PROPERTY("Powered", "b", Adapter::sd_getBtPowered,
                                Adapter::sd_setBtPowered, 0,
+                               SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+      SD_BUS_WRITABLE_PROPERTY("SplitMode", "b", Adapter::sd_getBtSplitMode,
+                               Adapter::sd_setBtSplitMode, 0,
                                SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_PROPERTY("UUIDs", "as", Adapter::sd_getBtUUIDs, 0,
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
@@ -1125,6 +1130,15 @@ int Adapter::sd_getBtPowered(sd_bus *bus, const char *path,
                                pAdapter->m_powered);
 }
 
+int Adapter::sd_getBtSplitMode(sd_bus *bus, const char *path,
+                               const char *interface, const char *property,
+                               sd_bus_message *reply, void *userdata,
+                               sd_bus_error *ret_error) {
+  Adapter *pAdapter = static_cast<Adapter *>(userdata);
+  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+                               pAdapter->m_splitmode);
+}
+
 int Adapter::sd_getBtDiscoverable(sd_bus *bus, const char *path,
                                   const char *interface, const char *property,
                                   sd_bus_message *reply, void *userdata,
@@ -1184,6 +1198,31 @@ int Adapter::sd_getBtUUIDs(sd_bus *bus, const char *path, const char *interface,
   return 0;
 }
 
+int Adapter::sd_setBtSplitMode(sd_bus *bus, const char *path,
+                               const char *interface, const char *property,
+                               sd_bus_message *value, void *userdata,
+                               sd_bus_error *ret_error) {
+  Adapter *pAdapter = static_cast<Adapter *>(userdata);
+
+  if (pAdapter->m_powered) {
+    // Splitmode can only be set if Adapter is not Powered
+    ADK_LOG_NOTICE(LOGTAG "Request failed due to Adapter already being on\n");
+    return bt_error_failed(ret_error);
+  }
+
+  int splitmode;
+
+  int res = sd_bus_message_read_basic(value, SD_BUS_TYPE_BOOLEAN, &splitmode);
+  if (res < 0) {
+    return res;
+  } else {
+    pAdapter->m_splitmode = splitmode;
+    sd_bus_emit_properties_changed(g_sdbus, sObjPath, ADAPTER_INTERFACE,
+                                   "SplitMode", nullptr);
+    return 0;
+  }
+}
+
 int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
                              const char *interface, const char *property,
                              sd_bus_message *value, void *userdata,
@@ -1215,8 +1254,11 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
 
     // Create and instance for each of the supported services
     ProfileService *pService;
-    pService = new A2dpSinkServiceNonSplit(pAdapter);
-
+    if (pAdapter->m_splitmode == false){
+      pService = new A2dpSinkServiceNonSplit(pAdapter);
+    } else {
+      pService = new A2dpSinkServiceSplit(pAdapter);
+    }
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
     pService = new AvrcpCTService(pAdapter);
