@@ -70,7 +70,7 @@ int MediaTransportSplitSink::doAcquire(sd_bus_message *m,
   }
   A2dpSinkServiceSplit *sink = dynamic_cast<A2dpSinkServiceSplit *>(getService());
   if (sink) {
-    sink->startIndResponse(getDevice()->getDeviceAddr(), res == 1 ? true : false);
+    sink->startIndResponse(getDevice()->getDeviceAddr(), res == 1 ? CMD_ACCEPTED : CMD_REJECTED);
   }
   return res;
 }
@@ -82,7 +82,7 @@ int MediaTransportSplitSink::doRelease(sd_bus_message *m,
   int res = sd_bus_reply_method_return(m, nullptr);
   A2dpSinkServiceSplit *sink = dynamic_cast<A2dpSinkServiceSplit *>(getService());
   if (sink) {
-    sink->suspendIndResponse(getDevice()->getDeviceAddr(), (res == 1) ? true : false);
+    sink->suspendIndResponse(getDevice()->getDeviceAddr(), (res == 1) ? CMD_ACCEPTED : CMD_REJECTED);
   }
   return res;
 }

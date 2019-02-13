@@ -42,9 +42,9 @@ class A2dpSinkServiceSplit final : public A2dpSinkService {
   void disableService() final;
 
   void startIndResponse(const RawAddress &bd_addr,
-                        bool accepted);
+                        int accepted);
   void suspendIndResponse(const RawAddress &bd_addr,
-                          bool accepted);
+                          int accepted);
 
   // Fluoride callbacks
   static void connectionStateCb(const RawAddress &bd_addr,
