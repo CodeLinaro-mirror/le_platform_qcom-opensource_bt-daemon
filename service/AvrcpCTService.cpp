@@ -345,7 +345,16 @@ void AvrcpCTService::avrcpConnectionStateCb(bool rc_connect, bool br_connect,
 }
 
 void AvrcpCTService::avrcpGetRcFeaturesCb(RawAddress *bd_addr, int features) {
-  ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s: features %02x", __func__, features);
+  struct CallbackData {
+    btrc_remote_features_t features;
+    bt_bdaddr_t bdAddr;
+  };
+  std::shared_ptr<CallbackData> data =
+      std::make_shared<CallbackData>(CallbackData{(btrc_remote_features_t)features, *bd_addr});
+  queueBtCallback([data](void) -> void {
+      gAvrcpCTService->avrcpGetRcFeaturesHandler(data->bdAddr,data->features);
+  });
 }
 
 void AvrcpCTService::avrcpSetPlayerAppSettingRspCb(RawAddress *bd_addr,
@@ -781,6 +790,7 @@ void AvrcpCTService::deviceDisconnectedHandler(const bt_bdaddr_t &bdAddr) {
     Device *pAvrcpDev = deviceIter->second;
     // Emit a MediaPlayer1 Status update on Disconnecting.
     pAvrcpDev->setPlayState(PlayState::STOPPED);
+    pAvrcpDev->setAbsVolumeSupport(false);
     m_AvrcpDevices.erase(
         deviceIter);  // TODO: check that we are not leaking a Device
     sd_bus_emit_properties_changed(
@@ -788,4 +798,22 @@ void AvrcpCTService::deviceDisconnectedHandler(const bt_bdaddr_t &bdAddr) {
         AUDIO_CONTROL_INTERFACE, "Connected", nullptr);
   }
   ADK_LOG_NOTICE(LOGTAG " deviceDisconnectedHandler done\n");
+}
+
+void AvrcpCTService::avrcpGetRcFeaturesHandler(const bt_bdaddr_t &bdAddr,
+                                          btrc_remote_features_t features) {
+  const auto &deviceIter = m_AvrcpDevices.find(bdAddr);
+  if (deviceIter != m_AvrcpDevices.end()) {
+    Device *pAvrcpDev = deviceIter->second;
+    if ((features & BTRC_FEAT_ABSOLUTE_VOLUME) != 0) {
+      ADK_LOG_NOTICE(LOGTAG "%s, Abs vol supported for dev ");
+      pAvrcpDev->setAbsVolumeSupport(true);
+    } else {
+      ADK_LOG_NOTICE(LOGTAG "%s, Abs vol NOT supported for dev ");
+      pAvrcpDev->setAbsVolumeSupport(false);
+    }
+  }
+  else{
+      ADK_LOG_NOTICE(LOGTAG "%s, Device is not part of connected list ");
+  }
 }

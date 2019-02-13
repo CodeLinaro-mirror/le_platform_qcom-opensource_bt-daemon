@@ -60,6 +60,8 @@ class MediaTransport {
 
   // Emit remote device Volume changes in DBUS transport interface
   void volumeChanged();
+  // Emit Absvolumesupport property changes in DBUS transport interface
+  void absVolumeSupportChanged();
 
   // Accessors:
   // DBus object transport path getter
@@ -101,6 +103,10 @@ class MediaTransport {
   static int sd_get_state(sd_bus *bus, const char *path, const char *interface,
                           const char *property, sd_bus_message *reply,
                           void *userdata, sd_bus_error *ret_error);
+  static int sd_get_AbsVolumeSupport(sd_bus *bus, const char *path,
+                                     const char *interface, const char *property,
+                                     sd_bus_message *reply, void *userdata,
+                                     sd_bus_error *ret_error);
   static int sd_get_delay(sd_bus *bus, const char *path, const char *interface,
                           const char *property, sd_bus_message *reply,
                           void *userdata, sd_bus_error *ret_error);

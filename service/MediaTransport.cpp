@@ -114,10 +114,20 @@ void MediaTransport::volumeChanged() {
   }
 }
 
+void MediaTransport::absVolumeSupportChanged() {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  int res = sd_bus_emit_properties_changed(
+      g_sdbus, m_path.c_str(), MEDIA_TRANSPORT_INTERFACE, "AbsVolumeSupport", nullptr);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", m_path.c_str(), -res,
+                  strerror(-res));
+    return;
+  }
+}
+
 std::string MediaTransport::getUUID() const {
   return m_service->srvUUID();
 }
-
 
 int MediaTransport::sd_acquire(sd_bus_message *m, void *userdata,
                                sd_bus_error *ret_error) {
@@ -210,6 +220,15 @@ int MediaTransport::sd_get_state(sd_bus *bus, const char *path,
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING, state);
 }
 
+int MediaTransport::sd_get_AbsVolumeSupport(sd_bus *bus, const char *path,
+                                 const char *interface, const char *property,
+                                 sd_bus_message *reply, void *userdata,
+                                 sd_bus_error *ret_error) {
+  MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
+  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+                               pTransport->m_device->getIsAbsVolumeSupported());
+}
+
 int MediaTransport::sd_get_delay(sd_bus *bus, const char *path,
                                  const char *interface, const char *property,
                                  sd_bus_message *reply, void *userdata,
@@ -286,6 +305,8 @@ bool MediaTransport::mediaTransportInit(const btav_codec_config_t &codec_config)
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_PROPERTY("State", "s", MediaTransport::sd_get_state, 0,
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+      SD_BUS_PROPERTY("AbsVolumeSupport", "b",MediaTransport::sd_get_AbsVolumeSupport,
+                      0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_WRITABLE_PROPERTY("Delay", "q", MediaTransport::sd_get_delay,
                                MediaTransport::sd_set_delay, 0,
                                SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),

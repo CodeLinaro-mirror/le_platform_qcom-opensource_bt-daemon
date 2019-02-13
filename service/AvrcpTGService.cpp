@@ -130,7 +130,7 @@ void AvrcpTGService::disableService(void) {
 }
 
 bool AvrcpTGService::setVolume(uint8_t volume) {
-  if (!m_btAvrcpIF) {
+  if (m_btAvrcpIF) {
     return (m_btAvrcpIF->set_volume(volume));
   }
   return false;
@@ -138,12 +138,16 @@ bool AvrcpTGService::setVolume(uint8_t volume) {
 
 void AvrcpTGService::avrcpTgRcfeaturesCb(bt_bdaddr_t *bd_addr,
                                          btrc_remote_features_t features) {
-  ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
-  if ((features & BTRC_FEAT_ABSOLUTE_VOLUME) != 0) {
-    ADK_LOG_NOTICE(LOGTAG " Abs vol supported for dev ");
-  } else {
-    ADK_LOG_NOTICE(LOGTAG " Abs vol NOT supported for dev ");
-  }
+  ADK_LOG_NOTICE(LOGTAG "%s: features %02x", __func__, features);
+  struct CallbackData {
+    btrc_remote_features_t features;
+    bt_bdaddr_t bdAddr;
+  };
+  std::shared_ptr<CallbackData> data =
+      std::make_shared<CallbackData>(CallbackData{features, *bd_addr});
+  queueBtCallback([data](void) -> void {
+      gAvrcpTGService->avrcpTgRcfeaturesHandler(data->bdAddr,data->features);
+  });
 }
 
 void AvrcpTGService::avrcpTgGetplaystatusCb(bt_bdaddr_t *bd_addr) {
@@ -183,7 +187,23 @@ void AvrcpTGService::avrcpTgRegnotiCb(btrc_event_id_t event_id, uint32_t param,
 
 void AvrcpTGService::avrcpTgVolchangedCb(uint8_t volume, uint8_t ctype,
                                          bt_bdaddr_t *bd_addr) {
-  ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
+  struct CallbackData {
+    bt_bdaddr_t bd_addr;
+    uint8_t abs_vol;
+    uint8_t ctype;
+  };
+  std::shared_ptr<CallbackData> data =
+      std::make_shared<CallbackData>(CallbackData{*bd_addr, volume, ctype});
+  queueBtCallback([data](void) -> void {
+    const auto iter = gAvrcpTGService->m_AvrcpDevices.find(data->bd_addr);
+    if (iter != gAvrcpTGService->m_AvrcpDevices.end()) {
+      if((data->ctype == BTRC_RSP_ACCEPT)||(data->ctype == BTRC_RSP_REJ)) {
+        iter->second->setAbsVolInprogress(false);
+      }
+      iter->second->setVolumeFromBt(data->abs_vol);
+    }
+  });
 }
 
 void AvrcpTGService::avrcpTgPassthroughCmdCb(int id, int keyState,
@@ -309,7 +329,28 @@ void AvrcpTGService::deviceDisconnectedHandler(const bt_bdaddr_t &bdAddr) {
   if (deviceIter != m_AvrcpDevices.end()) {
     ADK_LOG_NOTICE(LOGTAG " Device is part of the connected list\n");
     Device *pAvrcpDev = deviceIter->second;
+    pAvrcpDev->setAbsVolumeSupport(false);
+    pAvrcpDev->setAbsVolInprogress(false);
     m_AvrcpDevices.erase(
         deviceIter);  // TODO: check that we are not leaking a Device
+  }
+}
+
+
+void AvrcpTGService::avrcpTgRcfeaturesHandler(const bt_bdaddr_t &bdAddr,
+                                              btrc_remote_features_t features) {
+  const auto &deviceIter = m_AvrcpDevices.find(bdAddr);
+  if (deviceIter != m_AvrcpDevices.end()) {
+    Device *pAvrcpDev = deviceIter->second;
+    if ((features & BTRC_FEAT_ABSOLUTE_VOLUME) != 0) {
+      ADK_LOG_NOTICE(LOGTAG "%s, Abs vol supported for dev ");
+      pAvrcpDev->setAbsVolumeSupport(true);
+    } else {
+      ADK_LOG_NOTICE(LOGTAG "%s, Abs vol NOT supported for dev ");
+      pAvrcpDev->setAbsVolumeSupport(false);
+    }
+  }
+  else{
+      ADK_LOG_NOTICE(LOGTAG "%s, Device is not part of connected list ");
   }
 }

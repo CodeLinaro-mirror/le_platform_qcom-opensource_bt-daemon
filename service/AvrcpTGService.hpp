@@ -102,6 +102,8 @@ class AvrcpTGService final : public AvrcpProfileService {
 private:
   void deviceConnectedHandler(const bt_bdaddr_t &bdAddr);
   void deviceDisconnectedHandler(const bt_bdaddr_t &bdAddr);
+  void avrcpTgRcfeaturesHandler(const bt_bdaddr_t &bdAddr,
+                                btrc_remote_features_t features);
 
 private:
   static AvrcpTGService *gAvrcpTGService;
