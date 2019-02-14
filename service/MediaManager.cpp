@@ -1037,6 +1037,7 @@ void MediaManager::setConfigurationCallBack(MediaEndPoint *endpoint, int ret,
 
 // TRUE if processing of set configuration is successful, otherwise false
 bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   MediaEndPoint *endpoint = nullptr;
 
   // Get the endpoint corresponding to this type
@@ -1060,13 +1061,20 @@ bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
   }
 
   // Associate transport object to the media endpoint
-  endpoint->transport = transport;
-  // Call setconfig on Registered Endpoints
-  if (!sendSetConfiguration(endpoint, MediaManager::setConfigurationCallBack,
-                            nullptr)) {
-    ADK_LOG_NOTICE(LOGTAG " <--%s set Configuration fails \n", __func__);
-    endpoint->transport = nullptr;
-    return false;
+  if (!endpoint->transport) {
+    ADK_LOG_NOTICE(LOGTAG " - %s link the transport to this endpoint \n", __func__);
+    endpoint->transport = transport;
+    // Call setconfig on Registered Endpoints
+    if (!sendSetConfiguration(endpoint, MediaManager::setConfigurationCallBack,
+                              nullptr)) {
+      ADK_LOG_NOTICE(LOGTAG " <--%s set Configuration fails \n", __func__);
+      endpoint->transport = nullptr;
+      return false;
+    }
+  }
+  else {
+    ADK_LOG_ERROR(LOGTAG
+      " - %s Trying to override transport on this endpoint!\n", __func__);
   }
   return true;
 }

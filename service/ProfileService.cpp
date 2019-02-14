@@ -28,8 +28,31 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "ProfileService.hpp"
-#include "MediaTransport.hpp"
 #include "Adapter.hpp"
+#include "Device.hpp"
+#include "Common.hpp"
+
+#define LOGTAG "A2DP_SERVICE "
+
+void A2dpProfileService::setTransportConfig(
+                             const std::shared_ptr<MediaTransport> &transport)
+{
+  Device *device = getAdapter()->getDevice(m_connectedDevAddr);
+  if (device) {
+    device->setTransport(transport);
+    // If device is not yet bonded, wait until a Bonded callback is received
+    // before triggering setConfiguration on end points.
+    if (device->getIsBonded()) {
+      // Update the details to the end point
+      if (!getAdapter()->m_mediaManager->setConfiguration(
+            transport)) {
+        ADK_LOG_ERROR(LOGTAG "- setConfiguration failed\n");
+        // Disconnect the BT ACL link as the MediaTransport interface isn't ready
+        transport->triggerTransportRelease();
+      }
+    }
+  }
+}
 
 void A2dpProfileService::disableService() {
   Device *device = getAdapter()->getDevice(m_connectedDevAddr);

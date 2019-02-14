@@ -840,6 +840,16 @@ void Adapter::probeDeviceServices(Device *dev) {
     // Register the MediaPlayer object interface for the remote device
     dev->createDbusMediaPlayerObject();
   }
+  // Device is now fully bonded. If transport has been established
+  // finalize configuration between remote device and the end point.
+  auto transport = dev->getTransport();
+  if (transport){
+    if (!m_mediaManager->setConfiguration(transport)) {
+      ADK_LOG_ERROR(LOGTAG "- setConfiguration failed\n");
+      // Disconnect the BT ACL link as the MediaTransport interface isn't ready
+      transport->triggerTransportRelease();
+    }
+  }
 }
 
 void Adapter::onDeviceRemoval(Device *dev) {

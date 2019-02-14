@@ -220,24 +220,18 @@ void A2dpSinkServiceSplit::audioCodecConfigVendorCb(bt_bdaddr_t *bd_addr,
       return;
     }
 
-    // Create the transport
+    // Create Specialized Media Transport interface for this service and
+    // initialize with the codec parameters.
     std::shared_ptr<MediaTransportSplitSink> transport =
         std::make_shared<MediaTransportSplitSink>(device, gA2dpSinkService,
                                          data->codec_type);
-    device->setTransport(transport);
-    // Initialize the media transport with the codec parameters
     if (!transport->mediaTransportInit(data->codec_config)) {
       ADK_LOG_ERROR(LOGTAG "- mediaTransportInit failed \n");
       gA2dpSinkService->disconnect(&data->bd_addr);
     }
-
-    // Update the details to the end point
-    if (!gA2dpSinkService->getAdapter()->m_mediaManager->setConfiguration(
-            transport)) {
-      ADK_LOG_ERROR(LOGTAG "- setConfiguration failed\n");
-      // Disconnect the BT ACL link as the MediaTransport interface isn't ready
-      transport->triggerTransportRelease();
-    }
+    // Attempt to complete the Transport Configuration between
+    // remote device and the end point
+    gA2dpSinkService->setTransportConfig(transport);
   });
 }
 

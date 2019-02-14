@@ -50,10 +50,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <vector>
 
-#include "ProfileService.hpp"
-
 class Device;
-
+class A2dpProfileService;
 
 /**
  * @file MediaTransport.hpp
@@ -80,14 +78,14 @@ class MediaTransport {
   // Transport state getter to query whether transport is acquired
   State getTransportState() const { return m_state; }
   // UUID getter retuning profile for which this transport has been setup
-  std::string getUUID() const{ return m_service->srvUUID(); }
+  std::string getUUID() const;
   // Codec getter for this transport
   uint16_t getCodec() const { return m_codec; }
   // Getter for Service associated to this transport
   A2dpProfileService * getService() const { return m_service; }
   // Setter/Getter for delay associated to this transport
-  uint16_t delay() const { return m_delay;}
-  uint16_t& delay() { return m_delay;}
+  uint16_t delay() const { return m_delay; }
+  uint16_t& delay() { return m_delay; }
 
   // SD-bus static entries:
   // RPC methods

@@ -274,36 +274,22 @@ void A2dpSinkServiceNonSplit::audioCodecConfigVendorCb(
       CallbackData{*bd_addr, codec_type, codec_config});
   queueBtCallback([data](void) -> void {
 
-    // create media transport interface and send set config to the end point
+    // Create Specialized Media Transport interface for this service and
+    // initialize with the codec parameters.
     Device *device = gA2dpSinkService->getAdapter()->getDevice(data->bd_addr);
     if (!device) {
       return;
     }
-
-    // Create the transport
     std::shared_ptr<MediaTransportNonSplitSink> transport =
         std::make_shared<MediaTransportNonSplitSink>(device, gA2dpSinkService,
                                          data->codec_type);
-    device->setTransport(transport);
-
-    // Initialize the media transport with the codec parameters
     if (!transport->mediaTransportInit(data->codec_config)) {
-      ADK_LOG_ERROR(LOGTAG
-                    "Device::devSetConfiguration mediaTransportInit failed \n");
-      // TODO Have to initiate disconnection of the profile as there isn't any
-      // media endpoint available  for the connected codec configuration from
-      // app.
+      ADK_LOG_ERROR(LOGTAG "- mediaTransportInit failed \n");
+      gA2dpSinkService->disconnect(&data->bd_addr);
     }
-
-    // Update the details to the end point
-    if (!gA2dpSinkService->getAdapter()->m_mediaManager->setConfiguration(
-            transport)) {
-      ADK_LOG_ERROR(LOGTAG "setConfiguration failed\n");
-      // TO-FIX:
-      // Temporary hack -  don't disconnect the BT ACL link until
-      // the MediaTransport interface is ready
-      // transport->triggerTransportRelease();
-    }
+    // Attempt to complete the Transport Configuration between
+    // remote device and the end point
+    gA2dpSinkService->setTransportConfig(transport);
   });
 }
 

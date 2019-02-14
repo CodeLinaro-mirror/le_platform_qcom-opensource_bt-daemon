@@ -575,25 +575,18 @@ void A2dpSourceService::audioConfigCb(
       return;
     }
 
-    // Create the transport
+    // Create Specialized Media Transport interface for this service and
+    // initialize with the codec parameters.
     std::shared_ptr<MediaTransportNonSplitSource> transport =
         std::make_shared<MediaTransportNonSplitSource>(device, gA2dpSourceService,
                                          data->codec_config.codec_type);
-    device->setTransport(transport);
-
-    // Initialize the media transport with the codec parameters
     if (!transport->mediaTransportInit(data->codec_config)) {
-      ADK_LOG_ERROR(LOGTAG
-                    "Device::devSetConfiguration mediaTransportInit failed \n");
-      // TODO
+      ADK_LOG_ERROR(LOGTAG "- mediaTransportInit failed \n");
+      gA2dpSourceService->disconnect(&data->bd_addr);
     }
-
-    // Update the details to the end point
-    if (!gA2dpSourceService->getAdapter()->m_mediaManager->setConfiguration(
-            transport)) {
-      ADK_LOG_ERROR(LOGTAG "setConfiguration failed\n");
-      transport->triggerTransportRelease();
-    }
+    // Attempt to complete the Transport Configuration between
+    // remote device and the end point
+    gA2dpSourceService->setTransportConfig(transport);
   });
 }
 

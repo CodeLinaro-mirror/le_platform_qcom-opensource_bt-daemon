@@ -36,6 +36,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <memory>
 #include <string>
 
+#include "MediaTransport.hpp"
+
 class Adapter;
 
 class ProfileService {
@@ -143,6 +145,8 @@ public:
   virtual int serviceProcessData(void *data) = 0;
   virtual bool addSupportedCodec(const btav_codec_configuration_t &codec) = 0;
 
+protected:
+  void setTransportConfig(const std::shared_ptr<MediaTransport> &transport);
 private:
   DeviceState m_deviceState;
   bt_bdaddr_t m_connectedDevAddr;

@@ -39,6 +39,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "Sdbus.hpp"
 #include "Error.hpp"
 
+#include "ProfileService.hpp"
+
 #define LOGTAG "MEDIA_TRANSPORT "
 #define MEDIA_TRANSPORT_INTERFACE "org.bluez.MediaTransport1"
 
@@ -102,6 +104,11 @@ void MediaTransport::volumeChanged() {
     return;
   }
 }
+
+std::string MediaTransport::getUUID() const {
+  return m_service->srvUUID();
+}
+
 
 int MediaTransport::sd_acquire(sd_bus_message *m, void *userdata,
                                sd_bus_error *ret_error) {

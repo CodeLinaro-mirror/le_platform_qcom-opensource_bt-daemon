@@ -30,6 +30,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "MediaTransportNonSplitSource.hpp"
 
 #include "Device.hpp"
+#include "A2dpSourceService.hpp"
 
 #define LOGTAG "MEDIA_TRANSPORT_NONSPLIT_SOURCE "
 
