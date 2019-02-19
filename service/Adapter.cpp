@@ -1264,10 +1264,10 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
 
     // Create and instance for each of the supported services
     ProfileService *pService;
-    if (pAdapter->m_splitmode == false){
-      pService = new A2dpSinkServiceNonSplit(pAdapter);
-    } else {
+    if (pAdapter->m_splitmode){
       pService = new A2dpSinkServiceSplit(pAdapter);
+    } else {
+      pService = new A2dpSinkServiceNonSplit(pAdapter);
     }
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 

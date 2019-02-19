@@ -181,7 +181,7 @@ void A2dpSinkServiceSplit::audioStateCb(const RawAddress &bd_addr,
 
     switch (data->state) {
       case BTAV_AUDIO_STATE_STARTED:
-        if ((transport->getTransportState() == MediaTransport::State::kIdle) &&
+        if ((transport->getTransportState() == MediaTransport::State::kActive) &&
             gA2dpSinkService->m_btA2dpSinkVendorIF) {
           // Update vendor interface state in Fluoride
           gA2dpSinkService->m_btA2dpSinkVendorIF
@@ -287,7 +287,7 @@ void A2dpSinkServiceSplit::suspendIndCb(const RawAddress& bd_addr) {
 }
 
 void A2dpSinkServiceSplit::startIndResponse(const RawAddress &bd_addr,
-                                            bool accepted) {
+                                            int accepted) {
   ADK_LOG_NOTICE(LOGTAG "%s, accepted %d ", __func__, accepted);
 
   // Respond to accept/reject start indication
@@ -295,7 +295,7 @@ void A2dpSinkServiceSplit::startIndResponse(const RawAddress &bd_addr,
 }
 
 void A2dpSinkServiceSplit::suspendIndResponse(const RawAddress &bd_addr,
-                                              bool accepted) {
+                                              int accepted) {
   ADK_LOG_NOTICE(LOGTAG "%s, accepted %d ", __func__, accepted);
 
   // Respond to accept/reject suspend indication
