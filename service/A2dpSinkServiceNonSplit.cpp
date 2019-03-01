@@ -273,7 +273,6 @@ void A2dpSinkServiceNonSplit::audioCodecConfigVendorCb(
   std::shared_ptr<CallbackData> data = std::make_shared<CallbackData>(
       CallbackData{*bd_addr, codec_type, codec_config});
   queueBtCallback([data](void) -> void {
-
     // Create Specialized Media Transport interface for this service and
     // initialize with the codec parameters.
     Device *device = gA2dpSinkService->getAdapter()->getDevice(data->bd_addr);
@@ -282,7 +281,8 @@ void A2dpSinkServiceNonSplit::audioCodecConfigVendorCb(
     }
     std::shared_ptr<MediaTransportNonSplitSink> transport =
         std::make_shared<MediaTransportNonSplitSink>(device, gA2dpSinkService,
-                                         data->codec_type);
+                           data->codec_type,
+                           dynamic_cast<IA2dpDataPathProcessing *>(gA2dpSinkService));
     if (!transport->mediaTransportInit(data->codec_config)) {
       ADK_LOG_ERROR(LOGTAG "- mediaTransportInit failed \n");
       gA2dpSinkService->disconnect(&data->bd_addr);

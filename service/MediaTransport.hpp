@@ -30,23 +30,11 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef MEDIATRANSPORT_HPP
 #define MEDIATRANSPORT_HPP
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/eventfd.h>
-#include <sys/poll.h>
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <unistd.h>
 
-#include <hardware/bluetooth.h>
 #include <hardware/bt_av.h>
 #include <hardware/bt_av_vendor.h>
-#include <hardware/bt_sock.h>
-#include <hardware/vendor.h>
 #include <systemd/sd-bus.h>
 #include <systemd/sd-event.h>
-
 #include <string>
 #include <vector>
 
@@ -64,6 +52,7 @@ class MediaTransport {
   virtual ~MediaTransport();
 
   // Generic Public APIs for A2DP services to handle transport
+  virtual bool mediaTransportInit(const btav_codec_config_t &codec_config);
   void startMediaTransport();
   void stopMediaTransport();
   bool setMTUs(uint16_t imtu, uint16_t omtu);
@@ -126,14 +115,14 @@ class MediaTransport {
                            const char *property, sd_bus_message *value,
                            void *userdata, sd_bus_error *ret_error);
 
+  // Utilities
+  static bool convertCodecConfigTypes(const btav_a2dp_codec_config_t &a2dp_codecConfig,
+                                      btav_codec_config_t *codecConfig);
+
  protected:
   MediaTransport(Device *pDevice, A2dpProfileService *pService, uint16_t codec);
-
-  // Other initialization methods
-  bool mediaTransportInit();
   virtual void mediaTransportDeInit();
   void updateTransportStateOnInterface(State state);
-  void updateConfigurationData(const btav_codec_config_t &codec_config);
 
   // Accessors
   Device * getDevice() const { return m_device; }
@@ -151,6 +140,8 @@ private:
   virtual int doSetDelay(sd_bus *bus, const char *path, const char *interface,
                          const char *property, sd_bus_message *value,
                          sd_bus_error *ret_error);
+
+  void updateConfigurationData(const btav_codec_config_t &codec_config);
 
   static const char *to_string(State state);
 

@@ -42,13 +42,13 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "A2dpSinkServiceSplit.hpp"
 #include "A2dpSinkServiceNonSplit.hpp"
-#include "A2dpSourceService.hpp"
+#include "A2dpSourceServiceSplit.hpp"
+#include "A2dpSourceServiceNonSplit.hpp"
 #include "AvrcpCTService.hpp"
 #include "AvrcpTGService.hpp"
-#include "Common.hpp"
-#include "Error.hpp"
 #include "MediaManager.hpp"
 #include "MediaTransport.hpp"
+#include "Error.hpp"
 #include "Sdbus.hpp"
 
 #define ADAPTER_INTERFACE "org.bluez.Adapter1"
@@ -1274,7 +1274,11 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
     pService = new AvrcpCTService(pAdapter);
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
-    pService = new A2dpSourceService(pAdapter);
+    if (pAdapter->m_splitmode){
+      pService = new A2dpSourceServiceSplit(pAdapter);
+    } else {
+      pService = new A2dpSourceServiceNonSplit(pAdapter);
+    }
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
     pService = new AvrcpTGService(pAdapter);

@@ -29,11 +29,14 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "MediaTransportNonSplit.hpp"
 
+#include <sys/socket.h>
+#include <sys/eventfd.h>
+
 #include "Device.hpp"
-#include "Error.hpp"
-#include "Common.hpp"
-#include "Sdbus.hpp"
 #include "MediaManager.hpp"
+#include "Error.hpp"
+#include "Sdbus.hpp"
+
 
 #define LOGTAG "MEDIA_TRANSPORT_NONSPLIT "
 
@@ -42,8 +45,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 MediaTransportNonSplit::MediaTransportNonSplit(Device *pDevice,
                                                A2dpProfileService *pService,
-                                               uint16_t codec)
+                                               uint16_t codec,
+                                               IA2dpDataPathProcessing *pPath)
     : MediaTransport(pDevice, pService, codec),
+      dataPathService_m(pPath),
       m_pollFds{-1, -1},
       m_stopFd(-1),
       m_transportFd{-1, -1},
@@ -78,8 +83,6 @@ bool MediaTransportNonSplit::mediaTransportInit(const btav_codec_config_t &codec
   ADK_LOG_NOTICE(LOGTAG " %s Codec: %s\n", __func__,
       MediaManager::getCodecInfoString(getCodec(), codec_config).c_str());
 
-  updateConfigurationData(codec_config);
-
   // Create socket pair
   if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, m_transportFd) == -1) {
     ADK_LOG_ERROR(LOGTAG " < --%s socket pair creation failed: %d - %s\n",
@@ -92,7 +95,7 @@ bool MediaTransportNonSplit::mediaTransportInit(const btav_codec_config_t &codec
     ADK_LOG_ERROR(LOGTAG "transportStopFd() creation failed\n", __func__);
     goto fail;
   }
-  return MediaTransport::mediaTransportInit();
+  return MediaTransport::mediaTransportInit(codec_config);
 
   fail:
   mediaTransportDeInit();

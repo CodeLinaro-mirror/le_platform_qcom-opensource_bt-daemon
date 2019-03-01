@@ -34,12 +34,11 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <iomanip>
 #include <sstream>
 
-#include "Device.hpp"
-#include "Common.hpp"
-#include "Sdbus.hpp"
-#include "Error.hpp"
-
 #include "ProfileService.hpp"
+#include "MediaManager.hpp"
+#include "Device.hpp"
+#include "Error.hpp"
+#include "Sdbus.hpp"
 
 #define LOGTAG "MEDIA_TRANSPORT "
 #define MEDIA_TRANSPORT_INTERFACE "org.bluez.MediaTransport1"
@@ -60,6 +59,16 @@ MediaTransport::MediaTransport(Device *pDevice,
       m_state(State::kIdle),
       m_sdbusSlot(nullptr) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  // Remap codecs where needed.
+  // (TODO: I'm sure this can be done better)
+  switch (codec) {
+    case BTAV_A2DP_CODEC_INDEX_SOURCE_SBC:
+      m_codec = A2DP_SINK_AUDIO_CODEC_SBC;
+      break;
+    case BTAV_A2DP_CODEC_INDEX_SOURCE_APTX:
+      m_codec = A2DP_SINK_AUDIO_CODEC_APTX;
+      break;
+  }
 }
 
 MediaTransport::~MediaTransport() {
@@ -246,8 +255,11 @@ int MediaTransport::sd_set_volume(sd_bus *bus, const char *path,
 }
 
 
-bool MediaTransport::mediaTransportInit() {
-  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+bool MediaTransport::mediaTransportInit(const btav_codec_config_t &codec_config) {
+  ADK_LOG_NOTICE(LOGTAG "%s Codec: %s\n", __func__,
+      MediaManager::getCodecInfoString(getCodec(), codec_config).c_str());
+  updateConfigurationData(codec_config);
+
   std::string devPath = m_device->getDeviceObjectPath();
   m_path = devPath + "/fd" + std::to_string(fdIndex++);
 
@@ -431,4 +443,80 @@ const char *MediaTransport::to_string(State state) {
       return "active";
   }
   return nullptr;
+}
+
+bool MediaTransport::convertCodecConfigTypes(
+                              const btav_a2dp_codec_config_t &a2dp_codec_config,
+                              btav_codec_config_t *codec_config) {
+  switch (a2dp_codec_config.codec_type) {
+    case BTAV_A2DP_CODEC_INDEX_SOURCE_SBC:
+      switch (a2dp_codec_config.sample_rate) {
+        case BTAV_A2DP_CODEC_SAMPLE_RATE_44100:
+          codec_config->sbc_config.samp_freq = SBC_SAMP_FREQ_44;
+          break;
+        case BTAV_A2DP_CODEC_SAMPLE_RATE_48000:
+          codec_config->sbc_config.samp_freq = SBC_SAMP_FREQ_48;
+          break;
+        case BTAV_A2DP_CODEC_SAMPLE_RATE_16000:
+          codec_config->sbc_config.samp_freq = SBC_SAMP_FREQ_16;
+          break;
+        default:
+          codec_config->sbc_config.samp_freq = SBC_SAMP_FREQ_NONE;
+          break;
+      }
+      switch (a2dp_codec_config.channel_mode) {
+        case BTAV_A2DP_CODEC_CHANNEL_MODE_MONO:
+          codec_config->sbc_config.ch_mode = SBC_CH_MONO;
+          break;
+        case BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO:
+          codec_config->sbc_config.ch_mode = SBC_CH_JOINT;
+          break;
+        default:
+          codec_config->sbc_config.ch_mode = SBC_CH_NONE;
+          break;
+      }
+      codec_config->sbc_config.block_len =
+          a2dp_codec_config.codec_specific_1 & 0xff;
+      codec_config->sbc_config.num_subbands =
+          a2dp_codec_config.codec_specific_2 & 0xff;
+      codec_config->sbc_config.alloc_mthd =
+          a2dp_codec_config.codec_specific_3 & 0xff;
+      codec_config->sbc_config.max_bitpool =
+          a2dp_codec_config.codec_specific_4 & 0xff;
+      codec_config->sbc_config.min_bitpool =
+          a2dp_codec_config.codec_specific_5 & 0xff;
+      break;
+
+    case BTAV_A2DP_CODEC_INDEX_SOURCE_APTX:
+      codec_config->aptx_config.vendor_id = 0x0000004f;
+      codec_config->aptx_config.codec_id = 0x0001;
+      switch (a2dp_codec_config.channel_mode) {
+        case BTAV_A2DP_CODEC_CHANNEL_MODE_MONO:
+          codec_config->aptx_config.channel_count = APTX_CHANNELS_MONO;
+          break;
+        case BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO:
+          codec_config->aptx_config.channel_count = APTX_CHANNELS_STEREO;
+          break;
+        default:
+          codec_config->aptx_config.channel_count = 0;
+          break;
+      }
+      switch (a2dp_codec_config.sample_rate) {
+        case BTAV_A2DP_CODEC_SAMPLE_RATE_44100:
+          codec_config->aptx_config.sampling_freq = APTX_SAMPLERATE_44100;
+          break;
+        case BTAV_A2DP_CODEC_SAMPLE_RATE_48000:
+          codec_config->aptx_config.sampling_freq = APTX_SAMPLERATE_48000;
+          break;
+        default:
+          codec_config->aptx_config.sampling_freq = 0;
+          break;
+      }
+      break;
+
+    default:
+      ADK_LOG_NOTICE(LOGTAG " %s: Unsupported codec\n", __func__);
+      return false;
+  }
+  return true;
 }

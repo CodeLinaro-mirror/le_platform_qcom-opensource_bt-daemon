@@ -142,13 +142,19 @@ public:
   bool isConnectable() final {
     return (m_deviceState != kDisconnected) ? false : true;
   }
-  virtual int serviceProcessData(void *data) = 0;
   virtual bool addSupportedCodec(const btav_codec_configuration_t &codec) = 0;
-
 protected:
   void setTransportConfig(const std::shared_ptr<MediaTransport> &transport);
+
 private:
   DeviceState m_deviceState;
   bt_bdaddr_t m_connectedDevAddr;
 };
+
+// Pure Interface to provide access to A2dp datapath in non-split mode
+class IA2dpDataPathProcessing {
+public:
+  virtual int serviceProcessData(void *data) = 0;
+};
+
 #endif  // PROFILESERVICE_HPP

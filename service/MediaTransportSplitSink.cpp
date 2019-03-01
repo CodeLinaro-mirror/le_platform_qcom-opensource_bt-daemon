@@ -30,7 +30,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "MediaTransportSplitSink.hpp"
 
 #include "Device.hpp"
-#include "MediaManager.hpp"
 #include "A2dpSinkServiceSplit.hpp"
 #include "Error.hpp"
 #include "Sdbus.hpp"
@@ -40,34 +39,15 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 MediaTransportSplitSink::MediaTransportSplitSink(Device *pDevice,
                                                  A2dpProfileService *pService,
                                                  uint16_t codec)
-    : MediaTransport(pDevice, pService, codec){
+    : MediaTransportSplit(pDevice, pService, codec){
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-}
-
-bool MediaTransportSplitSink::mediaTransportInit(
-                                const btav_codec_config_t &codec_config) {
-  ADK_LOG_NOTICE(LOGTAG "%s Codec: %s\n", __func__,
-      MediaManager::getCodecInfoString(getCodec(), codec_config).c_str());
-  updateConfigurationData(codec_config);
-  return MediaTransport::mediaTransportInit();
 }
 
 int MediaTransportSplitSink::doAcquire(sd_bus_message *m,
                                        sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  // Check if the transport is already acquired, raise an error accordingly
-  if (getTransportState() == State::kActive) {
-    return bt_error_not_available(ret_error);
-  }
-  int res = sd_bus_reply_method_return(m,
-      TYPE_TO_STR(SD_BUS_TYPE_UNIX_FD, SD_BUS_TYPE_UINT16, SD_BUS_TYPE_UINT16),
-      0, 0, 0);
-  if (!res) {
-    ADK_LOG_ERROR(LOGTAG "%s Reply failed: %d - %s\n",__func__, -res, strerror(-res));
-  }
-  else {
-    updateTransportStateOnInterface(State::kActive);
-  }
+
+  int res = MediaTransportSplit::doAcquire(m, ret_error);
   A2dpSinkServiceSplit *sink = dynamic_cast<A2dpSinkServiceSplit *>(getService());
   if (sink) {
     sink->startIndResponse(getDevice()->getDeviceAddr(), res == 1 ? CMD_ACCEPTED : CMD_REJECTED);
@@ -78,8 +58,7 @@ int MediaTransportSplitSink::doAcquire(sd_bus_message *m,
 int MediaTransportSplitSink::doRelease(sd_bus_message *m,
                                        sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  updateTransportStateOnInterface(State::kIdle);
-  int res = sd_bus_reply_method_return(m, nullptr);
+  int res = MediaTransportSplit::doRelease(m, ret_error);
   A2dpSinkServiceSplit *sink = dynamic_cast<A2dpSinkServiceSplit *>(getService());
   if (sink) {
     sink->suspendIndResponse(getDevice()->getDeviceAddr(), (res == 1) ? CMD_ACCEPTED : CMD_REJECTED);

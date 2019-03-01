@@ -40,11 +40,14 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 class MediaTransportNonSplitSource final : public MediaTransportNonSplit{
  public:
-  MediaTransportNonSplitSource(Device *pDevice, A2dpProfileService *pService, uint16_t codec);
+  MediaTransportNonSplitSource(Device *pDevice,
+                               A2dpProfileService *pService,
+                               uint16_t codec,
+                               IA2dpDataPathProcessing *pPath);
   ~MediaTransportNonSplitSource() final = default;
 
-  // Specialized initialization for Source with a2dp codec config type as given by Fluoride callback
-  bool mediaTransportInit(const btav_a2dp_codec_config_t &codecConfig);
+  // From MediaTransport
+  bool mediaTransportInit(const btav_codec_config_t &codecConfig) final;
 
  private:
   // From MediaTransport

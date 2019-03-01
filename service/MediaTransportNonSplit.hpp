@@ -30,8 +30,11 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef MEDIATRANSPORTNONSPLIT_HPP
 #define MEDIATRANSPORTNONSPLIT_HPP
 
+#include <sys/poll.h>
+
 #include "MediaTransport.hpp"
 
+class IA2dpDataPathProcessing;
 
 /**
  * @file  MediaTransportNonSplit.hpp
@@ -53,9 +56,12 @@ class MediaTransportNonSplit : public MediaTransport{
   static int sd_dataTimerExpiry(sd_event_source *s, uint64_t usec, void *userdata);
 
  protected:
-  MediaTransportNonSplit(Device *pDevice, A2dpProfileService *pService, uint16_t codec);
+  MediaTransportNonSplit(Device *pDevice,
+                         A2dpProfileService *pService,
+                         uint16_t codec,
+                         IA2dpDataPathProcessing *pPath);
 
-  bool mediaTransportInit(const btav_codec_config_t &codec_config);
+  bool mediaTransportInit(const btav_codec_config_t &codec_config) override;
   void mediaTransportDeInit() final;
   void startMediaTransport(short event);
 
@@ -70,10 +76,12 @@ class MediaTransportNonSplit : public MediaTransport{
   // Fds polled by the specialized implementations of this transport
   struct pollfd m_pollFds[kMaxFds];
 
+  // Interface to A2dp datapath
+  IA2dpDataPathProcessing *dataPathService_m;
+
 private:
   // From MediaTransport
   void doStopMediaTransport() final;
-
   int doAcquire(sd_bus_message *m, sd_bus_error *ret_error) override;
   int doRelease(sd_bus_message *m, sd_bus_error *ret_error) override;
 

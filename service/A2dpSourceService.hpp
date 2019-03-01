@@ -30,54 +30,53 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef A2DPSOURCESERVICE_HPP
 #define A2DPSOURCESERVICE_HPP
 
-#include <sys/types.h>
-
-#include <hardware/bluetooth.h>
 #include <hardware/bt_av.h>
 #include <hardware/bt_av_vendor.h>
-
 #include <vector>
 
 #include "ProfileService.hpp"
 
-class A2dpSourceService final : public A2dpProfileService {
+class A2dpSourceService : public A2dpProfileService {
  public:
   static constexpr const char *REMOTE_UUID =
       "0000110b-0000-1000-8000-00805f9b34fb";  // aka A2DP Sink
   static constexpr const char *LOCAL_UUID =
       "0000110a-0000-1000-8000-00805f9b34fb";  // aka A2DP Source
 
-  explicit A2dpSourceService(Adapter *pAdapter);
   ~A2dpSourceService() override;
 
   // From A2dpProfileService
-  void enableService();
-  void disableService();
-  bool connect(bt_bdaddr_t *devAddr);
-  bool disconnect(bt_bdaddr_t *devAddr);
-  int serviceProcessData(void *data);
-  bool addSupportedCodec(const btav_codec_configuration_t &codec);
+  void enableService() override = 0;
+  void disableService() final;
+  bool connect(bt_bdaddr_t *devAddr) final;
+  bool disconnect(bt_bdaddr_t *devAddr) final;
+  bool addSupportedCodec(const btav_codec_configuration_t &codec) final;
 
   // Bt A2dpSource callbacks
   static void connectionStateCb(const RawAddress &bd_addr,
                                 btav_connection_state_t state);
-  static void audioStateCb(const RawAddress &bd_addr, btav_audio_state_t state);
-  static void audioConfigCb(
-      const RawAddress &bd_addr, btav_a2dp_codec_config_t codec_config,
-      std::vector<btav_a2dp_codec_config_t> codecs_local_capabilities);
+  static void audioStateCb(const RawAddress &bd_addr,
+                           btav_audio_state_t state);
+  static void audioConfigCb(const RawAddress &bd_addr,
+                            btav_a2dp_codec_config_t codec_config,
+                std::vector<btav_a2dp_codec_config_t> codecs_local_capabilities);
 
-  // Bt vendor callbacks
-  static void connectionPriorityVendorCb(bt_bdaddr_t *bd_addr);
-  static void mtuPacketTypeVendorCb(uint16_t mtu, uint8_t packettype,
-                                    bt_bdaddr_t *bd_addr);
-  static void registrationVendorCb(bool state);
-
- private:
-  void updateSupportedCodecs();
+protected:
+  explicit A2dpSourceService(Adapter *pAdapter);
 
   static A2dpSourceService *gA2dpSourceService;
+
+  // Interfaces to Fluoride stack
   btav_source_interface_t *m_btA2dpSourceIF;
   btav_vendor_interface_t *m_btA2dpSourceVendorIF;
+
+ private:
+  virtual void createTransport(const RawAddress &bd_addr,
+                               uint16_t codec,
+                               btav_codec_config_t codec_config) = 0;
+  void updateSupportedCodecs();
+
+  // List of codec configs supported by the endpoints associated to this service
   std::vector<btav_a2dp_codec_config_t> m_codecList;
 };
 #endif  // A2DPSOURCESERVICE_HPP

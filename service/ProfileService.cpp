@@ -29,8 +29,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "ProfileService.hpp"
 #include "Adapter.hpp"
-#include "Device.hpp"
-#include "Common.hpp"
 
 #define LOGTAG "A2DP_SERVICE "
 

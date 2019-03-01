@@ -30,7 +30,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef MEDIATRANSPORTSPLITSINK_HPP
 #define MEDIATRANSPORTSPLITSINK_HPP
 
-#include "MediaTransport.hpp"
+#include "MediaTransportSplit.hpp"
 
 
 /**
@@ -38,15 +38,13 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  * @brief Definition for the transport specialized for a2dp when playing sink role
  *        in split mode.
  */
-class MediaTransportSplitSink final : public MediaTransport{
+class MediaTransportSplitSink final : public MediaTransportSplit{
 public:
   MediaTransportSplitSink(Device *pDevice, A2dpProfileService *pService, uint16_t codec);
   ~MediaTransportSplitSink() final = default;
 
-  // Specialized initialization for Sinks with codec config type as given by Fluoride callback
-  bool mediaTransportInit(const btav_codec_config_t &codecConfig);
-
 private:
+  // From MediaTransport
   int doAcquire(sd_bus_message *m, sd_bus_error *ret_error) final;
   int doRelease(sd_bus_message *m, sd_bus_error *ret_error) final;
 };

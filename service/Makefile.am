@@ -28,6 +28,8 @@ cpp_sources = \
             A2dpSinkServiceSplit.cpp \
             A2dpSinkServiceNonSplit.cpp \
             A2dpSourceService.cpp \
+            A2dpSourceServiceSplit.cpp \
+            A2dpSourceServiceNonSplit.cpp \
             Adapter.cpp \
             Agent.cpp \
             AvrcpCTService.cpp \
@@ -40,6 +42,7 @@ cpp_sources = \
             MediaTransportNonSplit.cpp \
             MediaTransportNonSplitSink.cpp \
             MediaTransportNonSplitSource.cpp \
+            MediaTransportSplit.cpp \
             MediaTransportSplitSink.cpp \
             ProfileService.cpp
 

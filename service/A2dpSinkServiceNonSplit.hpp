@@ -32,7 +32,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "A2dpSinkService.hpp"
 
-class A2dpSinkServiceNonSplit final: public A2dpSinkService {
+class A2dpSinkServiceNonSplit final: public A2dpSinkService,
+                                            IA2dpDataPathProcessing {
  public:
   explicit A2dpSinkServiceNonSplit(Adapter *pAdapter);
   ~A2dpSinkServiceNonSplit() override;
@@ -40,6 +41,8 @@ class A2dpSinkServiceNonSplit final: public A2dpSinkService {
   // From A2dpSinkService
   void enableService() final;
   void disableService() final;
+
+  // From IA2dpDataPathProcessing
   int serviceProcessData(void *data) final;
 
   // Propagate updateDelay changes to remote device

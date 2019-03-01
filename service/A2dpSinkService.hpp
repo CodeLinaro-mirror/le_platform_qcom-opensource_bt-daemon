@@ -50,7 +50,6 @@ class A2dpSinkService : public A2dpProfileService {
   void disableService() override;
   bool connect(bt_bdaddr_t *devAddr) final;
   bool disconnect(bt_bdaddr_t *devAddr) final;
-  int serviceProcessData(void *data) override {return -1;}
   bool addSupportedCodec(const btav_codec_configuration_t &codec) final;
 
  protected:

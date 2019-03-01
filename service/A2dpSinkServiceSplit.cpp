@@ -214,14 +214,12 @@ void A2dpSinkServiceSplit::audioCodecConfigVendorCb(bt_bdaddr_t *bd_addr,
   std::shared_ptr<CallbackData> data = std::make_shared<CallbackData>(
       CallbackData{*bd_addr, codec_type, codec_config});
   queueBtCallback([data](void) -> void {
-    // create media transport interface and send set config to the end point
+    // Create Specialized Media Transport interface for this service and
+    // initialize with the codec parameters.
     Device *device = gA2dpSinkService->getAdapter()->getDevice(data->bd_addr);
     if (!device) {
       return;
     }
-
-    // Create Specialized Media Transport interface for this service and
-    // initialize with the codec parameters.
     std::shared_ptr<MediaTransportSplitSink> transport =
         std::make_shared<MediaTransportSplitSink>(device, gA2dpSinkService,
                                          data->codec_type);
@@ -279,8 +277,7 @@ void A2dpSinkServiceSplit::suspendIndCb(const RawAddress& bd_addr) {
     }
 
     // Signal transport to stop
-    if ((transport->getTransportState() != MediaTransport::State::kIdle) &&
-         gA2dpSinkService->m_btA2dpSinkVendorIF) {
+    if (transport->getTransportState() != MediaTransport::State::kIdle)  {
       transport->stopMediaTransport();
     }
   });

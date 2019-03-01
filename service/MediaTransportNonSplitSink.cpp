@@ -29,6 +29,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "MediaTransportNonSplitSink.hpp"
 
+#include <sys/eventfd.h>
+
 #include "Device.hpp"
 #include "A2dpSinkServiceNonSplit.hpp"
 #include "Error.hpp"
@@ -45,8 +47,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 MediaTransportNonSplitSink::MediaTransportNonSplitSink(Device *pDevice,
                                                        A2dpProfileService *pService,
-                                                       uint16_t codec)
-    : MediaTransportNonSplit(pDevice, pService, codec){
+                                                       uint16_t codec,
+                                                       IA2dpDataPathProcessing *pPath)
+    : MediaTransportNonSplit(pDevice, pService, codec, pPath){
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
@@ -158,7 +161,7 @@ void MediaTransportNonSplitSink::processData() {
       transportBuffer.buffer = dataBuffer().data();
       transportBuffer.size = dataBuffer().size();
       transportBuffer.codec = getCodec();
-      if (getService()->serviceProcessData(&transportBuffer) >= 0) {
+      if (dataPathService_m->serviceProcessData(&transportBuffer) >= 0) {
         // Post serviceProcessData, get num of bytes to write
         nBytesToWrite = transportBuffer.size;
       }
@@ -176,8 +179,7 @@ void MediaTransportNonSplitSink::processData() {
         ADK_LOG_NOTICE(LOGTAG "  %s: Error Writing to FD %d Bytes\n", __func__,
                        nBytesWritten);
         // Disconnect A2DP as the endpoint is unable to consume
-        bt_bdaddr_t bdAddr = getDevice()->getDeviceAddr();
-        getService()->disconnect(&bdAddr);
+        triggerTransportRelease();
         break;
       }
 
