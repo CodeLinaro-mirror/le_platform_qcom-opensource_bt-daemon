@@ -1254,9 +1254,8 @@ int MediaManager::sd_unregisterPlayer(sd_bus_message *m, void *userdata,
     return bt_error_does_not_exist(ret_error);
   }
 
+  // Remove this player from both MediaManager and DBUS databases
   removeMediaPlayer(player);
-
-  ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
 
   return sd_bus_reply_method_return(m, nullptr);
 }
@@ -1608,6 +1607,9 @@ void MediaManager::removeMediaPlayer(MediaMPRISPlayer *player) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   MediaManager *pMediaManagerObj = g_MediaManager;
 
+  // Remove this player from MediaManager database
+  g_MediaManager->m_PlayerList.erase(player);
+
   if (pMediaManagerObj->m_avrcpTgService) {
     pMediaManagerObj->m_avrcpTgService->unregisterMPRISPlayer(player);
   }
@@ -1619,20 +1621,12 @@ void MediaManager::removeMediaPlayer(MediaMPRISPlayer *player) {
 }
 
 int MediaManager::sd_mediaPlayerExit(sd_bus_track *track, void *userdata) {
-  MediaMPRISPlayer *player = static_cast<MediaMPRISPlayer *>(userdata);
-  MediaManager *pMediaManager = g_MediaManager;
-
   ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
-  sd_bus_track_unref(player->sd_watch);
-  player->sd_watch = nullptr;
-
+  MediaMPRISPlayer *player = static_cast<MediaMPRISPlayer *>(userdata);
   ADK_LOG_DEBUG(LOGTAG " -- sender=%s path=%s", player->sender.c_str(),
                 player->path.c_str());
 
-  // Remove this player from MediaManager database
-  pMediaManager->m_PlayerList.erase(player);
-
-  // Destroy the player info from the DBUS database
+  // Remove this player from both MediaManager and DBUS databases
   removeMediaPlayer(player);
 
   return 0;
