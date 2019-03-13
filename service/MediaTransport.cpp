@@ -439,6 +439,23 @@ void MediaTransport::updateConfigurationData(
                      m_configuration[5], m_configuration[6]);
       break;
 
+    case A2DP_SINK_AUDIO_CODEC_APTX_AD:
+      // Append 7 bytes of configuration details
+      m_configuration.resize(7);
+      m_configuration[0] = (codec_config.aptx_ad_config.vendor_id) & 0xff;
+      m_configuration[1] = (codec_config.aptx_ad_config.vendor_id >> 8) & 0xff;
+      m_configuration[2] = (codec_config.aptx_ad_config.vendor_id >> 16) & 0xff;
+      m_configuration[3] = (codec_config.aptx_ad_config.vendor_id >> 24) & 0xff;
+      m_configuration[4] = (codec_config.aptx_ad_config.codec_id) & 0xff;
+      m_configuration[5] = (codec_config.aptx_ad_config.codec_id >> 8) & 0xff;
+      m_configuration[6] = codec_config.aptx_ad_config.sampling_freq |
+                           codec_config.aptx_ad_config.channel_count;
+      ADK_LOG_NOTICE(LOGTAG " %s: [%02x %02x %02x %02x %02x %02x %02x]\n",
+                     __func__, m_configuration[0], m_configuration[1],
+                     m_configuration[2], m_configuration[3], m_configuration[4],
+                     m_configuration[5], m_configuration[6]);
+      break;
+
     default:
       ADK_LOG_NOTICE(
           LOGTAG

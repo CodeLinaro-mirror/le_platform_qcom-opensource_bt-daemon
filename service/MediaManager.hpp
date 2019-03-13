@@ -64,29 +64,6 @@ class AvrcpTGService;
 typedef void (*MediaEndPointCallBack)(MediaEndPoint *endpoint, int ret,
                                       void *user_data);
 
-// Codec Id's  (from a2dp-codecs.h in bluez-xxx/profiles/audio)
-// #define A2DP_CODEC_SBC 0x00
-// #define A2DP_CODEC_MPEG12 0x01
-// #define A2DP_CODEC_MPEG24 0x02
-// #define A2DP_CODEC_ATRAC 0x03
-// #define A2DP_CODEC_APTX 0x08
-// #define A2DP_CODEC_VENDOR 0xFF
-
-// Codec Id's  (from
-// vendor/qcom/opensource/bluetooth/vhal/include/hardware/bt_av_vendor.h )
-// #define A2DP_SINK_AUDIO_CODEC_SBC 0x00
-// #define A2DP_SINK_AUDIO_CODEC_MP3 0x01
-// #define A2DP_SINK_AUDIO_CODEC_AAC 0x02
-// #define A2DP_SINK_AUDIO_CODEC_ATRAC 0x04
-// #define A2DP_SINK_AUDIO_CODEC_APTX 0x08
-// #define A2DP_SINK_AUDIO_CODEC_PCM 0x40
-
-// #define A2DP_SOURCE_AUDIO_CODEC_SBC 0x00
-// #define A2DP_SOURCE_AUDIO_CODEC_APTX 0x08
-
-#define A2DP_APTX_VENDOR_ID 0x4f
-#define A2DP_APTX_VENDOR_CODEC_ID 0x01
-
 // MediaMPRISPlayer implements a client of the org.mpris.MediaPlayer2.Player
 // MPRIS interface
 struct MediaMPRISPlayer {
