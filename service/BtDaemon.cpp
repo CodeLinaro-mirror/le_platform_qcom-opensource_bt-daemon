@@ -85,14 +85,17 @@ void queueBtCallback(std::function<void(void)> &&handler) {
 
 static int callbackEventHandler(sd_event_source *s, int fd, uint32_t revents,
                                 void *userdata) {
+  system_wake_lock_toggle(true, btdaemon::kWakelockMain, 0);
   eventfd_t u;
   ssize_t res = read(callbackFd, &u, sizeof(u));
   if (res != sizeof(u)) {
     ADK_LOG_ERROR(LOGTAG " Failed to read to queue fd: %d - %s\n", errno,
                   strerror(errno));
+    system_wake_lock_toggle(false, btdaemon::kWakelockMain, 0);
     return -1;
   }
   if (res == 0) {
+    system_wake_lock_toggle(false, btdaemon::kWakelockMain, 0);
     return 0;
   }
 
@@ -105,6 +108,7 @@ static int callbackEventHandler(sd_event_source *s, int fd, uint32_t revents,
   }
   handler();
 
+  system_wake_lock_toggle(false, btdaemon::kWakelockMain, 0);
   return 0;
 }
 
@@ -138,6 +142,7 @@ static sd_bus *connect_dbus(void) {
 }
 
 int main(int argc, char *argv[]) {
+  system_wake_lock_toggle(true, btdaemon::kWakelockMain, 0);
   int res;
   // initialize signal handler
   signal(SIGPIPE, SIG_IGN);
@@ -217,7 +222,9 @@ int main(int argc, char *argv[]) {
     goto done;
   }
 
+  system_wake_lock_toggle(false, btdaemon::kWakelockMain, 0);
   res = sd_event_loop(g_eventLoop);
+  system_wake_lock_toggle(true, btdaemon::kWakelockMain, 0);
   if (res < 0) {
     ADK_LOG_ERROR(LOGTAG " Failed to run event loop: %d - %s\n", -res,
                   strerror(-res));
@@ -240,6 +247,7 @@ done:
     callbackFd = -1;
   }
 
+  system_wake_lock_toggle(false, btdaemon::kWakelockMain, 0);
   return 0;
 }
 
