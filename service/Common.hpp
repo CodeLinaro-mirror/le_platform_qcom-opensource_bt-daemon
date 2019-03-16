@@ -30,10 +30,17 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef SERVICE_COMMON_HPP_
 #define SERVICE_COMMON_HPP_
 
+#include <adk/wakelock.h>
 #include <adk/log.h>
 
+#include <string>
 #include <functional>
 #include <vector>
+
+// wakelocks
+namespace btdaemon {
+const std::string kWakelockMain = "adk.btdaemon.main";
+} // namespace btdaemon
 
 // Generic template for enums
 template <class T>
