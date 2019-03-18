@@ -36,6 +36,7 @@ cpp_sources = \
             AvrcpTGService.cpp \
             BtDaemon.cpp \
             Device.cpp \
+            HidService.cpp \
             MediaManager.cpp \
             MediaPlayer.cpp \
             MediaTransport.cpp \

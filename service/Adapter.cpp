@@ -47,6 +47,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "A2dpSourceServiceNonSplit.hpp"
 #include "AvrcpCTService.hpp"
 #include "AvrcpTGService.hpp"
+#include "HidService.hpp"
 #include "MediaManager.hpp"
 #include "MediaTransport.hpp"
 #include "Error.hpp"
@@ -417,7 +418,7 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
             if (iter == pAdapter->m_devices.end()) {
               Device *pRemoteDev =
                   new Device(pAdapter, bdAddr, std::string(), std::string(), 0,
-                             0, BT_BOND_STATE_BONDED);
+                             0, BT_DEVICE_DEVTYPE_BREDR, BT_BOND_STATE_BONDED);
               pAdapter->m_devices.insert({bdAddr, pRemoteDev});
             } else {
               ADK_LOG_ERROR(
@@ -462,11 +463,17 @@ void Adapter::remoteDevicePropertiesCb(bt_status_t status, bt_bdaddr_t *pBdAddr,
       pRemoteDev = iter->second;
     } else {
       pRemoteDev = new Device(pAdapter, data->bdAddr, std::string(),
-                              std::string(), 0, 0, BT_BOND_STATE_NONE);
+                              std::string(), 0, 0, BT_DEVICE_DEVTYPE_BREDR, BT_BOND_STATE_NONE);
       pAdapter->m_devices.insert({data->bdAddr, pRemoteDev});
     }
 
     pRemoteDev->updateDeviceProperties(data->properties);
+    // After updating the device's properties, if the device supports the HID
+    // UUID then connect the HID Profile
+    auto supported_uuids = pRemoteDev->getSupportedUUIDs();
+    if (supported_uuids.find(HidService::REMOTE_UUID) != supported_uuids.end()) {
+      g_Adapter->connectHidProfile(pRemoteDev);
+    }
   });
 }
 
@@ -534,7 +541,7 @@ void Adapter::deviceFoundCb(int numProperties, bt_property_t *properties) {
       return;
     }
     Device *pRemoteDevice = new Device(pAdapter, bdAddr, bdName, bdFriendlyName,
-                                       rssi, nCOD, BT_BOND_STATE_NONE);
+                                       rssi, nCOD, bdType, BT_BOND_STATE_NONE);
     pAdapter->m_devices.insert({bdAddr, pRemoteDevice});
   });
 }
@@ -563,7 +570,7 @@ void Adapter::bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
     // As Device is not there in list create a new one
     if (!pRemoteDev) {
       pRemoteDev = new Device(pAdapter, data->bdAddr, std::string(),
-                              std::string(), 0, 0, BT_BOND_STATE_NONE);
+                              std::string(), 0, 0, BT_DEVICE_DEVTYPE_BREDR, BT_BOND_STATE_NONE);
       pAdapter->m_devices.insert({data->bdAddr, pRemoteDev});
     }
 
@@ -611,7 +618,7 @@ void Adapter::aclStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
     }
     if (!pRemoteDev) {
       pRemoteDev = new Device(pAdapter, data->bdAddr, std::string(),
-                              std::string(), 0, 0, BT_BOND_STATE_NONE);
+                              std::string(), 0, 0, BT_DEVICE_DEVTYPE_BREDR, BT_BOND_STATE_NONE);
       pAdapter->m_devices.insert({data->bdAddr, pRemoteDev});
     }
 
@@ -665,7 +672,7 @@ void Adapter::pinRequestCb(bt_bdaddr_t *bdAddr, bt_bdname_t *bdName,
     // As Device is not there in list create a new one
     if (!pRemoteDev) {
       pRemoteDev = new Device(pAdapter, data->bdAddr, data->bdName,
-                              std::string(), 0, 0, BT_BOND_STATE_NONE);
+                              std::string(), 0, 0, BT_DEVICE_DEVTYPE_BREDR, BT_BOND_STATE_NONE);
       pAdapter->m_devices.insert({data->bdAddr, pRemoteDev});
     }
 
@@ -698,7 +705,7 @@ void Adapter::sspRequestCb(bt_bdaddr_t *bdAddr, bt_bdname_t *bdName,
     }
     if (!pRemoteDev) {
       pRemoteDev = new Device(pAdapter, data->bdAddr, data->bdName,
-                              std::string(), 0, 0, BT_BOND_STATE_NONE);
+                              std::string(), 0, 0, BT_DEVICE_DEVTYPE_BREDR, BT_BOND_STATE_NONE);
       pAdapter->m_devices.insert({data->bdAddr, pRemoteDev});
     }
     pRemoteDev->deviceSspRequest(data->pairingVariant, data->passKey);
@@ -800,14 +807,14 @@ void Adapter::flushDeviceList(bool bAll) {
   }
 }
 
-int32_t Adapter::createBonding(bt_bdaddr_t *bdAddr) {
+int32_t Adapter::createBonding(bt_bdaddr_t *bdAddr, bt_device_type_t transport) {
   // Check if paring is in progress
   if (m_isPairing) {
     ADK_LOG_NOTICE(LOGTAG
                    "Pairing not allowed as another pairing is in progress\n");
     return BT_STATUS_BUSY;
   }
-  int ret = m_btIF->create_bond(bdAddr, 1);  // transport as 1 is BR_EDR
+  int ret = m_btIF->create_bond(bdAddr, transport);
   return ret;
 }
 
@@ -1011,6 +1018,42 @@ int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
     // (note that 0 causes org.freedesktop.DBus.Error.UnknownMethod)
     return 1;
   }
+}
+
+bool Adapter::connectHidProfile(Device *pDev) {
+  ADK_LOG_DEBUG(LOGTAG "%s\n", __func__);
+  if (!m_powered) {
+    ADK_LOG_NOTICE(LOGTAG "connectHidProfile not ready \n");
+    return false;
+  }
+
+  bool bConnectRequestSent = false;
+  bool bServiceFound = false;
+
+  std::string hid_uuid(HidService::REMOTE_UUID);
+  ProfileService *pServ = findConnectableService(hid_uuid);
+  // If the HID service is connectectable then try to connect
+  if (pServ) {
+    bServiceFound = true;  // at least one service match was found
+    ADK_LOG_DEBUG(LOGTAG " Found service for uuid %s", hid_uuid.c_str());
+    if ((pServ->serviceState() == ProfileService::State::kRunning) && (pServ->isConnectable())) {
+      bt_bdaddr_t devAddr = pDev->getDeviceAddr();
+      // Connect to the HID profile service
+      if (pServ->connect(&devAddr)) {
+        bConnectRequestSent = true;
+      }
+    }
+  }
+  if (!bConnectRequestSent) {
+    if (bServiceFound) {
+      ADK_LOG_NOTICE(LOGTAG " Already connected\n");
+      return false;
+    } else {
+      ADK_LOG_NOTICE(LOGTAG " No connectable profile services available\n");
+      return false;
+    }
+  }
+  return true;
 }
 
 int Adapter::sd_startDiscovery(sd_bus_message *m, void *userdata,
@@ -1343,6 +1386,10 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
     pService = new AvrcpTGService(pAdapter);
+    pAdapter->m_services.insert({pService->remoteUUID(), pService});
+
+    // Add the HID service to the list of known profiles
+    pService = new HidService(pAdapter);
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
     pAdapter->m_mediaManager->updateAdapterServices(

@@ -230,7 +230,8 @@ class Adapter {
   char const *getAdapterObjectPath();
   void flushDeviceList(bool bAll);
 
-  int32_t createBonding(bt_bdaddr_t *bdAddr);
+  // Transport is by default BR/EDR.
+  int32_t createBonding(bt_bdaddr_t *bdAddr, bt_device_type_t transport = BT_DEVICE_DEVTYPE_BREDR);
   int32_t cancelBonding(bt_bdaddr_t *bdAddr);
   int32_t setPinReply(bt_bdaddr_t *bdAddr, uint8_t bAccept, uint8_t pinLen,
                       bt_pin_code_t *pin);
@@ -249,6 +250,7 @@ class Adapter {
   }
   int connectProfiles(Device *dev, sd_bus_message *m, const std::string &uuid,
                       sd_bus_error *ret_error);
+  bool connectHidProfile(Device * pDev);
   int disconnectProfiles(Device *dev, sd_bus_message *m,
                          const std::string &uuid, sd_bus_error *ret_error);
 
