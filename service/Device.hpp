@@ -153,6 +153,7 @@ class Device {
   uint32_t m_cod;                 // Adapter's Class of Device
   std::set<std::string> m_uuids;  // UUID's supported by Device
   uint16_t m_rssi;
+  bt_device_type_t m_deviceType;
 
   bt_bond_state_t m_bondState;
   bool m_connected;
@@ -194,7 +195,7 @@ class Device {
 
   Device(Adapter *adapter, const bt_bdaddr_t &address, const std::string &name,
          const std::string &friendlyName, int32_t rssi, uint32_t cod,
-         bt_bond_state_t bond_state);
+         bt_device_type_t device_type, bt_bond_state_t bond_state);
   ~Device();
 
   void setConnectReqTimer(sd_bus_message *msg);

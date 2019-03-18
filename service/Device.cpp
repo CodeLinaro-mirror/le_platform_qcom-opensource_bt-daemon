@@ -354,8 +354,7 @@ int Device::sd_pairDevice(sd_bus_message *m, void *userdata,
                     strerror(-res));
   }
 
-  // Initiate the Bonding of the device with the Adapter Associated
-  int32_t ret = pDevice->m_adapter->createBonding(&pDevice->m_addr);
+  int32_t ret = pDevice->m_adapter->createBonding(&pDevice->m_addr, pDevice->m_deviceType);
   if (ret != 0) {
     // The return value would generally be bt_status_t, in future have error
     // description elaborate string conversion of specific error.
@@ -693,13 +692,14 @@ bool Device::getIsBonded() { return (m_bondState > BT_BOND_STATE_BONDING); }
 
 Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
                const std::string &name, const std::string &friendlyName,
-               int32_t rssi, uint32_t cod, bt_bond_state_t bond_state)
+               int32_t rssi, uint32_t cod, bt_device_type_t device_type, bt_bond_state_t bond_state)
     : m_adapter(adapter),
       m_addr(address),
       m_name(name),
       m_aliasName(friendlyName),
       m_rssi(rssi),
       m_cod(cod),
+      m_deviceType(device_type),
       m_bondState(bond_state),
       m_connected(false),
       m_bondReq(nullptr),
@@ -853,7 +853,6 @@ void Device::createDbusMediaPlayerObject() {
 
 void Device::updateDeviceProperties(const std::vector<BtProperty> &properties) {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
-  bt_device_type_t bdType;
 
   int index;
   for (const BtProperty &property : properties) {
@@ -888,7 +887,7 @@ void Device::updateDeviceProperties(const std::vector<BtProperty> &properties) {
         break;
       case BT_PROPERTY_TYPE_OF_DEVICE:
         ADK_LOG_INFO(LOGTAG " -- BT_PROPERTY_TYPE_OF_DEVICE\n");
-        memcpy(&bdType, property.value.data(), property.value.size());
+        memcpy(&m_deviceType, property.value.data(), property.value.size());
         break;
       case BT_PROPERTY_UUIDS: {
         ADK_LOG_INFO(LOGTAG " -- BT_PROPERTY_UUIDS\n");
