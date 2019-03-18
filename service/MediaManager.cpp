@@ -225,6 +225,21 @@ static const char *getAptxChannelCount(uint8_t count) {
   }
 }
 
+static const char *getAptxAdSamplingRate(uint8_t rate) {
+  switch (rate) {
+    case APTX_AD_SAMPLERATE_48000:
+      return "48 kHz ";
+    case APTX_AD_SAMPLERATE_44100:
+      return "44.1 kHz ";
+    default:
+      return "";
+  }
+}
+
+static const char *getAptxAdChannelCount(uint8_t count) {
+  return getAptxChannelCount(count);
+}
+
 const char *MediaManager::getCodecName(uint16_t codec) {
   switch (codec) {
     case A2DP_SINK_AUDIO_CODEC_SBC:
@@ -237,6 +252,8 @@ const char *MediaManager::getCodecName(uint16_t codec) {
       return "ATRAC";
     case A2DP_SINK_AUDIO_CODEC_APTX:
       return "APTX";
+    case A2DP_SINK_AUDIO_CODEC_APTX_AD:
+      return "APTX_AD";
     case A2DP_SINK_AUDIO_CODEC_PCM:
       return "PCM";
     default:
@@ -285,6 +302,12 @@ std::string MediaManager::getCodecInfoString(
     case A2DP_SINK_AUDIO_CODEC_APTX: {
       info << getAptxSamplingRate(config.aptx_config.sampling_freq)
            << getAptxChannelCount(config.aptx_config.channel_count)
+           << getCodecName(codec);
+      break;
+    }
+    case A2DP_SINK_AUDIO_CODEC_APTX_AD: {
+      info << getAptxAdSamplingRate(config.aptx_config.sampling_freq)
+           << getAptxAdChannelCount(config.aptx_config.channel_count)
            << getCodecName(codec);
       break;
     }
@@ -372,6 +395,24 @@ bool MediaManager::getCodecConfigFromCapabilities(
           capabilities[4] | (capabilities[5] << 8);
       config.codec_config.aptx_config.sampling_freq = capabilities[6] & 0xf0;
       config.codec_config.aptx_config.channel_count = capabilities[6] & 0x0f;
+      break;
+
+  case A2DP_SINK_AUDIO_CODEC_APTX_AD:
+      if (size != 7 * sizeof(uint8_t)) {
+        ADK_LOG_ERROR(LOGTAG "%s: Invalid APTX capabilities length", __func__);
+        return false;
+      }
+      ADK_LOG_DEBUG(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x %02x]\n",
+                    __func__, capabilities[0], capabilities[1], capabilities[2],
+                    capabilities[3], capabilities[4], capabilities[5],
+                    capabilities[6]);
+      config.codec_config.aptx_ad_config.vendor_id =
+          capabilities[0] | (capabilities[1] << 8) | (capabilities[2] << 16) |
+          (capabilities[3] << 24);
+      config.codec_config.aptx_ad_config.codec_id =
+          capabilities[4] | (capabilities[5] << 8);
+      config.codec_config.aptx_ad_config.sampling_freq = capabilities[6] & 0xf0;
+      config.codec_config.aptx_ad_config.channel_count = capabilities[6] & 0x0f;
       break;
 
     default:
