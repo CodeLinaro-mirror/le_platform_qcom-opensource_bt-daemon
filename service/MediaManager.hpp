@@ -47,6 +47,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 #include "Error.hpp"
+#include "HidService.hpp"
 #include "ProfileService.hpp"
 
 /**
@@ -92,13 +93,41 @@ struct MediaMPRISPlayer {
   sd_bus_track *sd_watch;
 };
 
+// Implements a MediaApp object that can be registered with a modified version
+// of the org.bluez.Media1 interface supporting arbitrary media applications.
+struct MediaApp {
+  // Properties
+  std::string uuid;
+  std::string device;
+
+  // Other data
+  std::string sender; /* Player DBus bus id */
+  std::string path;   /* Player object path */
+  sd_bus_track *sd_watch;
+};
+
+// Implements a client of the com.qualcomm.AudioHOGP1 interface
+struct HidAudioApp : MediaApp {
+  // Methods
+  void SendReport(uint8_t* value, uint16_t report_size, bool rtp_flag);
+
+  // Properties
+  bool handshaked;
+  uint16_t mtu;
+  uint16_t latency;
+  uint16_t interval;
+};
+
 class MediaManager {
  private:
   std::set<MediaEndPoint *> m_EndPointsList;
   std::set<MediaMPRISPlayer *> m_PlayerList;
+  std::set<MediaApp *> m_MediaAppList;
   A2dpSinkService *m_ad2pSinkService;
   A2dpSourceService *m_ad2pSourceService;
   AvrcpTGService *m_avrcpTgService;
+  HidService *m_hidService;
+
   sd_bus_slot *m_sdbusSlot;
 
  public:
@@ -166,7 +195,8 @@ class MediaManager {
                                  const std::string &uuid);
   void updateAdapterServices(A2dpSinkService *ad2pSinkService,
                              A2dpSourceService *ad2pSourceService,
-                             AvrcpTGService *avrcpTgService);
+                             AvrcpTGService *avrcpTgService,
+                             HidService *hidService);
   void updateCodecsList();
 
   // Returns a string representing the codec and its config parameters

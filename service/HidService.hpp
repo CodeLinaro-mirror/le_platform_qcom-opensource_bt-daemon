@@ -39,6 +39,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "ProfileService.hpp"
 
+class HidAudioApp;
+
 class HidService : public ProfileService {
   public:
   enum DeviceState { kDisconnected,
@@ -59,6 +61,9 @@ class HidService : public ProfileService {
   bool connect(bt_bdaddr_t *devAddr) final;
   bool disconnect(bt_bdaddr_t *devAddr) final;
 
+  void registerAudioApp(HidAudioApp *app) { m_audioApp = app; }
+  void unregisterAudioApp(HidAudioApp *app) { m_audioApp = nullptr; }
+
   // Interfaces to Fluoride stack
   bool isConnectable() final { return true; }
   DeviceState getDeviceState() const { return m_deviceState; }
@@ -77,6 +82,7 @@ class HidService : public ProfileService {
   bt_bdaddr_t m_connectedDevAddr;
   bthh_interface_t *m_btHidIF;
   bthh_vendor_interface_t *m_btHidVendorIF;
+  HidAudioApp *m_audioApp;
 
   // Service reference for Fluoride callbacks
   static HidService *gHidService;
