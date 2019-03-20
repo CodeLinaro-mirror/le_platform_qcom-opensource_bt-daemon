@@ -1146,10 +1146,12 @@ bool MediaManager::findAndClearConfiguration(uint8_t codecType,
 
 void MediaManager::updateAdapterServices(A2dpSinkService *ad2pSinkService,
                                          A2dpSourceService *ad2pSourceService,
-                                         AvrcpTGService *avrcpTgService){
+                                         AvrcpTGService *avrcpTgService,
+                                         HidService *hidService) {
   m_ad2pSinkService = ad2pSinkService;
   m_ad2pSourceService = ad2pSourceService;
   m_avrcpTgService = avrcpTgService;
+  m_hidService = hidService;
 }
 
 void MediaManager::updateCodecsList() {
@@ -1755,4 +1757,13 @@ void MediaMPRISPlayer::Previous() {
 void MediaMPRISPlayer::Seeked(int x) {
   ADK_LOG_NOTICE(LOGTAG "%s %d\n", __func__, x);
   // TODO: Needs to call setPlayPosition() in device ???
+}
+
+/***** AudioHOGP Client *****/
+
+void HidAudioApp::SendReport(uint8_t *value, uint16_t report_size,
+                             bool rtp_flag) {
+  ADK_LOG_NOTICE(LOGTAG "%s(%d)\n", __func__, report_size);
+
+  // TODO...
 }

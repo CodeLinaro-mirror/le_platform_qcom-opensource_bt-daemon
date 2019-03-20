@@ -304,7 +304,7 @@ void Adapter::adapterStateChangeCb(bt_state_t state) {
           pAdapter->m_services.erase(serviceIter.first);
         }
 		pAdapter->m_mediaManager->updateAdapterServices(
-                   nullptr, nullptr, nullptr);
+		   nullptr, nullptr, nullptr, nullptr);
       } break;
     }
     sd_bus_emit_properties_changed(g_sdbus, sObjPath, ADAPTER_INTERFACE,
@@ -1395,7 +1395,8 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
     pAdapter->m_mediaManager->updateAdapterServices(
                    pAdapter->findConnectableService<A2dpSinkService>(),
                    pAdapter->findConnectableService<A2dpSourceService>(),
-                   pAdapter->findConnectableService<AvrcpTGService>());
+                   pAdapter->findConnectableService<AvrcpTGService>(),
+                   pAdapter->findConnectableService<HidService>());
     // Enable the services created for the adapter
     for (const auto &serviceIter : pAdapter->m_services) {
       serviceIter.second->enableService();
