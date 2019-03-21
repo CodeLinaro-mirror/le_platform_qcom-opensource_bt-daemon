@@ -248,7 +248,7 @@ void Adapter::adapterStateChangeCb(bt_state_t state) {
           pAdapter->m_enableTimer = nullptr;
         }
 
-        pAdapter->m_mediaManager->updateCodecsList();
+        pAdapter->m_mediaManager->updateMediaInterfaceLists();
 
         // Set the initial properties of the Adapter ( Should be read from
         // config file) These config parameters are to be retained upon power

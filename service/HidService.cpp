@@ -41,9 +41,11 @@ HidService *HidService::gHidService = nullptr;
 
 void HidService::connection_state_cb(bt_bdaddr_t *bd_addr, bthh_connection_state_t state) {
   ADK_LOG_NOTICE(LOGTAG "Received Connection State Callback %d\n", state);
+  bool device_connected = false;
   switch (state) {
     case BTHH_CONN_STATE_CONNECTED: {
       gHidService->setDeviceForService(DeviceState::kConnected, *bd_addr);
+      device_connected = true;
     } break;
     case BTHH_CONN_STATE_CONNECTING: {
       gHidService->setDeviceForService(DeviceState::kPending, *bd_addr);
@@ -65,6 +67,18 @@ void HidService::connection_state_cb(bt_bdaddr_t *bd_addr, bthh_connection_state
     default:
       break;
   }
+  if (gHidService->m_hidApp == nullptr) {
+    ADK_LOG_WARNING(LOGTAG "No Hid App Registered. Can't update property");
+    return;
+  }
+  if (!gHidService->m_hidApp->setDeviceConnected(device_connected)) {
+    ADK_LOG_ERROR(LOGTAG "setDeviceConnected failed");
+    return;
+  }
+}
+
+void HidService::handshake_cb(bt_bdaddr_t *bd_addr, bthh_status_t hh_status) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
 static bthh_callbacks_t sBluetoothHidCallbacks = {
@@ -75,18 +89,28 @@ static bthh_callbacks_t sBluetoothHidCallbacks = {
     NULL,
     NULL,
     NULL,
-    NULL,
+    HidService::handshake_cb,
 };
 
-void HidService::raw_hid_data_cb(uint8_t *rpt, uint16_t len, bool rpt_id_flag) {
+void HidService::raw_hid_data_cb(uint8_t *rpt, uint16_t len, bool report_id_flag) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   std::string data_hex_string;
   std::stringstream data_hex_string_stream;
   for (uint16_t i = 0; i < len; i++) {
     data_hex_string_stream << std::hex << std::setw(2) << std::setfill('0') << int(rpt[i]) << " ";
   }
-  ADK_LOG_NOTICE(LOGTAG "rpt_id_flag:%d, data_len:%d, raw_hid_data:%s\n", rpt_id_flag, len, data_hex_string_stream.str().c_str());
+  ADK_LOG_NOTICE(LOGTAG "device_address: %s, report_id_flag:%d, data_len:%d, raw_hid_data:%s\n", gHidService->getConnectedDevice().ToString().c_str(), report_id_flag, len, data_hex_string_stream.str().c_str());
+
+  if (gHidService == nullptr) {
+    return;
+  }
+  if (gHidService->m_hidApp != nullptr) {
+    gHidService->m_hidApp->SendReport(rpt, len, report_id_flag);
+  } else {
+    ADK_LOG_WARNING(LOGTAG "No Hid App Registered. Can't Send Report");
+  }
 }
+
 static bthh_vendor_callbacks_t sBtHhVendorCallbacks = {
     sizeof(sBtHhVendorCallbacks),
     HidService::raw_hid_data_cb,

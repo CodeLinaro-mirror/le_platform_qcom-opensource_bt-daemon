@@ -30,6 +30,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "MediaManager.hpp"
 
 #include <sstream>
+#include <string>
 #include <vector>
 
 #include "A2dpSinkService.hpp"
@@ -43,6 +44,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define MEDIA_INTERFACE "org.bluez.Media1"
 #define MEDIA_ENDPOINT_INTERFACE "org.bluez.MediaEndpoint1"
 #define MEDIA_MPRIS_PLAYER_INTERFACE "org.mpris.MediaPlayer2.Player"
+#define HID_APP_INTERFACE "com.qualcomm.HOGP1"
 #define ADAPTER_PATH "/org/bluez/hci0"
 
 #define REQUEST_TIMEOUT (3 * 1000) /* 3 seconds */
@@ -998,6 +1000,12 @@ bool MediaManager::registerMediaInterface(void) {
       SD_BUS_METHOD("UnregisterPlayer", "o", nullptr,
                     MediaManager::sd_unregisterPlayer,
                     SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("RegisterMediaApp", "oa{sv}", nullptr,
+                  MediaManager::sd_registerMediaApp,
+                  SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("UnregisterMediaApp", "o", nullptr,
+                  MediaManager::sd_unregisterMediaApp,
+                  SD_BUS_VTABLE_UNPRIVILEGED),
       SD_BUS_VTABLE_END};
 
   int res = sd_bus_add_object_vtable(g_sdbus, &m_sdbusSlot, ADAPTER_PATH,
@@ -1015,6 +1023,27 @@ void MediaManager::unRegisterMediaInterface() {
   ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   sd_bus_slot_unref(m_sdbusSlot);
   m_sdbusSlot = nullptr;
+}
+
+MediaAppType MediaManager::getMediaAppType(PropertiesList properties_list)
+{
+  std::string uuid;
+  auto uuid_it = properties_list.find("UUID");
+  if (uuid_it == properties_list.end()){
+    ADK_LOG_ERROR(LOGTAG "Could not find UUID... Failed to create media app");
+    return MediaAppType::UNKNOWN_APP;
+  }
+  uuid = uuid_it->second.value.type_string;
+  std::string lower_case_uuid = uuid;
+  for (auto &c : lower_case_uuid) {
+    c = tolower(c);
+  }
+  MediaAppType app_type = MediaAppType::UNKNOWN_APP;
+  if (lower_case_uuid == HidService::LOCAL_UUID){
+    ADK_LOG_NOTICE(LOGTAG "getMediaAppType type: HidService::LOCAL_UUID");
+    app_type = MediaAppType::HID_APP;
+  }
+  return app_type;
 }
 
 MediaManager::MediaManager()
@@ -1154,7 +1183,7 @@ void MediaManager::updateAdapterServices(A2dpSinkService *ad2pSinkService,
   m_hidService = hidService;
 }
 
-void MediaManager::updateCodecsList() {
+void MediaManager::updateMediaInterfaceLists() {
   ADK_LOG_NOTICE(LOGTAG " --%s \n", __func__);
 
   A2dpProfileService* service = nullptr;
@@ -1174,6 +1203,17 @@ void MediaManager::updateCodecsList() {
       service->addSupportedCodec(endpoint->codec_config);
     }
   }
+
+  HidService* hid_service = nullptr;
+  for (const auto &media_app : m_MediaAppList) {
+    if (media_app->uuid.compare(HidService::LOCAL_UUID) == 0){
+      hid_service = m_hidService;
+    }
+    if (hid_service != nullptr) {
+       hid_service->registerHidApp(static_cast<HidApp*>(media_app));
+    }
+  }
+
 }
 
 // DBUS interface method calls
@@ -1303,6 +1343,67 @@ int MediaManager::sd_unregisterPlayer(sd_bus_message *m, void *userdata,
   return sd_bus_reply_method_return(m, nullptr);
 }
 
+int MediaManager::sd_registerMediaApp(sd_bus_message *m, void *userdata,
+                                      sd_bus_error *ret_error) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+
+  MediaManager *pMediaManagerObj = g_MediaManager;
+  const char *sender, *path;
+
+  sender = sd_bus_message_get_sender(m);
+
+  int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
+  if (res < 0) {
+    ADK_LOG_NOTICE(LOGTAG "Invalid args\n");
+    return bt_error_invalid_args(ret_error);
+  }
+
+  if (mediaFindApp(sender, path)) {
+    ADK_LOG_ERROR(LOGTAG "Found! Player for %s (%s) already exists!\n", path,
+                  sender);
+    return bt_error_already_exists(ret_error);
+  }
+
+  MediaApp app;
+  PropertiesList properties_list;
+  if (parseMediaAppProperties(properties_list, m, ret_error) < 0) {
+    ADK_LOG_NOTICE(LOGTAG "Failed to parse\n");
+    return -1; // error already set by parseMediaAppProperties
+  }
+
+  if (!mediaAppCreate(sender, path, properties_list)) {
+    ADK_LOG_ERROR(LOGTAG "mediaAppCreate Failed");
+    return bt_error_not_available(ret_error);
+  }
+
+  return sd_bus_reply_method_return(m, nullptr);
+}
+
+int MediaManager::sd_unregisterMediaApp(sd_bus_message *m, void *userdata,
+                                        sd_bus_error *ret_error) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  MediaApp *app = nullptr;
+  const char *sender, *path;
+  MediaManager *pMediaManagerObj = g_MediaManager;
+
+  int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
+  if (res < 0) {
+    return bt_error_invalid_args(ret_error);
+  }
+
+  sender = sd_bus_message_get_sender(m);
+  app = mediaFindApp(sender, path);
+  if (!app) {
+    return bt_error_does_not_exist(ret_error);
+  }
+
+  removeMediaApp(app);
+
+  ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
+
+  return sd_bus_reply_method_return(m, nullptr);
+}
+
 MediaMPRISPlayer *MediaManager::mediaFindPlayer(const char *sender,
                                                 const char *path) {
   MediaManager *pMediaManagerObj = g_MediaManager;
@@ -1317,6 +1418,24 @@ MediaMPRISPlayer *MediaManager::mediaFindPlayer(const char *sender,
     }
 
     return player;
+  }
+
+  return nullptr;
+}
+
+MediaApp *MediaManager::mediaFindApp(const char *sender, const char *path) {
+  MediaManager *pMediaManagerObj = g_MediaManager;
+
+  for (const auto &app : pMediaManagerObj->m_MediaAppList) {
+    if (sender && (app->sender != sender)) {
+      continue;
+    }
+
+    if (path && (app->path != path)) {
+      continue;
+    }
+
+    return app;
   }
 
   return nullptr;
@@ -1675,6 +1794,276 @@ int MediaManager::sd_mediaPlayerExit(sd_bus_track *track, void *userdata) {
   return 0;
 }
 
+MediaApp *MediaManager::mediaAppCreate(const char *sender, const char *path, const PropertiesList &properties_list) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+
+  MediaManager *pMediaManagerObj = g_MediaManager;
+
+  MediaApp *app;
+  switch (getMediaAppType(properties_list)) {
+    case MediaAppType::HID_APP:
+    {
+      ADK_LOG_NOTICE(LOGTAG "Creating HidApp with uuid:%s sender:%s path:%s", HidService::LOCAL_UUID, sender, path);
+      HidApp *hid_app = new HidApp();
+      hid_app->uuid = HidService::LOCAL_UUID;
+      hid_app->sender = sender;
+      hid_app->path = path;
+      setHidAppContents(hid_app, properties_list);
+      if (pMediaManagerObj->m_hidService) {
+        pMediaManagerObj->m_hidService->registerHidApp(hid_app);
+      }
+      app = dynamic_cast<MediaApp*>(hid_app);
+    }
+    break;
+    case MediaAppType::UNKNOWN_APP:
+    {
+      ADK_LOG_ERROR(LOGTAG "UUID not recognised... Failed to create media app");
+      return nullptr;
+    }
+    break;
+  }
+
+  if (!app) {
+    return nullptr;
+  }
+
+  int res = sd_bus_track_new(g_sdbus, &(app->sd_watch),
+                             MediaManager::sd_mediaAppExit, app);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to create tracker: %d - %s\n", -res,
+                  strerror(-res));
+    return nullptr;
+  }
+  res = sd_bus_track_add_name(app->sd_watch, sender);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to track name: %d - %s\n", -res,
+                  strerror(-res));
+    return nullptr;
+  }
+  std::string properties_match = "type='signal',"
+           "sender='" + app->sender + "',"
+           "interface='org.freedesktop.DBus.Properties'";
+
+  res = sd_bus_add_match(g_sdbus, nullptr,
+           properties_match.c_str(),
+           sd_mediaAppPropertiesChanged,
+           nullptr);
+
+  // Add player to the media manager object database
+  pMediaManagerObj->m_MediaAppList.insert(app);
+
+  ADK_LOG_NOTICE(LOGTAG " Media App registered: sender=%s path=%s\n", sender,
+                 path);
+  return app;
+}
+
+bool MediaManager::setHidAppContents(HidApp *hid_app, const PropertiesList &properties_list)
+{
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  for (auto property:properties_list)
+  {
+    std::string property_name = property.first;
+    if (property_name == "DeviceConnected")
+    {
+      hid_app->device_connected = property.second.value.type_boolean;
+    }
+    else if (property_name == "Interval")
+    {
+      hid_app->interval = property.second.value.type_uint16;
+    }
+    else if (property_name == "Latency")
+    {
+      hid_app->latency = property.second.value.type_uint16;
+    }
+    else if (property_name == "MTU")
+    {
+      hid_app->mtu = property.second.value.type_uint16;
+    }
+    else if (property_name == "Device")
+    {
+      hid_app->device = property.second.value.type_object_path;
+    }
+  }
+}
+
+int MediaManager::parseMediaAppProperties(PropertiesList &properties_list,
+                                          sd_bus_message *m,
+                                          sd_bus_error *ret_error) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  char type;
+  const char *contents;
+  bool has_properties = false;
+  const char *string_property;
+  bool boolproperty;
+  double doubleproperty;
+
+  int res = sd_bus_message_peek_type(m, &type, &contents);
+  if (res < 0) {
+    return bt_error_failed(ret_error);
+  }
+  if (type != SD_BUS_TYPE_ARRAY) {
+    ADK_LOG_DEBUG(LOGTAG "Properties not an array\n");
+    return bt_error_invalid_args(ret_error);
+  }
+
+  res = sd_bus_message_enter_container(m, type, contents);
+  if (res < 0) {
+    return bt_error_failed(ret_error);
+  }
+
+  for (;;) {
+    res = sd_bus_message_peek_type(m, &type, &contents);
+    if (res < 0) {
+      return bt_error_failed(ret_error);
+    }
+    if (res == 0) {
+      if (!has_properties) {
+        ADK_LOG_INFO(LOGTAG "Media App registered without properties!\n");
+      }
+      break;
+    }
+
+    if (!has_properties) {
+      has_properties = true;
+    }
+
+    if (type != SD_BUS_TYPE_DICT_ENTRY) {
+      ADK_LOG_DEBUG(LOGTAG "Array item is not dict entry\n");
+      return bt_error_invalid_args(ret_error);
+    }
+
+    res = sd_bus_message_enter_container(m, type, contents);
+    if (res < 0) {
+      return bt_error_failed(ret_error);
+    }
+
+    const char *key;
+    SdBusVariant variant;
+
+    res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &key);
+    if (res < 0) {
+      ADK_LOG_DEBUG(LOGTAG "Could not read property name string\n");
+      return bt_error_failed(ret_error);
+    }
+
+    res = sd_bus_message_peek_type(m, &type, &contents);
+    if (res < 0) {
+      ADK_LOG_DEBUG(LOGTAG "Could not peek variant type\n");
+      return bt_error_failed(ret_error);
+    }
+
+    res = sd_bus_message_read(m, TYPE_TO_STR(SD_BUS_TYPE_VARIANT), contents, &variant.value);
+    if (res < 0) {
+      ADK_LOG_DEBUG(LOGTAG "Could not read variant contents '%s'\n", contents);
+      return bt_error_invalid_args(ret_error);
+    }
+
+    variant.type = contents[0];
+
+    ADK_LOG_NOTICE(LOGTAG "Adding property: %s (type='%c')", key, variant.type);
+    properties_list[std::string(key)] = variant;
+
+    res = sd_bus_message_exit_container(m);
+    if (res < 0) {
+      return bt_error_failed(ret_error);
+    }
+  };
+
+  return 0;
+}
+
+int MediaManager::sd_mediaAppRequestCompleted(sd_bus_message *reply,
+                                              void *userdata,
+                                              sd_bus_error *ret_error) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+
+  if (sd_bus_error_is_set(ret_error)) {
+    ADK_LOG_NOTICE(LOGTAG
+                   "DBus error completing MediaApp request: %d - %s\n",
+                   sd_bus_error_get_errno(ret_error), ret_error->name);
+    return sd_bus_error_get_errno(ret_error);
+  }
+
+  const sd_bus_error *reply_error = sd_bus_message_get_error(reply);
+  if (sd_bus_error_is_set(reply_error)) {
+    ADK_LOG_WARNING(LOGTAG "MediaApp Request() reply error: %d - %s (%s)\n",
+                    sd_bus_error_get_errno(reply_error), reply_error->name,
+                    reply_error->message);
+    return sd_bus_error_get_errno(reply_error);
+  }
+
+  return 0;
+}
+
+int MediaManager::sd_mediaAppPropertiesChanged(sd_bus_message *m,
+                                               void *userdata,
+                                               sd_bus_error *ret_error) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+
+  if (!sd_bus_message_is_signal(m,
+              "org.freedesktop.DBus.Properties",
+              "PropertiesChanged")) {
+    ADK_LOG_ERROR(LOGTAG "-- this is not a PropertiesChanged signal\n");
+
+    return 0;
+  }
+
+  const char *sender = sd_bus_message_get_sender(m);
+  const char *path = sd_bus_message_get_path(m);
+  MediaApp *app = mediaFindApp(sender, path);
+
+  if (!app) {
+    ADK_LOG_NOTICE(LOGTAG "Player for %s (%s) does not exists\n", path, sender);
+    return bt_error_does_not_exist(ret_error);
+  }
+
+  // First read interface string
+  int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &path);
+  if (res < 0) {
+    ADK_LOG_NOTICE(LOGTAG "Invalid args\n");
+    return bt_error_invalid_args(ret_error);
+  }
+
+  PropertiesList property_list;
+  parseMediaAppProperties(property_list, m, ret_error);
+
+  if (app->uuid == HidService::LOCAL_UUID) {
+    setHidAppContents(static_cast<HidApp*>(app), property_list);
+  }
+  return 1;
+}
+
+void MediaManager::removeMediaApp(MediaApp *app) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  MediaManager *pMediaManagerObj = g_MediaManager;
+
+  // Remove this player from MediaManager database
+  g_MediaManager->m_MediaAppList.erase(app);
+
+  if (app->uuid==HidService::LOCAL_UUID){
+    if (pMediaManagerObj->m_hidService) {
+      pMediaManagerObj->m_hidService->unregisterHidApp();
+    }
+  }
+
+  sd_bus_track_unref(app->sd_watch);
+  app->sd_watch = nullptr;
+
+  delete app;
+}
+
+int MediaManager::sd_mediaAppExit(sd_bus_track *track, void *userdata) {
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
+  MediaApp *app = static_cast<MediaApp *>(userdata);
+  ADK_LOG_DEBUG(LOGTAG " -- sender=%s path=%s", app->sender.c_str(),
+                app->path.c_str());
+
+  // Remove this player from both MediaManager and DBUS databases
+  removeMediaApp(app);
+
+  return 0;
+}
+
 /***** MPRIS client *****/
 
 void MediaMPRISPlayer::Play() {
@@ -1761,9 +2150,85 @@ void MediaMPRISPlayer::Seeked(int x) {
 
 /***** AudioHOGP Client *****/
 
-void HidAudioApp::SendReport(uint8_t *value, uint16_t report_size,
-                             bool rtp_flag) {
+void HidApp::SendReport(uint8_t *value, uint16_t report_size,
+                             bool report_id_flag) {
   ADK_LOG_NOTICE(LOGTAG "%s(%d)\n", __func__, report_size);
 
-  // TODO...
+  sd_bus_message *m;
+
+  int res = sd_bus_message_new_method_call(
+    g_sdbus,
+    &m,
+    sender.c_str(),
+    path.c_str(),
+    HID_APP_INTERFACE,
+    "RawReport");
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG "Could not create bus message: %d - %s\n", -res,
+                  strerror(-res));
+    return;
+  }
+
+  res = sd_bus_message_append_array(m, SD_BUS_TYPE_BYTE, value,
+                                    sizeof(uint8_t) * report_size);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG "Could not append array to message: %d - %s\n", -res,
+                  strerror(-res));
+    return;
+  }
+
+  res = sd_bus_message_append_basic(m, SD_BUS_TYPE_UINT16, &report_size);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG "Could not append size to message: %d - %s\n", -res,
+                  strerror(-res));
+    return;
+  }
+
+  res = sd_bus_message_append_basic(m, SD_BUS_TYPE_BOOLEAN, &report_id_flag);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG "Could not append report_id flag to message: %d - %s\n", -res,
+                  strerror(-res));
+    return;
+  }
+
+  res = sd_bus_call_async(
+    g_sdbus,
+    nullptr,
+    m,
+    MediaManager::sd_mediaAppRequestCompleted,
+    nullptr,
+    -1);
+  if (res < 0) {
+    ADK_LOG_WARNING(LOGTAG "Could not call RawReport: %d - %s\n", -res,
+                    strerror(-res));
+    return;
+  }
+}
+
+bool HidApp::setDeviceConnected(bool status)
+{
+//  ADK_LOG_NOTICE(LOGTAG "%s(%d)\n", __func__, status);
+
+//  sd_bus_error error = SD_BUS_ERROR_NULL;
+//  int r;
+
+//  bool return_status = true;
+//  device_connected = status;
+//  r = sd_bus_set_property(
+//        g_sdbus,
+//        sender.c_str(),
+//        path.c_str(),
+//        HID_APP_INTERFACE,
+//        "DeviceConnected",
+//        &error,
+//        "b",
+//        status
+//        );
+
+//  if (r < 0) {
+//    ADK_LOG_ERROR(LOGTAG "Failed to set property: %s\n", error.message);
+//    return_status = false;
+//  }
+//  return return_status;
+  return true;
 }
