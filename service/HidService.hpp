@@ -39,7 +39,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "ProfileService.hpp"
 
-class HidAudioApp;
+class HidApp;
 
 class HidService : public ProfileService {
   public:
@@ -61,8 +61,8 @@ class HidService : public ProfileService {
   bool connect(bt_bdaddr_t *devAddr) final;
   bool disconnect(bt_bdaddr_t *devAddr) final;
 
-  void registerAudioApp(HidAudioApp *app) { m_audioApp = app; }
-  void unregisterAudioApp(HidAudioApp *app) { m_audioApp = nullptr; }
+  void registerHidApp(HidApp *app) { m_hidApp = app; }
+  void unregisterHidApp() { m_hidApp = nullptr; }
 
   // Interfaces to Fluoride stack
   bool isConnectable() final { return true; }
@@ -74,6 +74,7 @@ class HidService : public ProfileService {
   bt_bdaddr_t getConnectedDevice() const { return m_connectedDevAddr; }
 
   static void connection_state_cb(bt_bdaddr_t *bd_addr, bthh_connection_state_t state);
+  static void handshake_cb(bt_bdaddr_t *bd_addr, bthh_status_t hh_status);
 
   static void raw_hid_data_cb(uint8_t *rpt, uint16_t len, bool rpt_id_flag);
 
@@ -82,7 +83,7 @@ class HidService : public ProfileService {
   bt_bdaddr_t m_connectedDevAddr;
   bthh_interface_t *m_btHidIF;
   bthh_vendor_interface_t *m_btHidVendorIF;
-  HidAudioApp *m_audioApp;
+  HidApp *m_hidApp = nullptr;
 
   // Service reference for Fluoride callbacks
   static HidService *gHidService;

@@ -42,6 +42,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <list>
 #include <memory>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -65,6 +66,28 @@ class AvrcpTGService;
 typedef void (*MediaEndPointCallBack)(MediaEndPoint *endpoint, int ret,
                                       void *user_data);
 
+union SdBusValue{
+  uint8_t type_byte;
+  int type_boolean;
+  int16_t type_int16;
+  uint16_t type_uint16;
+  int32_t type_int32;
+  uint32_t type_uint32;
+  int64_t type_int64;
+  uint64_t type_uint64;
+  double type_double;
+  char * type_string;
+  char * type_object_path;
+  char * type_signature;
+  int  type_unix_fd;
+};
+
+struct SdBusVariant{
+  char type;
+  SdBusValue value;
+};
+
+typedef  std::map<std::string, SdBusVariant> PropertiesList;
 // MediaMPRISPlayer implements a client of the org.mpris.MediaPlayer2.Player
 // MPRIS interface
 struct MediaMPRISPlayer {
@@ -106,16 +129,23 @@ struct MediaApp {
   sd_bus_track *sd_watch;
 };
 
-// Implements a client of the com.qualcomm.AudioHOGP1 interface
-struct HidAudioApp : MediaApp {
+// Implements a client of the com.qualcomm.HOGP1 interface
+struct HidApp : MediaApp {
   // Methods
-  void SendReport(uint8_t* value, uint16_t report_size, bool rtp_flag);
-
+  void SendReport(uint8_t* value, uint16_t report_size, bool report_id_flag);
   // Properties
-  bool handshaked;
+  bool device_connected;
   uint16_t mtu;
   uint16_t latency;
   uint16_t interval;
+
+  // Property Set Methods
+  bool setDeviceConnected(bool status);
+};
+
+enum MediaAppType{
+  HID_APP,
+  UNKNOWN_APP
 };
 
 class MediaManager {
@@ -163,6 +193,18 @@ class MediaManager {
   static int sd_playerPropertiesChanged(sd_bus_message *, void *, sd_bus_error *);
   static int sd_playerSeekedSignal(sd_bus_message *, void *, sd_bus_error *);
 
+  static MediaAppType getMediaAppType(PropertiesList properties_list);
+  static MediaApp *mediaFindApp(const char *, const char *);
+  static MediaApp *mediaAppCreate(const char *sender, const char *path, const PropertiesList &properties_list);
+  static bool setHidAppContents(HidApp *hid_app, const PropertiesList &properties_list);
+  static void mediaAppDestroy(MediaApp *media_app);
+  static int parseMediaAppProperties(PropertiesList &properties_list, sd_bus_message *msg,
+                                     sd_bus_error *er);
+  static void removeMediaApp(MediaApp *media_app);
+
+  static int sd_mediaAppRequestCompleted(sd_bus_message *, void *, sd_bus_error *);
+  static int sd_mediaAppPropertiesChanged(sd_bus_message *, void *, sd_bus_error *);
+
   static bool sendSetConfiguration(MediaEndPoint *, MediaEndPointCallBack,
                                    void *);
   static int sendSetConfiguration_1(sd_bus_message *m, void *userdata,
@@ -177,6 +219,7 @@ class MediaManager {
   static void setConfigurationCallBack(MediaEndPoint *, int, void *);
   static int sd_mediaEndPointExit(sd_bus_track *track, void *userdata);
   static int sd_mediaPlayerExit(sd_bus_track *, void *);
+  static int sd_mediaAppExit(sd_bus_track *, void *);
 
   // Media Interface functions exposed on dbus
   static int sd_registerPlayer(sd_bus_message *m, void *userdata,
@@ -186,6 +229,10 @@ class MediaManager {
   static int sd_registerEndpoint(sd_bus_message *m, void *userdata,
                                  sd_bus_error *ret_error);
   static int sd_unregisterEndpoint(sd_bus_message *m, void *userdata,
+                                   sd_bus_error *ret_error);
+  static int sd_registerMediaApp(sd_bus_message *m, void *userdata,
+                                 sd_bus_error *ret_error);
+  static int sd_unregisterMediaApp(sd_bus_message *m, void *userdata,
                                    sd_bus_error *ret_error);
 
   // Returns true if processing of set configuration is successful, otherwise
@@ -197,7 +244,7 @@ class MediaManager {
                              A2dpSourceService *ad2pSourceService,
                              AvrcpTGService *avrcpTgService,
                              HidService *hidService);
-  void updateCodecsList();
+  void updateMediaInterfaceLists();
 
   // Returns a string representing the codec and its config parameters
   static const char *getCodecName(uint16_t codec);
