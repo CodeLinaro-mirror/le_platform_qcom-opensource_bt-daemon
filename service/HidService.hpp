@@ -35,13 +35,14 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <hardware/bt_hh_vendor.h>
 #include <types/raw_address.h>
 
+#include <list>
 #include <vector>
 
 #include "ProfileService.hpp"
-
-class HidApp;
+class MediaManager;
 
 class HidService : public ProfileService {
+  typedef std::list<bt_bdaddr_t> Device_list;
   public:
   enum DeviceState { kDisconnected,
     kPending,
@@ -61,29 +62,27 @@ class HidService : public ProfileService {
   bool connect(bt_bdaddr_t *devAddr) final;
   bool disconnect(bt_bdaddr_t *devAddr) final;
 
-  void registerHidApp(HidApp *app) { m_hidApp = app; }
-  void unregisterHidApp() { m_hidApp = nullptr; }
+  void registerMediaManager(MediaManager *media_manager) { m_mediaManager = media_manager; }
+  void unregisterMediaManager() { m_mediaManager = nullptr; }
 
   // Interfaces to Fluoride stack
   bool isConnectable() final { return true; }
   DeviceState getDeviceState() const { return m_deviceState; }
-  void setDeviceForService(DeviceState deviceState, bt_bdaddr_t devAddr) {
-    m_deviceState = deviceState;
-    m_connectedDevAddr = devAddr;
-  }
-  bt_bdaddr_t getConnectedDevice() const { return m_connectedDevAddr; }
-
+  Device_list getConnectedDevicesList() const { return m_connectedDeviceAddressList; }
+  void ConfirmDevices();
   static void connection_state_cb(bt_bdaddr_t *bd_addr, bthh_connection_state_t state);
   static void handshake_cb(bt_bdaddr_t *bd_addr, bthh_status_t hh_status);
 
-  static void raw_hid_data_cb(uint8_t *rpt, uint16_t len, bool rpt_id_flag);
+  static void raw_hid_data_cb(const RawAddress &device_address, uint8_t *rpt, uint16_t len, bool rpt_id_flag);
 
   private:
+  void UpdateDeviceList(const bt_bdaddr_t &device_address, bool device_connected);
+
   DeviceState m_deviceState;
-  bt_bdaddr_t m_connectedDevAddr;
+  Device_list m_connectedDeviceAddressList;
   bthh_interface_t *m_btHidIF;
   bthh_vendor_interface_t *m_btHidVendorIF;
-  HidApp *m_hidApp = nullptr;
+  MediaManager *m_mediaManager = nullptr;
 
   // Service reference for Fluoride callbacks
   static HidService *gHidService;

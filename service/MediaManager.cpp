@@ -47,6 +47,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define HID_APP_INTERFACE "com.qualcomm.HOGP1"
 #define ADAPTER_PATH "/org/bluez/hci0"
 
+#define SD_BUS_PROPERTY_INTERFACE "org.freedesktop.DBus.Properties"
+
 #define REQUEST_TIMEOUT (3 * 1000) /* 3 seconds */
 
 struct MediaEndPointRequest;
@@ -1034,13 +1036,17 @@ MediaAppType MediaManager::getMediaAppType(PropertiesList properties_list)
     return MediaAppType::UNKNOWN_APP;
   }
   uuid = uuid_it->second.value.type_string;
+  return getMediaAppTypeFromUuid(uuid);
+}
+
+MediaAppType MediaManager::getMediaAppTypeFromUuid(const std::string &uuid)
+{
   std::string lower_case_uuid = uuid;
   for (auto &c : lower_case_uuid) {
     c = tolower(c);
   }
   MediaAppType app_type = MediaAppType::UNKNOWN_APP;
   if (lower_case_uuid == HidService::LOCAL_UUID){
-    ADK_LOG_NOTICE(LOGTAG "getMediaAppType type: HidService::LOCAL_UUID");
     app_type = MediaAppType::HID_APP;
   }
   return app_type;
@@ -1063,6 +1069,9 @@ MediaManager::MediaManager()
 MediaManager::~MediaManager() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   unRegisterMediaInterface();
+  if (m_hidService!=nullptr){
+    m_hidService->unregisterMediaManager();
+  }
   m_EndPointsList.clear();  // TODO: leak?
   g_MediaManager = nullptr;
 }
@@ -1181,6 +1190,9 @@ void MediaManager::updateAdapterServices(A2dpSinkService *ad2pSinkService,
   m_ad2pSourceService = ad2pSourceService;
   m_avrcpTgService = avrcpTgService;
   m_hidService = hidService;
+  if (m_hidService!=nullptr){
+    m_hidService->registerMediaManager(this);
+  }
 }
 
 void MediaManager::updateMediaInterfaceLists() {
@@ -1203,17 +1215,6 @@ void MediaManager::updateMediaInterfaceLists() {
       service->addSupportedCodec(endpoint->codec_config);
     }
   }
-
-  HidService* hid_service = nullptr;
-  for (const auto &media_app : m_MediaAppList) {
-    if (media_app->uuid.compare(HidService::LOCAL_UUID) == 0){
-      hid_service = m_hidService;
-    }
-    if (hid_service != nullptr) {
-       hid_service->registerHidApp(static_cast<HidApp*>(media_app));
-    }
-  }
-
 }
 
 // DBUS interface method calls
@@ -1374,6 +1375,14 @@ int MediaManager::sd_registerMediaApp(sd_bus_message *m, void *userdata,
   if (!mediaAppCreate(sender, path, properties_list)) {
     ADK_LOG_ERROR(LOGTAG "mediaAppCreate Failed");
     return bt_error_not_available(ret_error);
+  }
+
+  // After app has been created if there is a registered hid service.
+  // Ask it to update with any existing devices
+  if (g_MediaManager != nullptr){
+    if (g_MediaManager->m_hidService != nullptr) {
+      g_MediaManager->m_hidService->ConfirmDevices();
+    }
   }
 
   return sd_bus_reply_method_return(m, nullptr);
@@ -1809,9 +1818,6 @@ MediaApp *MediaManager::mediaAppCreate(const char *sender, const char *path, con
       hid_app->sender = sender;
       hid_app->path = path;
       setHidAppContents(hid_app, properties_list);
-      if (pMediaManagerObj->m_hidService) {
-        pMediaManagerObj->m_hidService->registerHidApp(hid_app);
-      }
       app = dynamic_cast<MediaApp*>(hid_app);
     }
     break;
@@ -1859,9 +1865,12 @@ MediaApp *MediaManager::mediaAppCreate(const char *sender, const char *path, con
 
 bool MediaManager::setHidAppContents(HidApp *hid_app, const PropertiesList &properties_list)
 {
-  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  ADK_LOG_DEBUG(LOGTAG "%s", __func__);
   for (auto property:properties_list)
   {
+    if (hid_app == nullptr){
+      return false;
+    }
     std::string property_name = property.first;
     if (property_name == "DeviceConnected")
     {
@@ -2013,7 +2022,7 @@ int MediaManager::sd_mediaAppPropertiesChanged(sd_bus_message *m,
   MediaApp *app = mediaFindApp(sender, path);
 
   if (!app) {
-    ADK_LOG_NOTICE(LOGTAG "Player for %s (%s) does not exists\n", path, sender);
+    ADK_LOG_NOTICE(LOGTAG "MediaApp for %s (%s) does not exists\n", path, sender);
     return bt_error_does_not_exist(ret_error);
   }
 
@@ -2035,21 +2044,77 @@ int MediaManager::sd_mediaAppPropertiesChanged(sd_bus_message *m,
 
 void MediaManager::removeMediaApp(MediaApp *app) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  MediaManager *pMediaManagerObj = g_MediaManager;
-
   // Remove this player from MediaManager database
   g_MediaManager->m_MediaAppList.erase(app);
-
-  if (app->uuid==HidService::LOCAL_UUID){
-    if (pMediaManagerObj->m_hidService) {
-      pMediaManagerObj->m_hidService->unregisterHidApp();
-    }
-  }
 
   sd_bus_track_unref(app->sd_watch);
   app->sd_watch = nullptr;
 
   delete app;
+}
+
+void MediaManager::SendHidReport(const std::string &device_object_path, uint8_t *value, uint16_t report_size, bool report_id_flag)
+{
+  // Find the corresponding hid_app object associated with the device object path
+  for (auto media_app :g_MediaManager->m_MediaAppList) {
+    if (getMediaAppTypeFromUuid(media_app->uuid) == MediaAppType::HID_APP &&
+        media_app->device.length()!=0){
+      if (media_app->device == device_object_path){
+        // Send the report on that hid_app object
+        static_cast<HidApp *>(media_app)->SendReport(value,report_size,report_id_flag);
+      }
+    }
+  }
+}
+
+bool MediaManager::setDeviceConnected(Device *device, bool status)
+{
+  ADK_LOG_DEBUG(LOGTAG " --%s\n", __func__);
+
+  bool device_exists = false;
+  // If device pointer is null then reset
+  if (device == nullptr) {
+    return false;
+  }
+
+  // Find the HidApp in the MediaAppList that has a device with device_address.
+  for (auto media_app: g_MediaManager->m_MediaAppList){
+    if (getMediaAppTypeFromUuid(media_app->uuid)!=MediaAppType::HID_APP){
+      continue;
+    }
+    auto hid_app = static_cast<HidApp*>(media_app);
+    if (hid_app->device != device->getDeviceObjectPath()){
+      continue;
+    }
+    // If the device status has changed then update the property
+    if (hid_app->device_connected != status){
+      hid_app->setDeviceConnected(status);
+    }
+    // If device is disconnected then reset the hid app
+    if (!status) {
+      media_app->setDevicePath("");
+    }
+    // Device is in media_app.
+    device_exists = true;
+    break;
+  }
+
+  // If no HidApp Exists with device_address. Find the first HidApp in the MediaAppList
+  // that has no device object.
+  if (!device_exists && status){
+    for (auto media_app: g_MediaManager->m_MediaAppList){
+      if (media_app->device.length()==0 &&
+          getMediaAppTypeFromUuid(media_app->uuid)==MediaAppType::HID_APP){
+        auto hid_app = static_cast<HidApp*>(media_app);
+        // Make media_app device equal to the device object found.
+        hid_app->setDevicePath(device->getDeviceObjectPath());
+        // Update the device status
+        hid_app->setDeviceConnected(status);
+        break;
+      }
+    }
+  }
+  return true;
 }
 
 int MediaManager::sd_mediaAppExit(sd_bus_track *track, void *userdata) {
@@ -2148,12 +2213,10 @@ void MediaMPRISPlayer::Seeked(int x) {
   // TODO: Needs to call setPlayPosition() in device ???
 }
 
-/***** AudioHOGP Client *****/
+/***** HOGP Client *****/
 
 void HidApp::SendReport(uint8_t *value, uint16_t report_size,
                              bool report_id_flag) {
-  ADK_LOG_NOTICE(LOGTAG "%s(%d)\n", __func__, report_size);
-
   sd_bus_message *m;
 
   int res = sd_bus_message_new_method_call(
@@ -2190,14 +2253,17 @@ void HidApp::SendReport(uint8_t *value, uint16_t report_size,
                   strerror(-res));
     return;
   }
+  res = sd_bus_message_set_expect_reply(m, 0);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG "Could not set expect reply flag: %d - %s\n", -res,
+                  strerror(-res));
+    return;
+  }
 
-  res = sd_bus_call_async(
-    g_sdbus,
-    nullptr,
-    m,
-    MediaManager::sd_mediaAppRequestCompleted,
-    nullptr,
-    -1);
+  // Use sd_bus_send to send the message to sd_bus without expecting a reply.
+  // This should be a non-blocking call that wont hold up the process.
+  res = sd_bus_send(g_sdbus, m, nullptr);
+
   if (res < 0) {
     ADK_LOG_WARNING(LOGTAG "Could not call RawReport: %d - %s\n", -res,
                     strerror(-res));
@@ -2207,28 +2273,60 @@ void HidApp::SendReport(uint8_t *value, uint16_t report_size,
 
 bool HidApp::setDeviceConnected(bool status)
 {
-//  ADK_LOG_NOTICE(LOGTAG "%s(%d)\n", __func__, status);
+  ADK_LOG_DEBUG(LOGTAG " --%s (%d)\n", __func__, status);
+  device_connected = status;
+  int r;
+  bool return_status = true;
+  // Update the DeviceConnected property
+  r = sd_bus_call_method_async(
+      g_sdbus,
+      nullptr,
+      sender.c_str(),
+      path.c_str(),
+      SD_BUS_PROPERTY_INTERFACE,
+      "Set",
+      MediaManager::sd_mediaAppRequestCompleted,
+      nullptr,
+      "ssv",
+      HID_APP_INTERFACE,
+      "DeviceConnected",
+      "b",
+      status
+      );
 
-//  sd_bus_error error = SD_BUS_ERROR_NULL;
-//  int r;
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+    return_status = false;
+  }
+  return return_status;
+}
 
-//  bool return_status = true;
-//  device_connected = status;
-//  r = sd_bus_set_property(
-//        g_sdbus,
-//        sender.c_str(),
-//        path.c_str(),
-//        HID_APP_INTERFACE,
-//        "DeviceConnected",
-//        &error,
-//        "b",
-//        status
-//        );
+bool MediaApp::setDevicePath(std::string device_path)
+{
+  ADK_LOG_DEBUG(LOGTAG " --%s (%s)", __func__, device_path.c_str());
+  device = device_path;
+  int r;
+  bool return_status = true;
+  // Update the Device property
+  r = sd_bus_call_method_async(
+      g_sdbus,
+      nullptr,
+      sender.c_str(),
+      path.c_str(),
+      SD_BUS_PROPERTY_INTERFACE,
+      "Set",
+      MediaManager::sd_mediaAppRequestCompleted,
+      nullptr,
+      "ssv",
+      HID_APP_INTERFACE,
+      "Device",
+      "s",
+      device_path.c_str()
+      );
 
-//  if (r < 0) {
-//    ADK_LOG_ERROR(LOGTAG "Failed to set property: %s\n", error.message);
-//    return_status = false;
-//  }
-//  return return_status;
-  return true;
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+    return_status = false;
+  }
+  return return_status;
 }

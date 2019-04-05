@@ -46,10 +46,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <set>
 #include <string>
 #include <vector>
-
 #include "Error.hpp"
 #include "HidService.hpp"
 #include "ProfileService.hpp"
+#include "Device.hpp"
 
 /**
  * @file MediaManager.hpp
@@ -127,6 +127,9 @@ struct MediaApp {
   std::string sender; /* Player DBus bus id */
   std::string path;   /* Player object path */
   sd_bus_track *sd_watch;
+
+  // Property Set Methods
+  bool setDevicePath(std::string device_path);
 };
 
 // Implements a client of the com.qualcomm.HOGP1 interface
@@ -194,6 +197,8 @@ class MediaManager {
   static int sd_playerSeekedSignal(sd_bus_message *, void *, sd_bus_error *);
 
   static MediaAppType getMediaAppType(PropertiesList properties_list);
+  static MediaAppType getMediaAppTypeFromUuid(const std::string &uuid);
+  static void ResetMediaApp(MediaApp * media_app){ media_app->device = ""; }
   static MediaApp *mediaFindApp(const char *, const char *);
   static MediaApp *mediaAppCreate(const char *sender, const char *path, const PropertiesList &properties_list);
   static bool setHidAppContents(HidApp *hid_app, const PropertiesList &properties_list);
@@ -201,6 +206,9 @@ class MediaManager {
   static int parseMediaAppProperties(PropertiesList &properties_list, sd_bus_message *msg,
                                      sd_bus_error *er);
   static void removeMediaApp(MediaApp *media_app);
+  static void SendHidReport(const std::string &device_object_path, uint8_t* value, uint16_t report_size, bool report_id_flag);
+  static bool setDeviceConnected(Device* device, bool status);
+
 
   static int sd_mediaAppRequestCompleted(sd_bus_message *, void *, sd_bus_error *);
   static int sd_mediaAppPropertiesChanged(sd_bus_message *, void *, sd_bus_error *);
