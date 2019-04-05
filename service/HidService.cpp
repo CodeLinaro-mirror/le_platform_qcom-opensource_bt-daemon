@@ -28,7 +28,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "HidService.hpp"
+#include <algorithm>
 #include <iomanip>
+
 #include <sstream>
 #include <string>
 #include "Adapter.hpp"
@@ -44,18 +46,15 @@ void HidService::connection_state_cb(bt_bdaddr_t *bd_addr, bthh_connection_state
   bool device_connected = false;
   switch (state) {
     case BTHH_CONN_STATE_CONNECTED: {
-      gHidService->setDeviceForService(DeviceState::kConnected, *bd_addr);
       device_connected = true;
     } break;
-    case BTHH_CONN_STATE_CONNECTING: {
-      gHidService->setDeviceForService(DeviceState::kPending, *bd_addr);
-    } break;
-    case BTHH_CONN_STATE_DISCONNECTING: {
-      gHidService->setDeviceForService(DeviceState::kPending, *bd_addr);
-    } break;
     case BTHH_CONN_STATE_DISCONNECTED: {
-      gHidService->setDeviceForService(DeviceState::kDisconnected, *bd_addr);
+      device_connected = false;
     } break;
+    case BTHH_CONN_STATE_CONNECTING:
+      return;
+    case BTHH_CONN_STATE_DISCONNECTING:
+      return;
     case BTHH_CONN_STATE_FAILED_MOUSE_FROM_HOST:
     case BTHH_CONN_STATE_FAILED_KBD_FROM_HOST:
     case BTHH_CONN_STATE_FAILED_TOO_MANY_DEVICES:
@@ -63,15 +62,31 @@ void HidService::connection_state_cb(bt_bdaddr_t *bd_addr, bthh_connection_state
     case BTHH_CONN_STATE_FAILED_GENERIC:
     case BTHH_CONN_STATE_UNKNOWN:
       ADK_LOG_NOTICE(LOGTAG "Unknown State of Hid Connection");
-      break;
+      return;
     default:
+      return;
       break;
   }
-  if (gHidService->m_hidApp == nullptr) {
-    ADK_LOG_WARNING(LOGTAG "No Hid App Registered. Can't update property");
+
+  if (gHidService == nullptr) {
     return;
   }
-  if (!gHidService->m_hidApp->setDeviceConnected(device_connected)) {
+  gHidService->UpdateDeviceList(*bd_addr, device_connected);
+  if (gHidService->m_mediaManager == nullptr) {
+    ADK_LOG_WARNING(LOGTAG "No Media Manager Registered. Can't update property");
+    return;
+  }
+  // Find the device object in the adapter device list for the bluetooth address.
+  auto adapter_ptr = gHidService->getAdapter();
+  if (adapter_ptr == nullptr) {
+    return;
+  }
+
+  Device *device_object = adapter_ptr->getDevice(*bd_addr);
+  if (device_object == nullptr) {
+    return;
+  }
+  if (!gHidService->m_mediaManager->setDeviceConnected(device_object, device_connected)) {
     ADK_LOG_ERROR(LOGTAG "setDeviceConnected failed");
     return;
   }
@@ -92,34 +107,52 @@ static bthh_callbacks_t sBluetoothHidCallbacks = {
     HidService::handshake_cb,
 };
 
-void HidService::raw_hid_data_cb(uint8_t *rpt, uint16_t len, bool report_id_flag) {
-  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  std::string data_hex_string;
-  std::stringstream data_hex_string_stream;
-  for (uint16_t i = 0; i < len; i++) {
-    data_hex_string_stream << std::hex << std::setw(2) << std::setfill('0') << int(rpt[i]) << " ";
-  }
-  ADK_LOG_NOTICE(LOGTAG "device_address: %s, report_id_flag:%d, data_len:%d, raw_hid_data:%s\n", gHidService->getConnectedDevice().ToString().c_str(), report_id_flag, len, data_hex_string_stream.str().c_str());
+void HidService::raw_hid_data_cb(const RawAddress &device_address, uint8_t *rpt, uint16_t len, bool report_id_flag) {
+  if (gHidService->m_mediaManager != nullptr) {
+    auto adapter = gHidService->getAdapter();
+    if (adapter == nullptr) {
+      ADK_LOG_WARNING(LOGTAG "Could not get Adapter object");
+      return;
+    }
+    auto device_object = adapter->getDevice(device_address);
+    if (device_object == nullptr) {
+      ADK_LOG_WARNING(LOGTAG "Could not get Device object");
+      return;
+    }
+    std::string device_object_path = device_object->getDeviceObjectPath();
 
-  if (gHidService == nullptr) {
-    return;
-  }
-  if (gHidService->m_hidApp != nullptr) {
-    gHidService->m_hidApp->SendReport(rpt, len, report_id_flag);
+    // It is assumed that fluoride accepts that the data is blocked while
+    // the call to send the HID Report is made.
+    gHidService->m_mediaManager->SendHidReport(device_object_path, rpt, len, report_id_flag);
   } else {
     ADK_LOG_WARNING(LOGTAG "No Hid App Registered. Can't Send Report");
+  }
+}
+
+void HidService::UpdateDeviceList(const bt_bdaddr_t &device_address, bool device_connected) {
+  bool device_exists = false;
+  for (auto address : m_connectedDeviceAddressList) {
+    if (address == device_address) {
+      device_exists = true;
+      break;
+    }
+  }
+  if (!device_exists) {
+    m_connectedDeviceAddressList.push_back(device_address);
+  } else if (!device_connected) {
+    m_connectedDeviceAddressList.remove(device_address);
   }
 }
 
 static bthh_vendor_callbacks_t sBtHhVendorCallbacks = {
     sizeof(sBtHhVendorCallbacks),
     HidService::raw_hid_data_cb,
-};
+    nullptr,
+    nullptr};
 
 HidService::HidService(Adapter *pAdapter)
     : ProfileService(pAdapter, LOCAL_UUID, REMOTE_UUID) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  m_deviceState = DeviceState::kDisconnected;
 }
 
 HidService::~HidService() {
@@ -162,13 +195,19 @@ void HidService::disableService() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // Clear any object associated with the base service like
   // endpoint connections and transport (if any).
-  Device *device = getAdapter()->getDevice(m_connectedDevAddr);
-  if (device) {
-    device->devRemoveConnection(srvUUID());
+  for (auto address : m_connectedDeviceAddressList) {
+    Device *device = getAdapter()->getDevice(address);
+    if (device) {
+      device->devRemoveConnection(srvUUID());
+    }
+    if (!m_mediaManager->setDeviceConnected(device, false)) {
+      ADK_LOG_ERROR(LOGTAG "setDeviceConnected failed");
+      return;
+    }
   }
+
   serviceState() = State::kStopped;
-  m_deviceState = DeviceState::kDisconnected;
-  m_connectedDevAddr = {};
+  m_connectedDeviceAddressList.clear();
   gHidService = nullptr;
 }
 
@@ -180,7 +219,6 @@ bool HidService::connect(bt_bdaddr_t *devAddr) {
     ADK_LOG_NOTICE(LOGTAG
         " HID connection initiated with device with %s\n",
         devAddr->ToString().c_str());
-    setDeviceForService(DeviceState::kPending, *devAddr);
     return true;
   }
   return false;
@@ -188,18 +226,38 @@ bool HidService::connect(bt_bdaddr_t *devAddr) {
 
 bool HidService::disconnect(bt_bdaddr_t *devAddr) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  if (getDeviceState() == DeviceState::kDisconnected) {
-    ADK_LOG_NOTICE(LOGTAG " No HID Active connection available \n");
-    return false;
-  }
-  if (getConnectedDevice() == *devAddr) {
+  if (std::find(m_connectedDeviceAddressList.begin(), m_connectedDeviceAddressList.end(), *devAddr) != m_connectedDeviceAddressList.end()) {
     ADK_LOG_NOTICE(LOGTAG " HID Disconnecting from %s\n",
-        getConnectedDevice().ToString().c_str());
+        devAddr->ToString().c_str());
     if (m_btHidIF) {
       m_btHidIF->disconnect(devAddr);
-      setDeviceForService(DeviceState::kPending, *devAddr);
       return true;
     }
   }
   return false;
+}
+
+void HidService::ConfirmDevices() {
+  for (auto device : m_connectedDeviceAddressList) {
+    if (gHidService == nullptr) {
+      return;
+    }
+    if (gHidService->m_mediaManager == nullptr) {
+      return;
+    }
+    // Find the device object in the adapter device list for the bluetooth address.
+    auto adapter_ptr = gHidService->getAdapter();
+    if (adapter_ptr == nullptr) {
+      return;
+    }
+
+    Device *device_object = adapter_ptr->getDevice(device);
+    if (device_object == nullptr) {
+      return;
+    }
+    if (!gHidService->m_mediaManager->setDeviceConnected(device_object, true)) {
+      ADK_LOG_ERROR(LOGTAG "setDeviceConnected failed");
+      return;
+    }
+  }
 }
