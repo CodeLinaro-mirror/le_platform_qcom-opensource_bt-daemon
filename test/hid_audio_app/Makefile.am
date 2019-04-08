@@ -1,0 +1,40 @@
+AM_CPPFLAGS = -g \
+            -D_GNU_SOURCE \
+            -std=c++11
+
+AM_CFLAGS = -Wall \
+            -Wextra \
+            -Wundef \
+            -Wstrict-prototypes \
+            -Wno-trigraphs \
+            -std=c++11
+
+if USE_BT_OBEX
+AM_CFLAGS += -DOI_CPU_TYPE=19
+endif
+ACLOCAL_AMFLAGS = -I m4
+
+AM_CPPFLAGS += -I${WORKSPACE}/qcom-opensource/bt/btdaemon \
+               -I${WORKSPACE}/hardware/libhardware/include \
+               -I${WORKSPACE}/vendor/qcom/opensource/bluetooth/hal/include \
+               -I${WORKSPACE}/vendor/qcom/opensource/bluetooth_ext/vhal/include \
+               -I${WORKSPACE}/vendor/qcom/opensource/system/bt \
+               -I${WORKSPACE}/vendor/qcom/opensource/system/bt/include \
+               -I${WORKSPACE}/vendor/qcom/opensource/system/bt/types \
+               -I${WORKSPACE}/mcm-api/api
+
+cpp_sources = \
+            main.cpp
+
+requiredlibs = -lpthread -lm -ldl -lrt -lbtvendorhal -lbttypes
+
+btdaemon_CFLAGS = $(AM_CFLAGS) @SYSTEMD_CFLAGS@
+btdaemon_CPPFLAGS = $(AM_CPPFLAGS) @SYSTEMD_CFLAGS@
+btdaemon_LDFLAGS = $(requiredlibs) @SYSTEMD_LIBS@
+
+AM_LDFLAGS = $(LDFLAFGS)
+
+bin_PROGRAMS = hid_audio_app
+btdaemon_CC = @CC@
+btdaemon_SOURCES = $(cpp_sources)
+pkgconfigdir = $(libdir)/pkgconfig
