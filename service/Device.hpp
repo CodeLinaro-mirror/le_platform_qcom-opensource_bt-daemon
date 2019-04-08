@@ -140,6 +140,9 @@ struct Metadata {
 
 class Device {
  private:
+  static constexpr uint16_t kDefaultVolume = 20;
+  static constexpr uint16_t kMaxVolume = 127;
+
   Adapter *m_adapter;
 
   bt_bdaddr_t m_addr;  // Address of Bluetooth Adapter device
@@ -176,6 +179,8 @@ class Device {
   bool m_volumeNotifRequested;
   uint16_t m_volume;
   uint8_t m_volumeLabel;
+  bool m_absVolumeSupport;
+  bool m_setAbsVolInprogress;
   Metadata m_metadata;
   Equalizer m_equalizerMode;
   Repeat m_repeatMode;
@@ -299,6 +304,14 @@ class Device {
   void setVolumeFromBt(uint16_t volume);
   void setVolumeFromPlayer(uint16_t volume);
   uint16_t getVolume() { return m_volume; }
+
+  void setAbsVolumeSupport(bool absVolumeSupport);
+  bool getIsAbsVolumeSupported() { return m_absVolumeSupport; }
+
+  void setAbsVolInprogress(bool status) {
+    m_setAbsVolInprogress = status;
+  }
+  bool getIsAbsVolInprogress() { return m_setAbsVolInprogress; }
 
   void setMetadata(const Metadata &metadata);
   Metadata getMetadata() { return m_metadata; }

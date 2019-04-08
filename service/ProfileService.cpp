@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -28,21 +28,42 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "ProfileService.hpp"
-#include "MediaTransport.hpp"
 #include "Adapter.hpp"
 
+#define LOGTAG "A2DP_SERVICE "
+
+void A2dpProfileService::setTransportConfig(
+                             const std::shared_ptr<MediaTransport> &transport)
+{
+  Device *device = getAdapter()->getDevice(m_connectedDevAddr);
+  if (device) {
+    device->setTransport(transport);
+    // If device is not yet bonded, wait until a Bonded callback is received
+    // before triggering setConfiguration on end points.
+    if (device->getIsBonded()) {
+      // Update the details to the end point
+      if (!getAdapter()->m_mediaManager->setConfiguration(
+            transport)) {
+        ADK_LOG_ERROR(LOGTAG "- setConfiguration failed\n");
+        // Disconnect the BT ACL link as the MediaTransport interface isn't ready
+        transport->triggerTransportRelease();
+      }
+    }
+  }
+}
+
 void A2dpProfileService::disableService() {
-  Device *device = m_adapter->getDevice(m_devAddr);
+  Device *device = getAdapter()->getDevice(m_connectedDevAddr);
   if (device) {
     std::shared_ptr<MediaTransport> transport = device->getTransport();
     if (transport) {
-      m_adapter->m_mediaManager->findAndClearConfiguration(
-           transport->getCodec(), m_srvUUID);
+      getAdapter()->m_mediaManager->findAndClearConfiguration(
+           transport->getCodec(), srvUUID());
       device->setTransport({});
     }
-    device->devRemoveConnection(m_srvUUID);
+    device->devRemoveConnection(srvUUID());
   }
-  m_state = State::KStopped;
-  m_deviceState = DeviceState::KDisconnected;
-  m_devAddr = {};
+  serviceState() = State::kStopped;
+  m_deviceState = DeviceState::kDisconnected;
+  m_connectedDevAddr = {};
 }

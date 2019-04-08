@@ -25,7 +25,11 @@ AM_CPPFLAGS += -I${WORKSPACE}/qcom-opensource/bt/btdaemon \
 
 cpp_sources = \
             A2dpSinkService.cpp \
+            A2dpSinkServiceSplit.cpp \
+            A2dpSinkServiceNonSplit.cpp \
             A2dpSourceService.cpp \
+            A2dpSourceServiceSplit.cpp \
+            A2dpSourceServiceNonSplit.cpp \
             Adapter.cpp \
             Agent.cpp \
             AvrcpCTService.cpp \
@@ -35,6 +39,11 @@ cpp_sources = \
             MediaManager.cpp \
             MediaPlayer.cpp \
             MediaTransport.cpp \
+            MediaTransportNonSplit.cpp \
+            MediaTransportNonSplitSink.cpp \
+            MediaTransportNonSplitSource.cpp \
+            MediaTransportSplit.cpp \
+            MediaTransportSplitSink.cpp \
             ProfileService.cpp
 
 requiredlibs = -lpthread -lm -ldl -lrt -lbtvendorhal -lbttypes

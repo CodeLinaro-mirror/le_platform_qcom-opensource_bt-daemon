@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -30,57 +30,39 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef A2DPSINKSERVICE_HPP
 #define A2DPSINKSERVICE_HPP
 
-#include <sys/types.h>
-
-#include <hardware/bluetooth.h>
 #include <hardware/bt_av.h>
 #include <hardware/bt_av_vendor.h>
-
 #include <vector>
 
-#include "MediaTransport.hpp"
 #include "ProfileService.hpp"
 
-class A2DPSinkService final : public A2dpProfileService {
+class A2dpSinkService : public A2dpProfileService {
  public:
   static constexpr const char *REMOTE_UUID =
       "0000110a-0000-1000-8000-00805f9b34fb";  // aka A2DP Source
   static constexpr const char *LOCAL_UUID =
       "0000110b-0000-1000-8000-00805f9b34fb";  // aka A2DP Sink
 
-  A2DPSinkService(Adapter *pAdapter);
-  ~A2DPSinkService();
+  virtual ~A2dpSinkService();
 
   // From A2dpProfileService
-  void enableService();
-  void disableService();
-  bool connect(bt_bdaddr_t *devAddr);
-  bool disconnect(bt_bdaddr_t *devAddr);
-  int serviceProcessData(void *data);
-  bool addCodec(const btav_codec_configuration_t &codec);
-  void updateSupportedCodecs();
+  void enableService() override = 0;
+  void disableService() override;
+  bool connect(bt_bdaddr_t *devAddr) final;
+  bool disconnect(bt_bdaddr_t *devAddr) final;
+  bool addSupportedCodec(const btav_codec_configuration_t &codec) final;
 
-  void updateDelay(uint16_t delay);
+ protected:
+  explicit A2dpSinkService(Adapter *pAdapter);
 
-  // Fluoride callbacks
-  static void connectionStateCb(const RawAddress &bd_addr,
-                                btav_connection_state_t state);
-  static void audioStateCb(const RawAddress &bd_addr, btav_audio_state_t state);
-  static void audioConfigCb(const RawAddress &bd_addr, uint32_t sample_rate,
-                            uint8_t channel_count);
-
-  // Fluoride Vendor callbacks
-  static void audioFocusRequestVendorCb(bt_bdaddr_t *bd_addr);
-  static void audioCodecConfigVendorCb(bt_bdaddr_t *bd_addr,
-                                       uint16_t codec_type,
-                                       btav_codec_config_t codec_config);
-  static void audioDataReadVendorCb(bt_bdaddr_t *bd_addr);
-  static void registrationVendorCb(bool state);
-
- private:
-  static A2DPSinkService *gA2dpSinkService;
+   // Interfaces to Fluoride stack
   btav_sink_interface_t *m_btA2dpSinkIF;
   btav_sink_vendor_interface_t *m_btA2dpSinkVendorIF;
+
+ private:
+  void updateSupportedCodecs();
+
+  // list of codec configs supported by the endpoints associated to this service
   std::vector<btav_codec_configuration_t> m_codecList;
 };
 

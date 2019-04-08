@@ -180,11 +180,13 @@ class AvrcpCTService final : public AvrcpProfileService {
                                             sd_bus_message *reply,
                                             void *userdata,
                                             sd_bus_error *ret_error);
-  
+
 private:
   bool getElementAttrAsync(Device *dev);
   void deviceConnectedHandler(const bt_bdaddr_t &bdAddr);
   void deviceDisconnectedHandler(const bt_bdaddr_t &bdAddr);
+  void avrcpGetRcFeaturesHandler(const bt_bdaddr_t &bdAddr,
+                                 btrc_remote_features_t features);
 
 private:
   static AvrcpCTService *gAvrcpCTService;

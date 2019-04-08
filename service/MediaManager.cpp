@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -54,6 +54,7 @@ struct MediaEndPoint {
   std::string path;   /* Endpoint object path */
   uint8_t codec;      /* Endpoint codec */
   std::string uuid;   /* Endpoint uuid profile */
+  btav_codec_configuration_t codec_config;
   sd_bus_track *sd_watch;
   std::set<MediaEndPointRequest *> requests;
   std::shared_ptr<MediaTransport> transport;
@@ -224,6 +225,21 @@ static const char *getAptxChannelCount(uint8_t count) {
   }
 }
 
+static const char *getAptxAdSamplingRate(uint8_t rate) {
+  switch (rate) {
+    case APTX_AD_SAMPLERATE_48000:
+      return "48 kHz ";
+    case APTX_AD_SAMPLERATE_44100:
+      return "44.1 kHz ";
+    default:
+      return "";
+  }
+}
+
+static const char *getAptxAdChannelCount(uint8_t count) {
+  return getAptxChannelCount(count);
+}
+
 const char *MediaManager::getCodecName(uint16_t codec) {
   switch (codec) {
     case A2DP_SINK_AUDIO_CODEC_SBC:
@@ -236,6 +252,8 @@ const char *MediaManager::getCodecName(uint16_t codec) {
       return "ATRAC";
     case A2DP_SINK_AUDIO_CODEC_APTX:
       return "APTX";
+    case A2DP_SINK_AUDIO_CODEC_APTX_AD:
+      return "APTX_AD";
     case A2DP_SINK_AUDIO_CODEC_PCM:
       return "PCM";
     default:
@@ -284,6 +302,12 @@ std::string MediaManager::getCodecInfoString(
     case A2DP_SINK_AUDIO_CODEC_APTX: {
       info << getAptxSamplingRate(config.aptx_config.sampling_freq)
            << getAptxChannelCount(config.aptx_config.channel_count)
+           << getCodecName(codec);
+      break;
+    }
+    case A2DP_SINK_AUDIO_CODEC_APTX_AD: {
+      info << getAptxAdSamplingRate(config.aptx_config.sampling_freq)
+           << getAptxAdChannelCount(config.aptx_config.channel_count)
            << getCodecName(codec);
       break;
     }
@@ -371,6 +395,24 @@ bool MediaManager::getCodecConfigFromCapabilities(
           capabilities[4] | (capabilities[5] << 8);
       config.codec_config.aptx_config.sampling_freq = capabilities[6] & 0xf0;
       config.codec_config.aptx_config.channel_count = capabilities[6] & 0x0f;
+      break;
+
+  case A2DP_SINK_AUDIO_CODEC_APTX_AD:
+      if (size != 7 * sizeof(uint8_t)) {
+        ADK_LOG_ERROR(LOGTAG "%s: Invalid APTX capabilities length", __func__);
+        return false;
+      }
+      ADK_LOG_DEBUG(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x %02x]\n",
+                    __func__, capabilities[0], capabilities[1], capabilities[2],
+                    capabilities[3], capabilities[4], capabilities[5],
+                    capabilities[6]);
+      config.codec_config.aptx_ad_config.vendor_id =
+          capabilities[0] | (capabilities[1] << 8) | (capabilities[2] << 16) |
+          (capabilities[3] << 24);
+      config.codec_config.aptx_ad_config.codec_id =
+          capabilities[4] | (capabilities[5] << 8);
+      config.codec_config.aptx_ad_config.sampling_freq = capabilities[6] & 0xf0;
+      config.codec_config.aptx_ad_config.channel_count = capabilities[6] & 0x0f;
       break;
 
     default:
@@ -565,29 +607,26 @@ bool MediaManager::mediaEndPointCreate(const char *sender, const char *path,
   pMediaManagerObj->m_EndPointsList.insert(endpoint);
 
   // Extract codec config from capabilities and add to relevant service
-  btav_codec_configuration_t codec_config;
   if (!getCodecConfigFromCapabilities(codec, capabilities, size,
-                                      codec_config)) {
+                                      endpoint->codec_config)) {
     ADK_LOG_ERROR(LOGTAG "%s: Could not parse codec capabilities\n", __func__);
     return false;
   }
 
   if (pMediaManagerObj->m_ad2pSinkService &&
-      endpoint->uuid.compare(A2DPSinkService::LOCAL_UUID) == 0) {
-    if (!pMediaManagerObj->m_ad2pSinkService->addCodec(codec_config)) {
+      endpoint->uuid.compare(A2dpSinkService::LOCAL_UUID) == 0) {
+    if (!pMediaManagerObj->m_ad2pSinkService->addSupportedCodec(endpoint->codec_config)) {
       ADK_LOG_ERROR(LOGTAG "%s: Could not add a2dp sink codec %u\n", __func__,
                     codec);
       return false;
     }
-    pMediaManagerObj->m_ad2pSinkService->updateSupportedCodecs();
   } else if (pMediaManagerObj->m_ad2pSourceService &&
-             endpoint->uuid.compare(A2DPSourceService::LOCAL_UUID) == 0) {
-    if (!pMediaManagerObj->m_ad2pSourceService->addCodec(codec_config)) {
+             endpoint->uuid.compare(A2dpSourceService::LOCAL_UUID) == 0) {
+    if (!pMediaManagerObj->m_ad2pSourceService->addSupportedCodec(endpoint->codec_config)) {
       ADK_LOG_ERROR(LOGTAG "%s: Could not add a2dp source codec %u\n", __func__,
                     codec);
       return false;
     }
-    pMediaManagerObj->m_ad2pSourceService->updateSupportedCodecs();
   }
 
   ADK_LOG_NOTICE(LOGTAG " Endpoint registered: sender=%s path=%s\n", sender,
@@ -937,7 +976,7 @@ done:
 
 // Returns true on success, false on failure
 bool MediaManager::registerMediaInterface(void) {
-  ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
   if (!g_sdbus) {
     ADK_LOG_ERROR(LOGTAG " Dbus connection to system bus is not available\n");
@@ -968,8 +1007,6 @@ bool MediaManager::registerMediaInterface(void) {
                    ADAPTER_PATH, -res, strerror(-res));
     return false;
   }
-
-  ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
   return true;
 }
 
@@ -980,26 +1017,22 @@ void MediaManager::unRegisterMediaInterface() {
   m_sdbusSlot = nullptr;
 }
 
-// Constructor
-MediaManager::MediaManager(A2DPSinkService *ad2pSinkService,
-                           A2DPSourceService *ad2pSourceService,
-                           AvrcpTGService *avrcpTgService)
-    : m_ad2pSinkService(ad2pSinkService),
-      m_ad2pSourceService(ad2pSourceService),
-      m_avrcpTgService(avrcpTgService),
+MediaManager::MediaManager()
+    : m_ad2pSinkService(nullptr),
+      m_ad2pSourceService(nullptr),
+      m_avrcpTgService(nullptr),
       m_sdbusSlot(nullptr) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   if (!registerMediaInterface()) {
     ADK_LOG_ERROR(LOGTAG " Could not register Media Interface\n");
   }
   // Initialise global reference to media manager for dbus callbacks
   g_MediaManager = this;
 
-  ADK_LOG_NOTICE(LOGTAG " MediaManager is created\n");
 }
 
-// Destructor
 MediaManager::~MediaManager() {
-  ADK_LOG_NOTICE(LOGTAG " ~MediaManager");
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   unRegisterMediaInterface();
   m_EndPointsList.clear();  // TODO: leak?
   g_MediaManager = nullptr;
@@ -1045,6 +1078,7 @@ void MediaManager::setConfigurationCallBack(MediaEndPoint *endpoint, int ret,
 
 // TRUE if processing of set configuration is successful, otherwise false
 bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   MediaEndPoint *endpoint = nullptr;
 
   // Get the endpoint corresponding to this type
@@ -1068,13 +1102,20 @@ bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
   }
 
   // Associate transport object to the media endpoint
-  endpoint->transport = transport;
-  // Call setconfig
-  if (!sendSetConfiguration(endpoint, MediaManager::setConfigurationCallBack,
-                            nullptr)) {
-    ADK_LOG_NOTICE(LOGTAG " <--%s set Configuration fails \n", __func__);
-    endpoint->transport = nullptr;
-    return false;
+  if (!endpoint->transport) {
+    ADK_LOG_NOTICE(LOGTAG " - %s link the transport to this endpoint \n", __func__);
+    endpoint->transport = transport;
+    // Call setconfig on Registered Endpoints
+    if (!sendSetConfiguration(endpoint, MediaManager::setConfigurationCallBack,
+                              nullptr)) {
+      ADK_LOG_NOTICE(LOGTAG " <--%s set Configuration fails \n", __func__);
+      endpoint->transport = nullptr;
+      return false;
+    }
+  }
+  else {
+    ADK_LOG_ERROR(LOGTAG
+      " - %s Trying to override transport on this endpoint!\n", __func__);
   }
   return true;
 }
@@ -1103,29 +1144,33 @@ bool MediaManager::findAndClearConfiguration(uint8_t codecType,
   return true;
 }
 
+void MediaManager::updateAdapterServices(A2dpSinkService *ad2pSinkService,
+                                         A2dpSourceService *ad2pSourceService,
+                                         AvrcpTGService *avrcpTgService){
+  m_ad2pSinkService = ad2pSinkService;
+  m_ad2pSourceService = ad2pSourceService;
+  m_avrcpTgService = avrcpTgService;
+}
+
 void MediaManager::updateCodecsList() {
   ADK_LOG_NOTICE(LOGTAG " --%s \n", __func__);
 
-  bool a2dp_sink_endpoint_available = false;
-  bool a2dp_source_endpoint_available = false;
+  A2dpProfileService* service = nullptr;
 
   for (const auto &endpoint : m_EndPointsList) {
-    if (endpoint->uuid.compare(A2DPSinkService::LOCAL_UUID) == 0) {
-      ADK_LOG_DEBUG(LOGTAG " ---- a2dpsink endpoint codec %u: %s\n",
+    if (endpoint->uuid.compare(A2dpSinkService::LOCAL_UUID) == 0) {
+      ADK_LOG_DEBUG(LOGTAG " ---- A2dpsink endpoint codec %u: %s\n",
                     endpoint->codec, getCodecName(endpoint->codec));
-      a2dp_sink_endpoint_available = true;
-    } else if (endpoint->uuid.compare(A2DPSourceService::LOCAL_UUID) == 0) {
-      ADK_LOG_DEBUG(LOGTAG " ---- a2dpsource endpoint codec %u: %s\n",
+      service = m_ad2pSinkService;
+     } else if (endpoint->uuid.compare(A2dpSourceService::LOCAL_UUID) == 0) {
+      ADK_LOG_DEBUG(LOGTAG " ---- A2dpSource endpoint codec %u: %s\n",
                     endpoint->codec, getCodecName(endpoint->codec));
-      a2dp_source_endpoint_available = true;
-    }
-  }
+      service = m_ad2pSourceService;
+     }
 
-  if (a2dp_sink_endpoint_available && m_ad2pSinkService) {
-    m_ad2pSinkService->updateSupportedCodecs();
-  }
-  if (a2dp_source_endpoint_available && m_ad2pSourceService) {
-    m_ad2pSourceService->updateSupportedCodecs();
+    if (service != nullptr) { 
+      service->addSupportedCodec(endpoint->codec_config);
+    }
   }
 }
 
@@ -1250,9 +1295,8 @@ int MediaManager::sd_unregisterPlayer(sd_bus_message *m, void *userdata,
     return bt_error_does_not_exist(ret_error);
   }
 
+  // Remove this player from both MediaManager and DBUS databases
   removeMediaPlayer(player);
-
-  ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
 
   return sd_bus_reply_method_return(m, nullptr);
 }
@@ -1604,6 +1648,9 @@ void MediaManager::removeMediaPlayer(MediaMPRISPlayer *player) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   MediaManager *pMediaManagerObj = g_MediaManager;
 
+  // Remove this player from MediaManager database
+  g_MediaManager->m_PlayerList.erase(player);
+
   if (pMediaManagerObj->m_avrcpTgService) {
     pMediaManagerObj->m_avrcpTgService->unregisterMPRISPlayer(player);
   }
@@ -1615,20 +1662,12 @@ void MediaManager::removeMediaPlayer(MediaMPRISPlayer *player) {
 }
 
 int MediaManager::sd_mediaPlayerExit(sd_bus_track *track, void *userdata) {
-  MediaMPRISPlayer *player = static_cast<MediaMPRISPlayer *>(userdata);
-  MediaManager *pMediaManager = g_MediaManager;
-
   ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
-  sd_bus_track_unref(player->sd_watch);
-  player->sd_watch = nullptr;
-
+  MediaMPRISPlayer *player = static_cast<MediaMPRISPlayer *>(userdata);
   ADK_LOG_DEBUG(LOGTAG " -- sender=%s path=%s", player->sender.c_str(),
                 player->path.c_str());
 
-  // Remove this player from MediaManager database
-  pMediaManager->m_PlayerList.erase(player);
-
-  // Destroy the player info from the DBUS database
+  // Remove this player from both MediaManager and DBUS databases
   removeMediaPlayer(player);
 
   return 0;

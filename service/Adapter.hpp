@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -85,6 +85,7 @@ class Adapter {
   std::set<std::string> m_bdUUIDs;  // UUID's supported by Adapter
 
   bool m_discovering;
+  bool m_splitmode;
   bool m_powered;
   bool m_discoverable;
 
@@ -108,7 +109,7 @@ class Adapter {
   MediaManager *m_mediaManager;
 
  public:
-  Adapter(const bt_interface_t *bt_interface, void *config);
+  Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager);
   ~Adapter();
 
   // Initialises the Adapter object with GAP interfaces
@@ -151,6 +152,9 @@ class Adapter {
 
   // Vendor specific BT Interface callbacks
   static void bredrCleanupCb(bool status);
+
+  static void vendor_hci_event_recv_cb(uint8_t event_code, uint8_t *buf, uint8_t len);
+
   static void updateSnooplogStatusCb(bool status);
 
   static int sd_startDiscovery(sd_bus_message *m, void *userdata,
@@ -159,9 +163,10 @@ class Adapter {
                               sd_bus_error *ret_error);
   static int sd_removeDevice(sd_bus_message *m, void *userdata,
                              sd_bus_error *ret_error);
+  static int sd_setAFHMap(sd_bus_message *m, void *userdata,
+                             sd_bus_error *ret_error);
   static int sd_setDiscoveryFilter(sd_bus_message *m, void *userdata,
                                    sd_bus_error *ret_error);
-
   static int sd_getBtAddress(sd_bus *bus, const char *path,
                              const char *interface, const char *property,
                              sd_bus_message *reply, void *userdata,
@@ -173,6 +178,10 @@ class Adapter {
                               const char *interface, const char *property,
                               sd_bus_message *reply, void *userdata,
                               sd_bus_error *ret_error);
+  static int sd_getBtSplitMode(sd_bus *bus, const char *path,
+                             const char *interface, const char *property,
+                             sd_bus_message *reply, void *userdata,
+                             sd_bus_error *ret_error);
   static int sd_getBtPowered(sd_bus *bus, const char *path,
                              const char *interface, const char *property,
                              sd_bus_message *reply, void *userdata,
@@ -196,6 +205,10 @@ class Adapter {
   static int sd_setBtName(sd_bus *bus, const char *path, const char *interface,
                           const char *property, sd_bus_message *value,
                           void *userdata, sd_bus_error *ret_error);
+  static int sd_setBtSplitMode(sd_bus *bus, const char *path,
+                             const char *interface, const char *property,
+                             sd_bus_message *value, void *userdata,
+                             sd_bus_error *ret_error);
   static int sd_setBtPowered(sd_bus *bus, const char *path,
                              const char *interface, const char *property,
                              sd_bus_message *value, void *userdata,
@@ -239,7 +252,6 @@ class Adapter {
   int disconnectProfiles(Device *dev, sd_bus_message *m,
                          const std::string &uuid, sd_bus_error *ret_error);
 
-  void adapterUpdateMediaManager(MediaManager *mediaManager);
 };
 
 #endif  // BT_ADAPTER_HPP

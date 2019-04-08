@@ -716,8 +716,10 @@ Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
       m_playState(PlayState::STOPPED),
       m_position(0),
       m_volumeNotifRequested(false),
-      m_volume(0),
+      m_volume(kDefaultVolume),
       m_volumeLabel(0),
+      m_absVolumeSupport(false),
+      m_setAbsVolInprogress(false),
       m_equalizerMode(Equalizer::OFF),
       m_repeatMode(Repeat::OFF),
       m_shuffleMode(Shuffle::OFF),
@@ -1092,7 +1094,12 @@ uint16_t Device::registerVolumeNotif(uint8_t label) {
 }
 
 void Device::setVolumeFromBt(uint16_t volume) {
-  m_volume = volume;
+  if(volume > kMaxVolume) {
+    m_volume = kMaxVolume;
+  }
+  else {
+    m_volume = volume;
+  }
   if (m_transport) {
     m_transport->volumeChanged();
   }
@@ -1101,7 +1108,7 @@ void Device::setVolumeFromBt(uint16_t volume) {
 void Device::setVolumeFromPlayer(uint16_t volume) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
-  if (m_volume == volume) {
+  if ((!m_absVolumeSupport) || m_volume == volume) {
     return;
   }
   m_volume = volume;
@@ -1112,13 +1119,23 @@ void Device::setVolumeFromPlayer(uint16_t volume) {
     }
     m_volumeNotifRequested = false;
   } else {
-    // TODO: Review as part of overall implementation of Volume feature
     AvrcpTGService *avrcp = m_adapter->findConnectableService<AvrcpTGService>();
-    if (avrcp) {
+    if (avrcp && (!getIsAbsVolInprogress())) {
       ADK_LOG_INFO(LOGTAG " -- AvrcpTGService->setVolume...\n");
-      // TODO: not checking error code, should setVolume be void instead?
+      setAbsVolInprogress(true);
       avrcp->setVolume(volume);
     }
+  }
+}
+
+void Device::setAbsVolumeSupport(bool absVolumeSupport) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  if(m_absVolumeSupport == absVolumeSupport) {
+    return;
+  }
+  m_absVolumeSupport = absVolumeSupport;
+  if (m_transport) {
+    m_transport->absVolumeSupportChanged();
   }
 }
 

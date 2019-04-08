@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -36,34 +36,40 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <memory>
 #include <string>
 
+#include "MediaTransport.hpp"
+
 class Adapter;
 
 class ProfileService {
 public:
-  enum class State { KStopped, KInitialized, KRunning };
+  enum class State { kStopped, kInitialized, kRunning };
 
-  ProfileService(Adapter *pAdapter, const std::string &srvUUID,
-                 const std::string &remUUID) : m_adapter(pAdapter),
-      m_state(State::KStopped),
+  ProfileService(Adapter *pAdapter,
+                 const std::string &srvUUID,
+                 const std::string &remUUID)
+    : m_adapter(pAdapter),
+      m_state(State::kStopped),
       m_srvUUID(srvUUID),
       m_remoteUUID(remUUID) {}
   virtual ~ProfileService() noexcept = default;
 
-  State getServiceState() { return m_state; }
-  Adapter* getServiceAdapter() { return m_adapter; }
+  // Accessors
+  State serviceState() const { return m_state; }
+  State& serviceState() { return m_state; }
+  std::string srvUUID() const { return m_srvUUID; }
+  std::string remoteUUID() const { return m_remoteUUID; }
+  Adapter* getAdapter() { return m_adapter; }
 
+  // Methods requiring specialization
   virtual void enableService() = 0;
   virtual void disableService() = 0;
-
   virtual bool connect(bt_bdaddr_t *devAddr) = 0;
   virtual bool disconnect(bt_bdaddr_t *devAddr) = 0;
-  virtual bool getIsConnectable() = 0;
+  virtual bool isConnectable() = 0;
 
-public:
-  // TODO: @mpascual this data members should be private
-  // and follow coding standards: state_, etc...
-  State m_state;
+private:
   Adapter *m_adapter;
+  State m_state;
   std::string m_srvUUID;
   std::string m_remoteUUID;
 };
@@ -102,38 +108,53 @@ public:
   void disableService() override = 0;
   bool connect(bt_bdaddr_t *devAddr) final { return false; }
   bool disconnect(bt_bdaddr_t *devAddr) final { return false; }
-  bool getIsConnectable() final { return true; }
+  bool isConnectable() final { return true; }
 };
 
 class A2dpProfileService : public ProfileService {
 public:
-  enum DeviceState { KDisconnected, KPending, KConnected };
+  enum DeviceState { kDisconnected, kPending, kConnected };
 
   A2dpProfileService(Adapter *pAdapter, const std::string &srvUUID,
-                const std::string &remUUID) :
-                ProfileService(pAdapter, srvUUID, remUUID),
-                m_deviceState(DeviceState::KDisconnected),
-                m_devAddr(RawAddress::kEmpty) {}
+                     const std::string &remUUID) :
+                     ProfileService(pAdapter, srvUUID, remUUID),
+                     m_deviceState(DeviceState::kDisconnected),
+                     m_connectedDevAddr(RawAddress::kEmpty) {}
   ~A2dpProfileService() override = default;
 
   // Disabling copy and assignment operators
   A2dpProfileService(const A2dpProfileService&) = delete;
   A2dpProfileService& operator=(const A2dpProfileService&) = delete;
 
+  // Accessors
+  DeviceState getDeviceState() const { return m_deviceState; }
+  bt_bdaddr_t getConnectedDevice() const { return m_connectedDevAddr; }
+  void setDeviceForService(DeviceState deviceState, bt_bdaddr_t devAddr) {
+    m_deviceState = deviceState;
+    m_connectedDevAddr = devAddr;
+    }
+
   // From ProfileService
   void enableService() override = 0;
   void disableService() override = 0;
   bool connect(bt_bdaddr_t *devAddr) override = 0;
   bool disconnect(bt_bdaddr_t *devAddr) override = 0;
-  bool getIsConnectable() final {
-    return (m_deviceState != KDisconnected) ? false : true;
+  bool isConnectable() final {
+    return (m_deviceState != kDisconnected) ? false : true;
   }
-  virtual int serviceProcessData(void *data) = 0;
-  virtual bool addCodec(const btav_codec_configuration_t &codec) = 0;
-  virtual void updateSupportedCodecs() = 0;
-
+  virtual bool addSupportedCodec(const btav_codec_configuration_t &codec) = 0;
 protected:
+  void setTransportConfig(const std::shared_ptr<MediaTransport> &transport);
+
+private:
   DeviceState m_deviceState;
-  bt_bdaddr_t m_devAddr;
+  bt_bdaddr_t m_connectedDevAddr;
 };
+
+// Pure Interface to provide access to A2dp datapath in non-split mode
+class IA2dpDataPathProcessing {
+public:
+  virtual int serviceProcessData(void *data) = 0;
+};
+
 #endif  // PROFILESERVICE_HPP
