@@ -65,6 +65,14 @@ class HidService : public ProfileService {
   void registerMediaManager(MediaManager *media_manager) { m_mediaManager = media_manager; }
   void unregisterMediaManager() { m_mediaManager = nullptr; }
 
+  // These methods should be modified in the future to take a bluetooth address
+  // rather than the device object path string. However this requires the caller
+  // to have knowledge of the adapter which is not present in the current design.
+  void setMtu(std::string device_object_path, int mtu);
+  void setConnectionParameters(std::string device_object_path, uint16_t interval,
+                        uint16_t latency, uint16_t timeout);
+
+  void sendOutputReport(std::string device_object_path, const uint8_t *report_data, size_t report_size);
   // Interfaces to Fluoride stack
   bool isConnectable() final { return true; }
   DeviceState getDeviceState() const { return m_deviceState; }
@@ -74,8 +82,11 @@ class HidService : public ProfileService {
   static void handshake_cb(bt_bdaddr_t *bd_addr, bthh_status_t hh_status);
 
   static void raw_hid_data_cb(const RawAddress &device_address, uint8_t *rpt, uint16_t len, bool rpt_id_flag);
-
+  static void conn_params_cb(const RawAddress &device_address, uint16_t interval,
+      uint16_t latency, uint16_t timeout, uint8_t hh_status);
+  static void cfg_mtu_cb(const RawAddress &device_address, uint16_t mtu, uint8_t hh_status);
   private:
+
   void UpdateDeviceList(const bt_bdaddr_t &device_address, bool device_connected);
 
   DeviceState m_deviceState;
@@ -86,6 +97,10 @@ class HidService : public ProfileService {
 
   // Service reference for Fluoride callbacks
   static HidService *gHidService;
+
+  static std::string EncodeReportData(const uint8_t * data, size_t data_size);
+  static bool getDeviceObjectPath (const RawAddress &device_address, std::string *device_object_path);
+  static bool getDeviceAddress (const std::string device_object_path, RawAddress *device_address);
 };
 
 #endif  // HIDSERVICE_HPP

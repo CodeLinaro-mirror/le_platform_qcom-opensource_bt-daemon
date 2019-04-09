@@ -30,7 +30,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "HidService.hpp"
 #include <algorithm>
 #include <iomanip>
-
+#include <vector>
 #include <sstream>
 #include <string>
 #include "Adapter.hpp"
@@ -108,26 +108,57 @@ static bthh_callbacks_t sBluetoothHidCallbacks = {
 };
 
 void HidService::raw_hid_data_cb(const RawAddress &device_address, uint8_t *rpt, uint16_t len, bool report_id_flag) {
-  if (gHidService->m_mediaManager != nullptr) {
-    auto adapter = gHidService->getAdapter();
-    if (adapter == nullptr) {
-      ADK_LOG_WARNING(LOGTAG "Could not get Adapter object");
-      return;
-    }
-    auto device_object = adapter->getDevice(device_address);
-    if (device_object == nullptr) {
-      ADK_LOG_WARNING(LOGTAG "Could not get Device object");
-      return;
-    }
-    std::string device_object_path = device_object->getDeviceObjectPath();
-
+  if (gHidService->m_mediaManager == nullptr) {
+    ADK_LOG_WARNING(LOGTAG "No Media Manager Registered. Can't send raw hid report");
+    return;
+  }
+  std::string device_object_path;
+  if (getDeviceObjectPath(device_address, &device_object_path)) {
     // It is assumed that fluoride accepts that the data is blocked while
     // the call to send the HID Report is made.
     gHidService->m_mediaManager->SendHidReport(device_object_path, rpt, len, report_id_flag);
-  } else {
-    ADK_LOG_WARNING(LOGTAG "No Hid App Registered. Can't Send Report");
   }
 }
+
+void HidService::conn_params_cb(const RawAddress &device_address, uint16_t interval,
+    uint16_t latency, uint16_t timeout, uint8_t hh_status) {
+  if (hh_status != BTHH_OK) {
+    return;
+  }
+  ADK_LOG_NOTICE(LOGTAG "%s -- conn_params_cb: bda %s interval %d latency %d timeout %d",
+      __func__, device_address.ToString().c_str(), interval, latency, timeout);
+
+  if (gHidService->m_mediaManager == nullptr) {
+    ADK_LOG_WARNING(LOGTAG "No Media Manager Registered. Can't Update Connection Parameters");
+    return;
+  }
+  std::string device_object_path;
+  if (getDeviceObjectPath(device_address, &device_object_path)) {
+    gHidService->m_mediaManager->UpdateConnectionParameters(device_object_path, interval, latency, timeout);
+  }
+}
+
+void HidService::cfg_mtu_cb(const RawAddress &device_address, uint16_t mtu, uint8_t hh_status) {
+  ADK_LOG_NOTICE(LOGTAG "%s -- bda %s mtu %d", __func__, device_address.ToString().c_str(), mtu);
+  if (hh_status != BTHH_OK) {
+    ADK_LOG_ERROR(LOGTAG "%s -- HH_Error: %d", __func__, hh_status);
+    return;
+  }
+  if (gHidService->m_mediaManager == nullptr) {
+    ADK_LOG_WARNING(LOGTAG "No Media Manager Registered. Can't Update MTU");
+    return;
+  }
+  std::string device_object_path;
+  if (getDeviceObjectPath(device_address, &device_object_path)) {
+    gHidService->m_mediaManager->UpdateMtu(device_object_path, mtu);
+  }
+}
+
+static bthh_vendor_callbacks_t sBtHhVendorCallbacks = {
+    sizeof(sBtHhVendorCallbacks),
+    HidService::raw_hid_data_cb,
+    HidService::cfg_mtu_cb,
+    HidService::conn_params_cb};
 
 void HidService::UpdateDeviceList(const bt_bdaddr_t &device_address, bool device_connected) {
   bool device_exists = false;
@@ -144,11 +175,53 @@ void HidService::UpdateDeviceList(const bt_bdaddr_t &device_address, bool device
   }
 }
 
-static bthh_vendor_callbacks_t sBtHhVendorCallbacks = {
-    sizeof(sBtHhVendorCallbacks),
-    HidService::raw_hid_data_cb,
-    nullptr,
-    nullptr};
+std::string HidService::EncodeReportData(const uint8_t *data, size_t data_size) {
+  std::stringstream data_hex_string_stream;
+  for (size_t i = 0; i < data_size; i++) {
+    data_hex_string_stream << std::hex << std::setw(2) << std::setfill('0') << int(data[i]);
+  }
+  return data_hex_string_stream.str();
+}
+
+bool HidService::getDeviceObjectPath(const RawAddress &device_address, std::string *device_object_path) {
+  if (gHidService == nullptr){
+    return false;
+  }
+  auto adapter = gHidService->getAdapter();
+  if (adapter == nullptr) {
+    ADK_LOG_WARNING(LOGTAG "Could not get Adapter object");
+    return false;
+  }
+  auto device_object = adapter->getDevice(device_address);
+  if (device_object == nullptr) {
+    ADK_LOG_WARNING(LOGTAG "Could not get Device object");
+    return false;
+  }
+  *device_object_path = device_object->getDeviceObjectPath();
+  return true;
+}
+
+bool HidService::getDeviceAddress(const std::string device_object_path, RawAddress *device_address) {
+  if (gHidService == nullptr){
+    return false;
+  }
+  if (device_object_path == "") {
+    return false;
+  }
+  auto adapter = gHidService->getAdapter();
+  if (adapter == nullptr) {
+    ADK_LOG_WARNING(LOGTAG "Could not get Adapter object");
+    return false;
+  }
+
+  auto device_ptr = adapter->getDeviceFromPath(device_object_path);
+  if (device_ptr == nullptr) {
+    ADK_LOG_WARNING(LOGTAG "Could not get Device object");
+    return false;
+  }
+  *device_address = device_ptr->getDeviceAddr();
+  return true;
+}
 
 HidService::HidService(Adapter *pAdapter)
     : ProfileService(pAdapter, LOCAL_UUID, REMOTE_UUID) {
@@ -235,6 +308,51 @@ bool HidService::disconnect(bt_bdaddr_t *devAddr) {
     }
   }
   return false;
+}
+
+void HidService::setMtu(std::string device_object_path, int mtu) {
+  ADK_LOG_NOTICE(LOGTAG "%s object_path:%s, mtu:%d", __func__, device_object_path.c_str(), mtu);
+  if (gHidService->m_mediaManager == nullptr) {
+    return;
+  }
+  RawAddress device_address;
+  if (getDeviceAddress(device_object_path, &device_address)) {
+    if (m_btHidVendorIF != nullptr) {
+      m_btHidVendorIF->configure_mtu(device_address, mtu);
+    }
+  }
+}
+
+void HidService::setConnectionParameters(std::string device_object_path, uint16_t interval, uint16_t latency, uint16_t timeout) {
+  ADK_LOG_NOTICE(LOGTAG "%s object_path:%s, interval:%d latency:%d timeout:%d", __func__, device_object_path.c_str(), interval, latency, timeout);
+  if (gHidService->m_mediaManager == nullptr) {
+    return;
+  }
+  RawAddress device_address;
+  if (getDeviceAddress(device_object_path, &device_address)) {
+    if (m_btHidVendorIF != nullptr) {
+      m_btHidVendorIF->conn_parameter_update(device_address, interval, interval, latency, timeout, 0, interval);
+    }
+  }
+}
+
+void HidService::sendOutputReport(std::string device_object_path, const uint8_t *report_data, size_t report_size) {
+  if (gHidService->m_mediaManager == nullptr) {
+    return;
+  }
+
+  RawAddress device_address;
+  if (getDeviceAddress(device_object_path, &device_address)) {
+    if (m_btHidVendorIF != nullptr) {
+      // Fluoride is expecting an ascii encoded hex decimal null terminated char array.
+      // This is because set_report, get_report_callback and set_data are a
+      // part of AOSP, which is maintained same between Android and LE platform.
+      std::string ascii_encoded_data = EncodeReportData(report_data, report_size);
+      // Create char array from std::string
+      std::vector<char> cstr(ascii_encoded_data.c_str(), ascii_encoded_data.c_str() + ascii_encoded_data.size() + 1);
+      m_btHidIF->set_report(&device_address, BTHH_OUTPUT_REPORT, cstr.data());
+    }
+  }
 }
 
 void HidService::ConfirmDevices() {

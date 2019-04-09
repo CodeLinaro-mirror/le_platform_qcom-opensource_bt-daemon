@@ -240,6 +240,8 @@ class Adapter {
   int32_t removeBond(bt_bdaddr_t *bdAddr);
 
   Device *getDevice(const bt_bdaddr_t &bdAddr);
+  Device *getDeviceFromPath(std::string device_object_path);
+
   const bt_interface_t *getBtInterface() { return m_btIF; };
   void probeDeviceServices(Device *);
   void onDeviceRemoval(Device *);

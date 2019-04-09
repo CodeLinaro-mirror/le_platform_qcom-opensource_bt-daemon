@@ -141,9 +141,15 @@ struct HidApp : MediaApp {
   uint16_t mtu;
   uint16_t latency;
   uint16_t interval;
+  uint16_t timeout;
 
   // Property Set Methods
   bool setDeviceConnected(bool status);
+  bool setMtu(uint16_t new_mtu);
+  bool setLatency(uint16_t new_latency);
+  bool setInterval(uint16_t new_interval);
+  bool setTimeout(uint16_t new_timeout);
+
 };
 
 enum MediaAppType{
@@ -209,9 +215,14 @@ class MediaManager {
   static void SendHidReport(const std::string &device_object_path, uint8_t* value, uint16_t report_size, bool report_id_flag);
   static bool setDeviceConnected(Device* device, bool status);
 
+  static void UpdateMtu(const std::string & device_object_path, uint16_t mtu);
+  static void UpdateConnectionParameters(const std::string &device_object_path, uint16_t interval, uint16_t latency, uint16_t timeout);
 
   static int sd_mediaAppRequestCompleted(sd_bus_message *, void *, sd_bus_error *);
   static int sd_mediaAppPropertiesChanged(sd_bus_message *, void *, sd_bus_error *);
+
+  static int sd_outputReport(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+
 
   static bool sendSetConfiguration(MediaEndPoint *, MediaEndPointCallBack,
                                    void *);
@@ -242,6 +253,7 @@ class MediaManager {
                                  sd_bus_error *ret_error);
   static int sd_unregisterMediaApp(sd_bus_message *m, void *userdata,
                                    sd_bus_error *ret_error);
+
 
   // Returns true if processing of set configuration is successful, otherwise
   // false

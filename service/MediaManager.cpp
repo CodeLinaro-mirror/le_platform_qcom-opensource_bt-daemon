@@ -1855,6 +1855,15 @@ MediaApp *MediaManager::mediaAppCreate(const char *sender, const char *path, con
            sd_mediaAppPropertiesChanged,
            nullptr);
 
+  std::string report_properties_match = "type='signal',"
+           "sender='" + app->sender + "',"
+           "interface='"+HID_APP_INTERFACE+"'";
+
+  res = sd_bus_add_match(g_sdbus, nullptr,
+           report_properties_match.c_str(),
+           sd_outputReport,
+           nullptr);
+
   // Add player to the media manager object database
   pMediaManagerObj->m_MediaAppList.insert(app);
 
@@ -1865,6 +1874,8 @@ MediaApp *MediaManager::mediaAppCreate(const char *sender, const char *path, con
 
 bool MediaManager::setHidAppContents(HidApp *hid_app, const PropertiesList &properties_list)
 {
+  bool connection_parameters_updated = false;
+  bool mtu_updated = false;
   ADK_LOG_DEBUG(LOGTAG "%s", __func__);
   for (auto property:properties_list)
   {
@@ -1878,20 +1889,53 @@ bool MediaManager::setHidAppContents(HidApp *hid_app, const PropertiesList &prop
     }
     else if (property_name == "Interval")
     {
-      hid_app->interval = property.second.value.type_uint16;
+      if (hid_app->interval != property.second.value.type_uint16){
+        hid_app->interval = property.second.value.type_uint16;
+        connection_parameters_updated = true;
+      }
     }
     else if (property_name == "Latency")
     {
-      hid_app->latency = property.second.value.type_uint16;
+      if (hid_app->latency != property.second.value.type_uint16){
+        hid_app->latency = property.second.value.type_uint16;
+        connection_parameters_updated = true;
+      }
+    }
+    else if (property_name == "Timeout")
+    {
+      if (hid_app->timeout != property.second.value.type_uint16){
+        hid_app->timeout = property.second.value.type_uint16;
+        connection_parameters_updated = true;
+      }
     }
     else if (property_name == "MTU")
     {
-      hid_app->mtu = property.second.value.type_uint16;
+      if (hid_app->mtu != property.second.value.type_uint16){
+        hid_app->mtu = property.second.value.type_uint16;
+        mtu_updated = true;
+      }
     }
     else if (property_name == "Device")
     {
       hid_app->device = property.second.value.type_object_path;
     }
+  }
+  // If the connection parameters were updated call the update method on the
+  // connected HID service
+  if (g_MediaManager==nullptr){
+    return false;
+  }
+  if (g_MediaManager->m_hidService==nullptr){
+    return false;
+  }
+  if (connection_parameters_updated){
+    g_MediaManager->m_hidService->setConnectionParameters(hid_app->device,
+                                                             hid_app->interval,
+                                                             hid_app->latency,
+                                                             hid_app->timeout);
+  }
+  if (mtu_updated){
+    g_MediaManager->m_hidService->setMtu(hid_app->device,hid_app->mtu);
   }
 }
 
@@ -2042,6 +2086,40 @@ int MediaManager::sd_mediaAppPropertiesChanged(sd_bus_message *m,
   return 1;
 }
 
+int MediaManager::sd_outputReport(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+{
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+
+  if (!sd_bus_message_is_signal(m,
+                                HID_APP_INTERFACE,
+                                "OutputReport")) {
+    ADK_LOG_ERROR(LOGTAG "-- this is not a Output Report signal\n");
+    return 0;
+  }
+
+  const char *sender = sd_bus_message_get_sender(m);
+  const char *path = sd_bus_message_get_path(m);
+  MediaApp *media_app = mediaFindApp(sender, path);
+
+  if (!media_app) {
+    ADK_LOG_NOTICE(LOGTAG "Media App for %s (%s) does not exists\n", path, sender);
+    return bt_error_does_not_exist(ret_error);
+  } else {
+    const uint8_t * report_data;
+    size_t report_size;
+
+    int res = sd_bus_message_read_array(m, SD_BUS_TYPE_BYTE, (const void **)&report_data, &report_size);
+    if (res < 0) {
+      return bt_error_invalid_args(ret_error);
+    }
+    if (getMediaAppTypeFromUuid(media_app->uuid) == MediaAppType::HID_APP &&
+        media_app->device.length()!=0){
+        g_MediaManager->m_hidService->sendOutputReport(media_app->device,report_data,report_size);
+    }
+  }
+}
+
+
 void MediaManager::removeMediaApp(MediaApp *app) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // Remove this player from MediaManager database
@@ -2110,11 +2188,48 @@ bool MediaManager::setDeviceConnected(Device *device, bool status)
         hid_app->setDevicePath(device->getDeviceObjectPath());
         // Update the device status
         hid_app->setDeviceConnected(status);
+        g_MediaManager->m_hidService->setMtu(hid_app->device,hid_app->mtu);
+        g_MediaManager->m_hidService->setConnectionParameters(hid_app->device,hid_app->interval,hid_app->latency,hid_app->timeout);
         break;
       }
     }
   }
   return true;
+}
+
+void MediaManager::UpdateMtu(const std::string &device_object_path, uint16_t mtu)
+{
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
+
+  for (auto media_app: g_MediaManager->m_MediaAppList){
+    if (getMediaAppTypeFromUuid(media_app->uuid)!=MediaAppType::HID_APP){
+      continue;
+    }
+    auto hid_app = static_cast<HidApp*>(media_app);
+    if (hid_app->device != device_object_path){
+      continue;
+    }
+    hid_app->setMtu(mtu);
+    break;
+  }
+}
+
+void MediaManager::UpdateConnectionParameters(const std::string &device_object_path, uint16_t interval, uint16_t latency, uint16_t timeout)
+{
+  ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
+  for (auto media_app: g_MediaManager->m_MediaAppList){
+    if (getMediaAppTypeFromUuid(media_app->uuid)!=MediaAppType::HID_APP){
+      continue;
+    }
+    auto hid_app = static_cast<HidApp*>(media_app);
+    if (hid_app->device != device_object_path){
+      continue;
+    }
+    hid_app->setInterval(interval);
+    hid_app->setLatency(latency);
+    hid_app->setTimeout(timeout);
+    break;
+  }
 }
 
 int MediaManager::sd_mediaAppExit(sd_bus_track *track, void *userdata) {
@@ -2292,6 +2407,126 @@ bool HidApp::setDeviceConnected(bool status)
       "DeviceConnected",
       "b",
       status
+      );
+
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+    return_status = false;
+  }
+  return return_status;
+}
+
+bool HidApp::setMtu(uint16_t new_mtu)
+{
+  ADK_LOG_DEBUG(LOGTAG " --%s (%d)\n", __func__, new_mtu);
+  mtu = new_mtu;
+  int r;
+  bool return_status = true;
+  // Update the DeviceConnected property
+  r = sd_bus_call_method_async(
+      g_sdbus,
+      nullptr,
+      sender.c_str(),
+      path.c_str(),
+      SD_BUS_PROPERTY_INTERFACE,
+      "Set",
+      MediaManager::sd_mediaAppRequestCompleted,
+      nullptr,
+      "ssv",
+      HID_APP_INTERFACE,
+      "MTU",
+      "q",
+      new_mtu
+      );
+
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+    return_status = false;
+  }
+  return return_status;
+}
+
+bool HidApp::setLatency(uint16_t new_latency)
+{
+  ADK_LOG_DEBUG(LOGTAG " --%s (%d)\n", __func__, new_latency);
+  latency = new_latency;
+  int r;
+  bool return_status = true;
+  // Update the DeviceConnected property
+  r = sd_bus_call_method_async(
+      g_sdbus,
+      nullptr,
+      sender.c_str(),
+      path.c_str(),
+      SD_BUS_PROPERTY_INTERFACE,
+      "Set",
+      MediaManager::sd_mediaAppRequestCompleted,
+      nullptr,
+      "ssv",
+      HID_APP_INTERFACE,
+      "Latency",
+      "q",
+      new_latency
+      );
+
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+    return_status = false;
+  }
+  return return_status;
+}
+
+bool HidApp::setInterval(uint16_t new_interval)
+{
+  ADK_LOG_DEBUG(LOGTAG " --%s (%d)\n", __func__, new_interval);
+  interval = new_interval;
+  int r;
+  bool return_status = true;
+  // Update the DeviceConnected property
+  r = sd_bus_call_method_async(
+      g_sdbus,
+      nullptr,
+      sender.c_str(),
+      path.c_str(),
+      SD_BUS_PROPERTY_INTERFACE,
+      "Set",
+      MediaManager::sd_mediaAppRequestCompleted,
+      nullptr,
+      "ssv",
+      HID_APP_INTERFACE,
+      "Interval",
+      "q",
+      new_interval
+      );
+
+  if (r < 0) {
+    ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+    return_status = false;
+  }
+  return return_status;
+}
+
+bool HidApp::setTimeout(uint16_t new_timeout)
+{
+  ADK_LOG_DEBUG(LOGTAG " --%s (%d)\n", __func__, new_timeout);
+  timeout = new_timeout;
+  int r;
+  bool return_status = true;
+  // Update the DeviceConnected property
+  r = sd_bus_call_method_async(
+      g_sdbus,
+      nullptr,
+      sender.c_str(),
+      path.c_str(),
+      SD_BUS_PROPERTY_INTERFACE,
+      "Set",
+      MediaManager::sd_mediaAppRequestCompleted,
+      nullptr,
+      "ssv",
+      HID_APP_INTERFACE,
+      "Timeout",
+      "q",
+      new_timeout
       );
 
   if (r < 0) {
