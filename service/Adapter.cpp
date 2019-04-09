@@ -482,6 +482,16 @@ Device *Adapter::getDevice(const bt_bdaddr_t &bdAddr) {
   return (iter != m_devices.end()) ? iter->second : nullptr;
 }
 
+Device *Adapter::getDeviceFromPath(std::string device_object_path)
+{
+  for (const auto &entry: m_devices) {
+    if (entry.second->getDeviceObjectPath() == device_object_path){
+      return entry.second;
+    }
+  }
+  return nullptr;
+}
+
 void Adapter::deviceFoundCb(int numProperties, bt_property_t *properties) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   struct CallbackData {
