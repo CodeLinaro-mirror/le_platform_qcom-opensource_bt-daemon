@@ -132,7 +132,7 @@ struct MediaApp {
   bool setDevicePath(std::string device_path);
 };
 
-// Implements a client of the com.qualcomm.HOGP1 interface
+// Implements a client of the com.qualcomm.qti.HOGP1 interface
 struct HidApp : MediaApp {
   // Methods
   void SendReport(uint8_t* value, uint16_t report_size, bool report_id_flag);
