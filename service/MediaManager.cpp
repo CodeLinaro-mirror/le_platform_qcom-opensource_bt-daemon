@@ -44,7 +44,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define MEDIA_INTERFACE "org.bluez.Media1"
 #define MEDIA_ENDPOINT_INTERFACE "org.bluez.MediaEndpoint1"
 #define MEDIA_MPRIS_PLAYER_INTERFACE "org.mpris.MediaPlayer2.Player"
-#define HID_APP_INTERFACE "com.qualcomm.HOGP1"
+#define HID_APP_INTERFACE "com.qualcomm.qti.HOGP1"
 #define ADAPTER_PATH "/org/bluez/hci0"
 
 #define SD_BUS_PROPERTY_INTERFACE "org.freedesktop.DBus.Properties"
