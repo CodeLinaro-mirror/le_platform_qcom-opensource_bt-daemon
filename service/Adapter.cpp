@@ -1095,7 +1095,7 @@ int Adapter::sd_setAFHMap(sd_bus_message *m, void *userdata,
   if (status) {
     pAdapter->m_btVendorInterface->hci_cmd_send(VSC_OCF, final_afhMap, MAP_SIZE);
   }
-  return(1);
+  return sd_bus_reply_method_return(m, nullptr);
 }
 
 int Adapter::sd_removeDevice(sd_bus_message *m, void *userdata,
@@ -1132,9 +1132,7 @@ int Adapter::sd_removeDevice(sd_bus_message *m, void *userdata,
   } else {
     pDev->setRemoveDeviceReqTimer(m);
   }
-  // sd_bus seems to expect 1 to indicate success,
-  // (note that 0 causes org.freedesktop.DBus.Error.UnknownMethodDBUS)
-  return 1;
+  return sd_bus_reply_method_return(m, nullptr);
 }
 
 int Adapter::sd_setDiscoveryFilter(sd_bus_message *m, void *userdata,
