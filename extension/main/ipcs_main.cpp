@@ -19,7 +19,8 @@
 #define GATT_LOGD ADK_LOG_DEBUG
 #endif
 
-#define LOGTAG "Daemon-IPC"
+#define LOG_TAG "btdaemon"         	// Logcat TAG
+#define LOGTAG "Daemon-IPC"			// Log prefix
 
 class IpcsHalMain {
 
