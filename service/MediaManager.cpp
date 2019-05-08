@@ -32,6 +32,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <sstream>
 #include <string>
 #include <vector>
+#include <cmath>
 
 #include "A2dpSinkService.hpp"
 #include "A2dpSourceService.hpp"
@@ -50,6 +51,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define SD_BUS_PROPERTY_INTERFACE "org.freedesktop.DBus.Properties"
 
 #define REQUEST_TIMEOUT (3 * 1000) /* 3 seconds */
+
+// The difference between two floating point numbers below which they
+// are considered equal.
+#define ACCEPTABLE_DIFFERENCE 0.001
 
 struct MediaEndPointRequest;
 
@@ -1672,6 +1677,63 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       if (res < 0) {
         return bt_error_failed(ret_error);
       }
+    } else if (strcasecmp(key, "Rate") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_DOUBLE));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_DOUBLE, &doubleproperty);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->rate = doubleproperty;
+      ADK_LOG_NOTICE(LOGTAG "%f\n", mpris->rate);
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "MinimumRate") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_DOUBLE));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_DOUBLE, &doubleproperty);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->minimumRate = doubleproperty;
+      ADK_LOG_NOTICE(LOGTAG "%f\n", mpris->minimumRate);
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "MaximumRate") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_DOUBLE));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_DOUBLE, &doubleproperty);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->maximumRate = doubleproperty;
+      ADK_LOG_NOTICE(LOGTAG "%f\n", mpris->maximumRate);
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
     } else {
       res = sd_bus_message_skip(m, TYPE_TO_STR(SD_BUS_TYPE_VARIANT));
       if (res < 0) {
@@ -2320,6 +2382,136 @@ void MediaMPRISPlayer::Previous() {
       ADK_LOG_NOTICE(LOGTAG "Could not call Previous: %d - %s\n", -res,
                      strerror(-res));
     }
+  }
+}
+
+void MediaMPRISPlayer::Rewind() {
+  ADK_LOG_NOTICE(LOGTAG "%s in sender %s in path %s \n", __func__,
+                 sender.c_str(), path.c_str());
+  if (canControl && sd_watch) {
+    // Check if the rate is equal to the minimum rate by checking if the
+    // difference is less than a small number (ACCEPTABLE_DIFFERENCE).
+    // If so then don't send an update
+    if (fabs(rate - minimumRate)<ACCEPTABLE_DIFFERENCE) {
+      return;
+    }
+    // Create a new variable so that stored rate is not modified. This will only
+    // be modified when a property changed notification is received in response
+    // to this property set.
+    double send_rate = rate;
+    // increment the rewind rate.
+    if (send_rate >= 1.0){
+      send_rate = -1.0;
+    } else {
+      send_rate -= 1.0;
+    }
+
+    // if the rate is now less than the minimum then set to minimum
+    if (send_rate < minimumRate) {
+      send_rate = minimumRate;
+    }
+
+    int r = sd_bus_call_method_async(
+        g_sdbus,
+        nullptr,
+        sender.c_str(),
+        path.c_str(),
+        SD_BUS_PROPERTY_INTERFACE,
+        "Set",
+        MediaManager::sd_playerRequestCompleted,
+        nullptr,
+        "ssv",
+        MEDIA_MPRIS_PLAYER_INTERFACE,
+        "Rate",
+        "d",
+        send_rate
+        );
+    if (r < 0) {
+      ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+    }
+  }
+}
+
+void MediaMPRISPlayer::Fastforward() {
+  ADK_LOG_NOTICE(LOGTAG "%s in sender %s in path %s \n", __func__,
+                 sender.c_str(), path.c_str());
+  if (canControl && sd_watch                   ) {
+    // Check if the rate is equal to the maximum rate by checking if the
+    // difference is less than a small number (ACCEPTABLE_DIFFERENCE).
+    // If so then don't send an update
+    if (fabs(rate - maximumRate)<ACCEPTABLE_DIFFERENCE) {
+      return;
+    }
+    // Create a new variable so that stored rate is not modified. This will only
+    // be modified when a property changed notification is received in response
+    // to this property set.
+    double send_rate = rate;
+    // increment the fast forward rate.
+    if (send_rate <= 1.0){
+      send_rate =  2.0;
+    } else {
+      send_rate += 1.0;
+    }
+
+    // if the rate is now more that the maximum then set to maximum
+    if (send_rate > maximumRate) {
+      send_rate = maximumRate;
+    }
+
+    int r = sd_bus_call_method_async(
+          g_sdbus,
+          nullptr,
+          sender.c_str(),
+          path.c_str(),
+          SD_BUS_PROPERTY_INTERFACE,
+          "Set",
+          MediaManager::sd_playerRequestCompleted,
+          nullptr,
+          "ssv",
+          MEDIA_MPRIS_PLAYER_INTERFACE,
+          "Rate",
+          "d",
+          send_rate
+          );
+
+      if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+      }
+  }
+}
+
+void MediaMPRISPlayer::Resume()
+{
+  ADK_LOG_NOTICE(LOGTAG "%s in sender %s in path %s \n", __func__,
+                 sender.c_str(), path.c_str());
+
+  // Check if the rate is already equal to 1.0 by checking if the
+  // difference is less than a small number (ACCEPTABLE_DIFFERENCE).
+  // If so then don't send an update
+  if (fabs(rate - 1.0)<ACCEPTABLE_DIFFERENCE) {
+    return;
+  }
+  // Reset play rate to 1.0
+  if (canControl && sd_watch) {
+    int r = sd_bus_call_method_async(
+          g_sdbus,
+          nullptr,
+          sender.c_str(),
+          path.c_str(),
+          SD_BUS_PROPERTY_INTERFACE,
+          "Set",
+          MediaManager::sd_playerRequestCompleted,
+          nullptr,
+          "ssv",
+          MEDIA_MPRIS_PLAYER_INTERFACE,
+          "Rate",
+          "d",
+          1.0
+          );
+
+      if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+      }
   }
 }
 

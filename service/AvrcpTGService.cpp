@@ -229,11 +229,14 @@ void AvrcpTGService::avrcpTgPassthroughCmdCb(int id, int keyState,
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_VOL_DOWN\n");
       } else if (id == CMD_ID_PLAY) {
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_PLAY\n");
+        gAvrcpTGService->m_mprisPlayer->Resume();
         gAvrcpTGService->m_mprisPlayer->Play();
       } else if (id == CMD_ID_STOP) {
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_STOP\n");
+        gAvrcpTGService->m_mprisPlayer->Resume();
         gAvrcpTGService->m_mprisPlayer->Stop();
       } else if (id == CMD_ID_PAUSE) {
+        gAvrcpTGService->m_mprisPlayer->Resume();
         gAvrcpTGService->m_mprisPlayer->Pause();
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_PAUSE\n");
       } else if (id == CMD_ID_REWIND) {
@@ -242,10 +245,21 @@ void AvrcpTGService::avrcpTgPassthroughCmdCb(int id, int keyState,
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_FF\n");
       } else if (id == CMD_ID_FORWARD) {
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_FORWARD\n");
+        gAvrcpTGService->m_mprisPlayer->Resume();
         gAvrcpTGService->m_mprisPlayer->Next();
       } else if (id == CMD_ID_BACKWARD) {
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_BACKWARD\n");
+        gAvrcpTGService->m_mprisPlayer->Resume();
         gAvrcpTGService->m_mprisPlayer->Previous();
+      }
+    }
+    if ((gAvrcpTGService->m_mprisPlayer) && (data->keyState == KEY_PRESSED)) {
+      if (id == CMD_ID_REWIND) {
+        gAvrcpTGService->m_mprisPlayer->Rewind();
+        ADK_LOG_DEBUG(LOGTAG "CMD_ID_REWIND\n");
+      } else if (id == CMD_ID_FF) {
+        gAvrcpTGService->m_mprisPlayer->Fastforward();
+        ADK_LOG_DEBUG(LOGTAG "CMD_ID_FF\n");
       }
     }
   });
