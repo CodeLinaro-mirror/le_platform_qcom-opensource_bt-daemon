@@ -97,6 +97,10 @@ struct MediaMPRISPlayer {
   void Pause();
   void Stop();
   void Play();
+  void Rewind();
+  void Fastforward();
+
+  void Resume();
 
   // Signals
   void Seeked(int x);
@@ -107,6 +111,10 @@ struct MediaMPRISPlayer {
   bool canGoNext;
   bool canGoPrevious;
   bool canControl;
+
+  double rate;
+  double minimumRate;
+  double maximumRate;
 
   uint32_t volume; // TODO: is this the correct type, double?
 
