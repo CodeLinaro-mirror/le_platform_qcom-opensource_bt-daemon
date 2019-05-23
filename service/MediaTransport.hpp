@@ -60,6 +60,8 @@ class MediaTransport {
 
   // Emit remote device Volume changes in DBUS transport interface
   void volumeChanged();
+  // Emit remote device Volume changes in DBUS transport interface
+  void mutedChanged();
   // Emit Absvolumesupport property changes in DBUS transport interface
   void absVolumeSupportChanged();
 
@@ -116,8 +118,15 @@ class MediaTransport {
   static int sd_get_volume(sd_bus *bus, const char *path, const char *interface,
                            const char *property, sd_bus_message *reply,
                            void *userdata, sd_bus_error *ret_error);
+  static int sd_get_muted(sd_bus *bus, const char *path, const char *interface,
+                           const char *property, sd_bus_message *reply,
+                           void *userdata, sd_bus_error *ret_error);
   // RPC Property setters
   static int sd_set_volume(sd_bus *bus, const char *path, const char *interface,
+                           const char *property, sd_bus_message *value,
+                           void *userdata, sd_bus_error *ret_error);
+
+  static int sd_set_muted(sd_bus *bus, const char *path, const char *interface,
                            const char *property, sd_bus_message *value,
                            void *userdata, sd_bus_error *ret_error);
 
