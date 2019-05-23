@@ -114,6 +114,18 @@ void MediaTransport::volumeChanged() {
   }
 }
 
+void MediaTransport::mutedChanged() {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  int res = sd_bus_emit_properties_changed(
+      g_sdbus, m_path.c_str(), MEDIA_TRANSPORT_INTERFACE, "Muted", nullptr);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", m_path.c_str(), -res,
+                  strerror(-res));
+    return;
+  }
+}
+
+
 void MediaTransport::absVolumeSupportChanged() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   int res = sd_bus_emit_properties_changed(
@@ -274,6 +286,36 @@ int MediaTransport::sd_set_volume(sd_bus *bus, const char *path,
 }
 
 
+int MediaTransport::sd_get_muted(sd_bus *bus, const char *path,
+                                  const char *interface, const char *property,
+                                  sd_bus_message *reply, void *userdata,
+                                  sd_bus_error *ret_error) {
+  MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
+  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+                               pTransport->m_device->getMuted());
+}
+
+int MediaTransport::sd_set_muted(sd_bus *bus, const char *path,
+                                  const char *interface, const char *property,
+                                  sd_bus_message *value, void *userdata,
+                                  sd_bus_error *ret_error) {
+  MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
+  int muted;
+  int res = sd_bus_message_read_basic(value, SD_BUS_TYPE_BOOLEAN, &muted);
+  if (res < 0) {
+    return bt_error_invalid_args(ret_error);
+  }
+  pTransport->m_device->setMutedFromPlayer((bool)muted);
+
+  res = sd_bus_emit_properties_changed(bus, path, interface, property, nullptr);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG " Emit failed (%s - %s - %s): %d - %s\n", path,
+                  interface, property, -res, strerror(-res));
+  }
+  return 0;
+}
+
+
 bool MediaTransport::mediaTransportInit(const btav_codec_config_t &codec_config) {
   ADK_LOG_NOTICE(LOGTAG "%s Codec: %s\n", __func__,
       MediaManager::getCodecInfoString(getCodec(), codec_config).c_str());
@@ -313,7 +355,9 @@ bool MediaTransport::mediaTransportInit(const btav_codec_config_t &codec_config)
       SD_BUS_WRITABLE_PROPERTY("Volume", "q", MediaTransport::sd_get_volume,
                                MediaTransport::sd_set_volume, 0,
                                SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-
+      SD_BUS_WRITABLE_PROPERTY("Muted", "b", MediaTransport::sd_get_muted,
+                               MediaTransport::sd_set_muted, 0,
+                               SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_VTABLE_END};
 
   int res = sd_bus_add_object_vtable(g_sdbus, &m_sdbusSlot, m_path.c_str(),

@@ -221,6 +221,13 @@ void AvrcpTGService::avrcpTgPassthroughCmdCb(int id, int keyState,
     // TODO: need check on bdAddr ??
     int id = data->id;
 
+    if ((id == CMD_ID_MUTED) && (data->keyState == KEY_RELEASED)) {
+      const auto iter = gAvrcpTGService->m_AvrcpDevices.find(data->bdAddr);
+      if (iter != gAvrcpTGService->m_AvrcpDevices.end()) {
+        iter->second->setMutedFromBt();
+      }
+      return;
+    }
     // Send Command on Key released only
     if ((gAvrcpTGService->m_mprisPlayer) && (data->keyState == KEY_RELEASED)) {
       if (id == CMD_ID_VOL_UP) {
