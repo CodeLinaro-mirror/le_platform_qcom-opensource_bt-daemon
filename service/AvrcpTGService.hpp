@@ -55,6 +55,13 @@ class AvrcpTGService final : public AvrcpProfileService {
   void disableService();
   bool setVolume(uint8_t volume);
 
+  bool setDeviceMetadata(const Metadata &metadata);
+
+  void setCurrentTrackId(long track_id){mCurrentTrackID = track_id; }
+  void setTrackChangeNotiType(btrc_notification_type_t notification_type){mTrackChangeNotiType = notification_type; }
+  long getCurrentTrackId() const { return mCurrentTrackID;}
+  btrc_notification_type_t getTrackChangeNotiType() const { return mTrackChangeNotiType;}
+
   void registerMPRISPlayer(MediaMPRISPlayer *player) { m_mprisPlayer = player; }
   void unregisterMPRISPlayer(MediaMPRISPlayer *player) { m_mprisPlayer = nullptr; }
 
@@ -100,13 +107,21 @@ class AvrcpTGService final : public AvrcpProfileService {
   static void avrcpTgConnectionStateCb(bool state, bt_bdaddr_t *bd_addr);
 
 private:
+  static const long NO_TRACK_SELECTED = -1L;
+  static const long TRACK_IS_SELECTED = 0L;
+
   void deviceConnectedHandler(const bt_bdaddr_t &bdAddr);
   void deviceDisconnectedHandler(const bt_bdaddr_t &bdAddr);
   void avrcpTgRcfeaturesHandler(const bt_bdaddr_t &bdAddr,
                                 btrc_remote_features_t features);
+  static bool CopyAttribute(uint8_t* attribute_value_array, const std::string &attribute);
+  bool sendTrackChangedNotification(long track_id);
 
 private:
   static AvrcpTGService *gAvrcpTGService;
+
+  long mCurrentTrackID;
+  btrc_notification_type_t mTrackChangeNotiType;
 
   const btrc_interface_t *m_btAvrcpIF;
   const btrc_vendor_interface_t *m_btAvrcpVendorIF;

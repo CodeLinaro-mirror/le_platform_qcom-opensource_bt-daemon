@@ -283,6 +283,15 @@ class MediaManager {
   static bool getCodecConfigFromCapabilities(
       uint8_t codec, const uint8_t *capabilities, size_t size,
       btav_codec_configuration_t &config);
+
+  private:
+  static bool getStringFromMessage(sd_bus_message *sd_bus_message_ptr, std::string *return_string);
+  static bool getObjectStringFromMessage(sd_bus_message *sd_bus_message_ptr, std::string *return_string);
+  static bool getInt64FromMessage(sd_bus_message *sd_bus_message_ptr, int64_t *return_int);
+  static bool getInt32FromMessage(sd_bus_message *sd_bus_message_ptr, int32_t *return_int);
+
+  static bool getStringArrayFromMessage(sd_bus_message *sd_bus_message_ptr, std::vector<std::string> *return_string_vector);
+
 };
 
 #endif  // MEDIA_MANAGER_HPP

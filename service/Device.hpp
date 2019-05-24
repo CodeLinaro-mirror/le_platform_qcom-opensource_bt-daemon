@@ -130,11 +130,15 @@ struct Metadata {
   uint32_t trackNum = UINT32_MAX;
   uint32_t trackCount = UINT32_MAX;
 
+  std::string currentTrackId;
+  std::vector<std::string> tracklist_map;
+
   bool operator==(const Metadata &rhs) const {
     return ((title == rhs.title) && (album == rhs.album) &&
             (artist == rhs.artist) && (genre == rhs.genre) &&
             (duration == rhs.duration) && (trackNum == rhs.trackNum) &&
-            (trackCount == rhs.trackCount));
+            (trackCount == rhs.trackCount) && (currentTrackId == rhs.currentTrackId) &&
+            (tracklist_map == rhs.tracklist_map));
   }
 };
 
