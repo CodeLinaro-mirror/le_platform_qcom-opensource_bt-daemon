@@ -228,6 +228,12 @@ void AvrcpTGService::avrcpTgPassthroughCmdCb(int id, int keyState,
       }
       return;
     }
+
+    if ((id == CMD_ID_POWER) && (data->keyState == KEY_RELEASED)) {
+      ADK_LOG_DEBUG(LOGTAG "CMD_ID_POWER\n");
+      return;
+    }
+
     // Send Command on Key released only
     if ((gAvrcpTGService->m_mprisPlayer) && (data->keyState == KEY_RELEASED)) {
       if (id == CMD_ID_VOL_UP) {
