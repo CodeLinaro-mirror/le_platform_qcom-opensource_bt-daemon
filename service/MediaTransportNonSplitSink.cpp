@@ -81,7 +81,7 @@ void MediaTransportNonSplitSink::doStartMediaTransport() {
 int MediaTransportNonSplitSink::doSetDelay(sd_bus *bus, const char *path,
                                            const char *interface, const char *property,
                                            sd_bus_message *value, sd_bus_error *ret_error) {
-  if (getTransportState() == State::kActive) {
+  if (getTransportState() != State::kActive) {
     return bt_error_not_available(ret_error);
   }
 
