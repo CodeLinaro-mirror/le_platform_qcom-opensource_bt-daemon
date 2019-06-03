@@ -138,7 +138,7 @@ static bluetooth::Uuid btAppUuid2bluetoothUuid(btapp::Uuid uuid) {
  * BTA client callbacks
  */
 
-sd_bus *g_sdbus_call = nullptr;
+static sd_bus *g_sdbus_call = nullptr;
 
 static bool open_sdbus_call()  {
   int rtn;
