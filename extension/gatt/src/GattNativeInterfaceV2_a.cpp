@@ -16,24 +16,33 @@
  * limitations under the License.
  */
 
-#include "GattNativeInterfaceV2_a.hpp"
 #include <hardware/bt_gatt.h>
 #include <hardware/bt_gatt_types.h>
 #include <hardware/bluetooth.h>
 #include <base/bind.h>
-
 #include <iostream>
 #include <algorithm>
 #include <iterator>
 #include <sstream>
-
+#include <memory>
 #include "Sdbus.hpp"
+#include "GattNativeInterfaceV2_a.hpp"
 
-#if defined(ALOGE)        // log output path : adb logcat
-#define GATT_LOGE ALOGE
-#define GATT_LOGW ALOGW
-#define GATT_LOGI ALOGI
-#define GATT_LOGD ALOGD
+
+
+#if 0 // defined(ALOGE)        // 
+static int _priority = 4;
+#define GATT_LOG(_priority, _fmt, ...)                              \
+  do {                                                             \
+    if (_priority <= 3) {                              \
+      fprintf(stdout, "<%d>" _fmt "\n", _priority, ##__VA_ARGS__); \
+    }                                                              \
+  } while (0)
+
+#define GATT_LOGE(_fmt,...) GATT_LOG(0,, _fmt, ##__VA_ARGS__);
+#define GATT_LOGW(_fmt,...) GATT_LOG(1,, _fmt, ##__VA_ARGS__);
+#define GATT_LOGI(_fmt,...) GATT_LOG(2,, _fmt, ##__VA_ARGS__);
+#define GATT_LOGD(_fmt,...) GATT_LOG(3,, _fmt, ##__VA_ARGS__);
 #else                     // log output path : stdout or jounald
 #define GATT_LOGE ADK_LOG_ERROR
 #define GATT_LOGW ADK_LOG_WARNING
@@ -43,64 +52,66 @@
 
 namespace gatt {
 
-#define LOGTAG "GattNativeInterfaceV2a"
+#define LOG_TAG "btdaemon_gatt"         // Logcat TAG
+#define LOGTAG "GattNativeInterfaceV2a" // Log prefix
 
 #define LOG_NDEBUG 0
 
-#define GATTIF_NAME           "com.qualcomm.bt"
-#define GATT_DBUS_INTERFACE   "com.qualcomm.bt.gatt"
-static char const *sObjPath = "/com/qualcomm/bt/gatt";  // Object path of D-Bus interface
+#define DBUS_SVC_NAME   "com.qualcomm.qti.adk.btipc.daemon"
+#define DBUS_IF_NAME    "com.qualcomm.qti.adk.btipc.daemon.gatt"
+#define DBUS_OBJ_PATH   "/com/qualcomm/qti/adk/btipc/daemon/gatt"  // Object path of D-Bus interface
 
-#define GATT_BTAPP_SERVICE    "com.qualcomm.qti.adk.sample"                /* service to contact */
-#define GATT_BTAPP_OBJ_PATH   "/com/qualcomm/qti/adk/sample/dbus_message"  /* object path */
-#define GATT_BTAPP_INTERFACE  "com.qualcomm.qti.adk.sample.dbus_message"   /* interface name */
+#define DBUS_SVC_NAME_SENDER  "com.qualcomm.qti.adk.btipc.daemon.sender"
 
-#define CHECK_GATT_IF(msg)  \
-  if (!sGattIf) { \
+#define GATT_BTAPP_SERVICE    "com.qualcomm.qti.adk.btipc.app"            /* service to contact */
+#define GATT_BTAPP_INTERFACE  "com.qualcomm.qti.adk.btipc.app.gatt"       /* interface name */
+#define GATT_BTAPP_OBJ_PATH   "/com/qualcomm/qti/adk/btipc/app/gatt"      /* object path */
+
+#define CHECK_GATT_IF(msg)                                        \
+  if (!sGattIf) {                                                 \
     GATT_LOGE(LOGTAG "::%s : Gatt Interface is NULL.", __func__); \
-    return sd_bus_reply_method_return(msg, nullptr); \
+    return sd_bus_reply_method_return(msg, nullptr);              \
   }
   
-#define WRITE_SDBUS_ARRAY_FROM_VECTOR( m, datatype, sdbus_type, vect_name )  { \
-  int res; \
-  res = sd_bus_message_open_container(m, SD_BUS_TYPE_ARRAY, TYPE_TO_STR(sdbus_type));  \
-  if( res < 0 ) { \
-    GATT_LOGE(LOGTAG "::%s Failed to open containner: %d - %s", __func__, -res, strerror(-res)); \
-    goto finish;  \
-  } \
+#define WRITE_SDBUS_ARRAY_FROM_VECTOR( m, datatype, sdbus_type, vect_name )  {                    \
+  int res;                                                                                        \
+  res = sd_bus_message_open_container(m, SD_BUS_TYPE_ARRAY, TYPE_TO_STR(sdbus_type));             \
+  if( res < 0 ) {                                                                                 \
+    GATT_LOGE(LOGTAG "::%s Failed to open containner: %d - %s", __func__, -res, strerror(-res));  \
+    goto finish;                                                                                  \
+  }                                                                                               \
   \
-  for(const auto it : vect_name)  { \
-      res = sd_bus_message_append_basic(m, sdbus_type, &it); \
-      if( res < 0 ) break;  \
-      GATT_LOGD(LOGTAG "%s Write data to sdbus array : %d", __func__, it);  \
-  } \
-  sd_bus_message_close_container(m); \
+  for(const auto it : vect_name)  {                                                               \
+      res = sd_bus_message_append_basic(m, sdbus_type, &it);                                      \
+      if( res < 0 ) break;                                                                        \
+  }                                                                                               \
+  sd_bus_message_close_container(m);                                                              \
 }
 
-#define READ_SDBUS_ARRAY_TO_VECTOR( m, datatype, sdbus_type, vect_name )  { \
-  int res; \
-  res = sd_bus_message_enter_container(m, SD_BUS_TYPE_ARRAY, TYPE_TO_STR(sdbus_type));  \
-  if( res < 0 ) { \
+#define READ_SDBUS_ARRAY_TO_VECTOR( m, datatype, sdbus_type, vect_name )  {                       \
+  int res;                                                                                        \
+  res = sd_bus_message_enter_container(m, SD_BUS_TYPE_ARRAY, TYPE_TO_STR(sdbus_type));            \
+  if( res < 0 ) {                                                                                 \
     GATT_LOGE(LOGTAG "::%s Failed to enter containner: %d - %s", __func__, -res, strerror(-res)); \
-    return sd_bus_reply_method_return(m, nullptr);  \
-  } \
+    return sd_bus_reply_method_return(m, nullptr);                                                \
+  }                                                                                               \
   \
-  for(;;) { \
-      datatype vect;  \
+  for(;;) {                                                                                       \
+      datatype vect;                                                                              \
       \      
-      res = sd_bus_message_read_basic(m, sdbus_type, &vect);  \
-      if( 0 == res || res < 0 ) break;  \
-      GATT_LOGI(LOGTAG "%s Read data from sdbus array : %d", __func__, vect);  \
-      vect_name.push_back(vect);  \
-  } \
-  sd_bus_message_exit_container(m); \
+      res = sd_bus_message_read_basic(m, sdbus_type, &vect);                                      \
+      if( 0 == res || res < 0 ) break;                                                            \
+      vect_name.push_back(vect);                                                                  \
+  }                                                                                               \
+  sd_bus_message_exit_container(m);                                                               \
 }
 
-#define CHECK_DBUS_CALL_RESULT( rtn, m )  { \
-  if( rtn < 0 ) { \
-    GATT_LOGE(LOGTAG "(%s) Failed to call method(%s) : %d - %s", __func__, -rtn, strerror(-rtn)); \
-  } \
-  if( m != NULL )   sd_bus_message_unref(m);  \
+#define CHECK_DBUS_CALL_RESULT( rtn, m )  {                                                       \
+  GATT_LOGD(LOGTAG "(%s) call finished!!", __func__);                                             \
+  if( rtn < 0 ) {                                                                                 \
+    GATT_LOGE(LOGTAG "(%s) Failed to call method : %d - %s", __func__, -rtn, strerror(-rtn));     \
+  }                                                                                               \
+  if( m != NULL )   sd_bus_message_unref(m);                                                      \
 }
 
 static RawAddress str2addr(string address) {
@@ -127,15 +138,45 @@ static bluetooth::Uuid btAppUuid2bluetoothUuid(btapp::Uuid uuid) {
  * BTA client callbacks
  */
 
+static sd_bus *g_sdbus_call = nullptr;
+
+static bool open_sdbus_call()  {
+  int rtn;
+
+  rtn = sd_bus_open_system(&g_sdbus_call);
+  if( rtn < 0 )
+  {
+    GATT_LOGE(LOGTAG "::%s D-Bus is not Initialised. rtn : %d - %s", __func__, -rtn, strerror(-rtn));
+    return false;
+  }
+
+  if (sd_bus_request_name(g_sdbus_call, DBUS_SVC_NAME_SENDER, 0) < 0)
+  {
+    GATT_LOGE(LOGTAG "::%s Failed to acquire name on user bus.", __func__);
+    return false;
+  }
+
+  GATT_LOGD(LOGTAG "::%s Successed to open sdbus to call a method for btappipc", __func__);
+
+  return true;
+}
+
+static void close_sdbus_call() {
+  if (g_sdbus_call != nullptr)
+  {
+    sd_bus_flush_close_unref(g_sdbus_call);
+    g_sdbus_call = nullptr;
+  }
+}
 
 static void btgattc_register_app_cb(int status, int clientIf, const bluetooth::Uuid& app_uuid) {
     GATT_LOGD(LOGTAG " (%s) status = %d, clientIf = %d, app_uuid = %s",
-      __FUNCTION__, status, clientIf, app_uuid.ToString().c_str());
+      __func__, status, clientIf, app_uuid.ToString().c_str());
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -153,12 +194,12 @@ static void btgattc_register_app_cb(int status, int clientIf, const bluetooth::U
 static void btgattc_open_cb(int conn_id, int status, int clientIf,
                      const RawAddress& bda) {
   GATT_LOGD(LOGTAG "(%s) conn_id: %d status: %d client_if: %d",
-    __FUNCTION__, conn_id, status, clientIf);
+    __func__, conn_id, status, clientIf);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -178,12 +219,12 @@ static void btgattc_open_cb(int conn_id, int status, int clientIf,
 static void btgattc_close_cb(int conn_id, int status, int clientIf,
                       const RawAddress& bda) {
   GATT_LOGD(LOGTAG "(%s) conn_id: %d status: %d client_if: %d",
-      __FUNCTION__, conn_id, status, clientIf);
+      __func__, conn_id, status, clientIf);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -200,12 +241,12 @@ static void btgattc_close_cb(int conn_id, int status, int clientIf,
 }
 
 static void btgattc_search_complete_cb(int conn_id, int status) {
-  GATT_LOGD(LOGTAG "(%s) status: %d conn_id: %d",__FUNCTION__,status, conn_id);
+  GATT_LOGD(LOGTAG "(%s) status: %d conn_id: %d",__func__,status, conn_id);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -223,12 +264,12 @@ static void btgattc_search_complete_cb(int conn_id, int status) {
 static void btgattc_register_for_notification_cb(int conn_id, int registered,
                                           int status, uint16_t handle) {
   GATT_LOGD(LOGTAG "(%s) conn_id: %d status: %d registered: %d, handle: %d",
-      __FUNCTION__, conn_id, status, registered, handle);
+      __func__, conn_id, status, registered, handle);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -246,14 +287,14 @@ static void btgattc_register_for_notification_cb(int conn_id, int registered,
 
 static void btgattc_notify_cb(int conn_id, const btgatt_notify_params_t& p_data) {
 
-  GATT_LOGD(LOGTAG "(%s) conn_id : %d",__FUNCTION__,conn_id);
+  GATT_LOGD(LOGTAG "(%s) conn_id : %d",__func__,conn_id);
 
   /* signature : iaysqqy  */
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_message_new_method_call( g_sdbus,
+  rtn = sd_bus_message_new_method_call( g_sdbus_call,
                                         &m,
                                         GATT_BTAPP_SERVICE,            /* service to contact */
                                         GATT_BTAPP_OBJ_PATH,           /* object path */
@@ -282,7 +323,7 @@ static void btgattc_notify_cb(int conn_id, const btgatt_notify_params_t& p_data)
     goto finish;
   }
 
-  rtn = sd_bus_call(g_sdbus, m, -1, nullptr, nullptr);
+  rtn = sd_bus_call(g_sdbus_call, m, -1, nullptr, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to call: %d - %s", __func__, -rtn, strerror(-rtn)); \
   }
@@ -294,14 +335,14 @@ finish:
 
 static void btgattc_read_characteristic_cb(int conn_id, int status,
                                     btgatt_read_params_t* p_data) {
-  GATT_LOGD(LOGTAG "(%s) status: %d conn_id: %d",__FUNCTION__,status, conn_id);
+  GATT_LOGD(LOGTAG "(%s) status: %d conn_id: %d",__func__,status, conn_id);
 
   /* signature : iiqayqqy  */
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_message_new_method_call( g_sdbus,
+  rtn = sd_bus_message_new_method_call( g_sdbus_call,
                                         &m,
                                         GATT_BTAPP_SERVICE,            /* service to contact */
                                         GATT_BTAPP_OBJ_PATH,           /* object path */
@@ -330,7 +371,7 @@ static void btgattc_read_characteristic_cb(int conn_id, int status,
     goto finish;
   }
 
-  rtn = sd_bus_call(g_sdbus, m, -1, nullptr, nullptr);
+  rtn = sd_bus_call(g_sdbus_call, m, -1, nullptr, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to call: %d - %s", __func__, -rtn, strerror(-rtn)); 
   }
@@ -342,12 +383,12 @@ finish:
 }
 
 static void btgattc_write_characteristic_cb(int conn_id, int status, uint16_t handle) {
-  GATT_LOGD(LOGTAG "(%s) status : %d conn_id : %d, handle: %d",__FUNCTION__,status, conn_id, handle);
+  GATT_LOGD(LOGTAG "(%s) status : %d conn_id : %d, handle: %d",__func__,status, conn_id, handle);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -363,12 +404,12 @@ static void btgattc_write_characteristic_cb(int conn_id, int status, uint16_t ha
 }
 
 static void btgattc_execute_write_cb(int conn_id, int status) {
-  GATT_LOGD(LOGTAG "(%s) status : %d conn_id : %d",__FUNCTION__,status, conn_id);
+  GATT_LOGD(LOGTAG "(%s) status : %d conn_id : %d",__func__,status, conn_id);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -384,14 +425,14 @@ static void btgattc_execute_write_cb(int conn_id, int status) {
 
 static void btgattc_read_descriptor_cb(int conn_id, int status,
                                 const btgatt_read_params_t& p_data) {
-  GATT_LOGD(LOGTAG "(%s) status : %d conn_id : %d",__FUNCTION__, status, conn_id);
+  GATT_LOGD(LOGTAG "(%s) status : %d conn_id : %d",__func__, status, conn_id);
 
   /* signature : iiqayqqy  */
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_message_new_method_call( g_sdbus,
+  rtn = sd_bus_message_new_method_call( g_sdbus_call,
                                         &m,
                                         GATT_BTAPP_SERVICE,            /* service to contact */
                                         GATT_BTAPP_OBJ_PATH,           /* object path */
@@ -420,7 +461,7 @@ static void btgattc_read_descriptor_cb(int conn_id, int status,
     goto finish;
   }
 
-  rtn = sd_bus_call(g_sdbus, m, -1, nullptr, nullptr);
+  rtn = sd_bus_call(g_sdbus_call, m, -1, nullptr, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to call: %d - %s", __func__, -rtn, strerror(-rtn)); 
   }
@@ -431,12 +472,12 @@ finish:
 }
 
 static void btgattc_write_descriptor_cb(int conn_id, int status, uint16_t handle) {
-  GATT_LOGD(LOGTAG "(%s) status : %d conn_id : %d, handle: %d",__FUNCTION__,status, conn_id, handle);
+  GATT_LOGD(LOGTAG "(%s) status : %d conn_id : %d, handle: %d",__func__,status, conn_id, handle);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -455,12 +496,12 @@ static void btgattc_write_descriptor_cb(int conn_id, int status, uint16_t handle
 static void btgattc_remote_rssi_cb(int client_if, const RawAddress& bda, int rssi,
                             int status) {
   GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d, rssi: %d",
-    __FUNCTION__,status, client_if, rssi);
+    __func__,status, client_if, rssi);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -478,12 +519,12 @@ static void btgattc_remote_rssi_cb(int client_if, const RawAddress& bda, int rss
 
 static void btgattc_configure_mtu_cb(int conn_id, int status, int mtu) {
   GATT_LOGD(LOGTAG "(%s) status : %d conn_id : %d, mtu: %d",
-    __FUNCTION__, status, conn_id, mtu);
+    __func__, status, conn_id, mtu);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -499,12 +540,12 @@ static void btgattc_configure_mtu_cb(int conn_id, int status, int mtu) {
 }
 
 static void btgattc_congestion_cb(int conn_id, bool congested) {
-  GATT_LOGD(LOGTAG "(%s) conn_id : %d congested : %d",__FUNCTION__, conn_id, congested);
+  GATT_LOGD(LOGTAG "(%s) conn_id : %d congested : %d",__func__, conn_id, congested);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -513,21 +554,21 @@ static void btgattc_congestion_cb(int conn_id, bool congested) {
              &m,                            /* return message on success */
              "ii",                          /* input signature */
              conn_id,                       /* parameters */
-             congested);
+             (int)congested);
   
   CHECK_DBUS_CALL_RESULT( rtn, m );
 }
 
 static void btgattc_get_gatt_db_cb(int conn_id, const btgatt_db_element_t* db,
                             int count) {
-  GATT_LOGD(LOGTAG "(%s) conn_id: %d, count: %d",__FUNCTION__,conn_id, count);
+  GATT_LOGD(LOGTAG "(%s) conn_id: %d, count: %d",__func__,conn_id, count);
 
-  /* signature : iqsiqqqyqi  */
+  /* signature : iia(qsiqqqyq)  */
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_message_new_method_call( g_sdbus,
+  rtn = sd_bus_message_new_method_call( g_sdbus_call,
                                         &m,
                                         GATT_BTAPP_SERVICE,            /* service to contact */
                                         GATT_BTAPP_OBJ_PATH,           /* object path */
@@ -538,32 +579,49 @@ static void btgattc_get_gatt_db_cb(int conn_id, const btgatt_db_element_t* db,
     goto finish;
   }
 
-  rtn = sd_bus_message_append(m, "i", conn_id);
+  rtn = sd_bus_message_append(m, "ii", conn_id, count);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to append data: %d - %s", __func__, -rtn, strerror(-rtn)); 
     goto finish;
   }
 
-  rtn = sd_bus_message_append(m, "qsiqqqyq",  db->id,
-                                              db->uuid.ToString().c_str(),
-                                              (int)db->type,
-                                              db->attribute_handle,
-                                              db->start_handle,
-                                              db->end_handle,
-                                              db->properties,
-                                              db->permissions);
-  if( rtn < 0 ) {
-    GATT_LOGE(LOGTAG "(%s) Failed to append data: %d - %s", __func__, -rtn, strerror(-rtn)); 
+  rtn = sd_bus_message_open_container(m, SD_BUS_TYPE_ARRAY, "(qsiqqqyq)");
+  if( rtn < 0 ) { 
+    GATT_LOGE(LOGTAG "::%s Failed to open containner: %d - %s", __func__, -rtn, strerror(-rtn));
     goto finish;
-  }
+  } 
 
-  rtn = sd_bus_message_append(m, "i", count);
-  if( rtn < 0 ) {
-    GATT_LOGE(LOGTAG "(%s) Failed to append data: %d - %s", __func__, -rtn, strerror(-rtn)); 
-    goto finish;
-  }
+  for(int i=0; i<count; i++)  { 
+    btgatt_db_element_t *element = (btgatt_db_element_t *)&db[i];
 
-  rtn = sd_bus_call(g_sdbus, m, -1, nullptr, nullptr);
+    rtn = sd_bus_message_open_container(m, 'r', "qsiqqqyq");
+    if( rtn < 0 ) {
+      GATT_LOGE(LOGTAG "(%s) Failed to open container2: %d - %s", __func__, -rtn, strerror(-rtn)); 
+      goto finish;
+    }
+
+    rtn = sd_bus_message_append(m, "qsiqqqyq",  element->id,
+                                                element->uuid.ToString().c_str(),
+                                                (int)element->type,
+                                                element->attribute_handle,
+                                                element->start_handle,
+                                                element->end_handle,
+                                                element->properties,
+                                                element->permissions);
+    if( rtn < 0 ) {
+      GATT_LOGE(LOGTAG "(%s) Failed to append data: %d - %s", __func__, -rtn, strerror(-rtn)); 
+      goto finish;
+    }
+
+    sd_bus_message_close_container(m);
+    if( rtn < 0 ) {
+      GATT_LOGE(LOGTAG "(%s) Failed to open container2: %d - %s", __func__, -rtn, strerror(-rtn)); 
+      break;
+    }
+  }
+  sd_bus_message_close_container(m);
+
+  rtn = sd_bus_call(g_sdbus_call, m, -1, nullptr, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to call: %d - %s", __func__, -rtn, strerror(-rtn)); 
   }
@@ -576,12 +634,12 @@ finish:
 static void btgattc_phy_updated_cb(int conn_id, uint8_t tx_phy, uint8_t rx_phy,
                             uint8_t status) {
   GATT_LOGD(LOGTAG "(%s) conn_id: %d tx_phy: %d, rx_phy: %d, status: %d",
-      __FUNCTION__,conn_id, tx_phy, rx_phy, status);
+      __func__,conn_id, tx_phy, rx_phy, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -600,12 +658,12 @@ static void btgattc_phy_updated_cb(int conn_id, uint8_t tx_phy, uint8_t rx_phy,
 static void btgattc_conn_updated_cb(int conn_id, uint16_t interval, uint16_t latency,
                              uint16_t timeout, uint8_t status) {
   GATT_LOGD(LOGTAG "(%s) conn_id: %d interval: %d, latency: %d, timeout: %d status: %d",
-      __FUNCTION__,conn_id, interval, latency, timeout, status);
+      __func__,conn_id, interval, latency, timeout, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -625,12 +683,12 @@ static void btgattc_conn_updated_cb(int conn_id, uint16_t interval, uint16_t lat
 static void readClientPhyCb(uint8_t clientIf, RawAddress bda, uint8_t tx_phy,
                             uint8_t rx_phy, uint8_t status) {
   GATT_LOGD(LOGTAG "(%s) clientIf: %d, bda: %s, tx_phy: %d, rx_phy: %d, status: %d",
-      __FUNCTION__,clientIf,  bda.ToString().c_str(), tx_phy, rx_phy, status);
+      __func__,clientIf,  bda.ToString().c_str(), tx_phy, rx_phy, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -653,12 +711,12 @@ static void readClientPhyCb(uint8_t clientIf, RawAddress bda, uint8_t tx_phy,
  */
 
 static void btgatts_register_app_cb(int status, int server_if, const bluetooth::Uuid& uuid) {
-  GATT_LOGD(LOGTAG "(%s) server_if: %d status: %d", __FUNCTION__,server_if, status);
+  GATT_LOGD(LOGTAG "(%s) server_if: %d status: %d", __func__,server_if, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -675,13 +733,13 @@ static void btgatts_register_app_cb(int status, int server_if, const bluetooth::
 
 static void btgatts_connection_cb(int conn_id, int server_if, int connected,
                            const RawAddress& bda) {
-  GATT_LOGD(LOGTAG "(%s) connid : %d server_if : %d status : %d bda (%s)",__FUNCTION__, conn_id,
+  GATT_LOGD(LOGTAG "(%s) connid : %d server_if : %d status : %d bda (%s)",__func__, conn_id,
       server_if, connected, bda.ToString().c_str());
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -700,14 +758,14 @@ static void btgatts_connection_cb(int conn_id, int server_if, int connected,
 
 static void btgatts_service_added_cb(int status, int server_if,
                               std::vector<btgatt_db_element_t> service) {
-  GATT_LOGD(LOGTAG "(%s) status : %d server_if : %d vector size:%d",__FUNCTION__, status, server_if, service.size());
+  GATT_LOGD(LOGTAG "(%s) status : %d server_if : %d vector size:%d",__func__, status, server_if, service.size());
 
   /* signature : iia(qsiqqqyq) */
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_message_new_method_call( g_sdbus,
+  rtn = sd_bus_message_new_method_call( g_sdbus_call,
                                         &m,
                                         GATT_BTAPP_SERVICE,            /* service to contact */
                                         GATT_BTAPP_OBJ_PATH,           /* object path */
@@ -733,7 +791,7 @@ static void btgatts_service_added_cb(int status, int server_if,
   for(const auto it : service)  { 
     rtn = sd_bus_message_open_container(m, 'r', "qsiqqqyq");
     if( rtn < 0 ) {
-      ALOGE(LOGTAG "(%s) Failed to open container2: %d - %s", __func__, -rtn, strerror(-rtn)); 
+      GATT_LOGE(LOGTAG "(%s) Failed to open container2: %d - %s", __func__, -rtn, strerror(-rtn)); 
       goto finish;
     }
 
@@ -747,13 +805,13 @@ static void btgatts_service_added_cb(int status, int server_if,
                                                 it.permissions);
     sd_bus_message_close_container(m);
     if( rtn < 0 ) {
-      ALOGE(LOGTAG "(%s) Failed to open container2: %d - %s", __func__, -rtn, strerror(-rtn)); 
+      GATT_LOGE(LOGTAG "(%s) Failed to open container2: %d - %s", __func__, -rtn, strerror(-rtn)); 
       break;
     }
   }
   sd_bus_message_close_container(m);
 
-  rtn = sd_bus_call(g_sdbus, m, -1, nullptr, nullptr);
+  rtn = sd_bus_call(g_sdbus_call, m, -1, nullptr, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to call: %d - %s", __func__, -rtn, strerror(-rtn)); 
   }
@@ -765,12 +823,12 @@ finish:
 
 static void btgatts_service_stopped_cb(int status, int server_if, int srvc_handle) {
   GATT_LOGD(LOGTAG "(%s) status:: %d, server_if: %d, srvc_handle: %d",
-      __FUNCTION__, status, server_if, srvc_handle);
+      __func__, status, server_if, srvc_handle);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -787,12 +845,12 @@ static void btgatts_service_stopped_cb(int status, int server_if, int srvc_handl
 
 static void  btgatts_service_deleted_cb(int status, int server_if, int srvc_handle) {
   GATT_LOGD(LOGTAG "(%s) status:: %d, server_if: %d, srvc_handle: %d",
-      __FUNCTION__, status, server_if, srvc_handle);
+      __func__, status, server_if, srvc_handle);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -812,12 +870,12 @@ static void btgatts_request_read_characteristic_cb(int conn_id, int trans_id,
                                             int attr_handle, int offset,
                                             bool is_long) {
   GATT_LOGD(LOGTAG "(%s) connid: %d trans_id: %d, bda: %s, attr_handle: %d, offset:%d is_long: %d",
-      __FUNCTION__, conn_id, trans_id, bda.ToString().c_str(), attr_handle, offset, is_long);
+      __func__, conn_id, trans_id, bda.ToString().c_str(), attr_handle, offset, is_long);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -839,12 +897,12 @@ static void btgatts_request_read_descriptor_cb(int conn_id, int trans_id,
                                         const RawAddress& bda, int attr_handle,
                                         int offset, bool is_long) {
   GATT_LOGD(LOGTAG "(%s) connid: %d trans_id: %d, bda: %s, attr_handle: %d, offset:%d is_long: %d",
-      __FUNCTION__, conn_id, trans_id, bda.ToString().c_str(), attr_handle, offset, is_long);
+      __func__, conn_id, trans_id, bda.ToString().c_str(), attr_handle, offset, is_long);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -868,13 +926,13 @@ static void btgatts_request_write_characteristic_cb(int conn_id, int trans_id,
                                              bool need_rsp, bool is_prep,
                                              std::vector<uint8_t> value) {
   GATT_LOGD(LOGTAG "(%s) connid: %d trans_id: %d, bda: %s, attr_handle: %d, offset:%d need_rsp: %d,"
-      " is_prep:%d", __FUNCTION__, conn_id, trans_id, bda.ToString().c_str(), attr_handle, offset,
+      " is_prep:%d", __func__, conn_id, trans_id, bda.ToString().c_str(), attr_handle, offset,
       need_rsp, is_prep);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_message_new_method_call( g_sdbus,
+  rtn = sd_bus_message_new_method_call( g_sdbus_call,
                                         &m,
                                         GATT_BTAPP_SERVICE,            /* service to contact */
                                         GATT_BTAPP_OBJ_PATH,           /* object path */
@@ -893,7 +951,7 @@ static void btgatts_request_write_characteristic_cb(int conn_id, int trans_id,
 
   WRITE_SDBUS_ARRAY_FROM_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, value);
 
-  rtn = sd_bus_call(g_sdbus, m, -1, nullptr, nullptr);
+  rtn = sd_bus_call(g_sdbus_call, m, -1, nullptr, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to call: %d - %s", __func__, -rtn, strerror(-rtn)); 
   }
@@ -909,13 +967,13 @@ static void btgatts_request_write_descriptor_cb(int conn_id, int trans_id,
                                          bool is_prep,
                                          std::vector<uint8_t> value) {
   GATT_LOGD(LOGTAG "(%s) connid: %d trans_id: %d, bda: %s, attr_handle: %d, offset:%d need_rsp: %d,"
-      " is_prep:%d", __FUNCTION__, conn_id, trans_id, bda.ToString().c_str(), attr_handle, offset,
+      " is_prep:%d", __func__, conn_id, trans_id, bda.ToString().c_str(), attr_handle, offset,
       need_rsp, is_prep);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_message_new_method_call( g_sdbus,
+  rtn = sd_bus_message_new_method_call( g_sdbus_call,
                                         &m,
                                         GATT_BTAPP_SERVICE,            /* service to contact */
                                         GATT_BTAPP_OBJ_PATH,           /* object path */
@@ -934,7 +992,7 @@ static void btgatts_request_write_descriptor_cb(int conn_id, int trans_id,
 
   WRITE_SDBUS_ARRAY_FROM_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, value);
 
-  rtn = sd_bus_call(g_sdbus, m, -1, nullptr, nullptr);
+  rtn = sd_bus_call(g_sdbus_call, m, -1, nullptr, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to call: %d - %s", __func__, -rtn, strerror(-rtn)); 
   }
@@ -948,12 +1006,12 @@ finish:
 static void btgatts_request_exec_write_cb(int conn_id, int trans_id,
                                    const RawAddress& bda, int exec_write) {
   GATT_LOGD(LOGTAG "(%s) connid: %d trans_id: %d, bda: %s, exec_write: %d",
-      __FUNCTION__, conn_id, trans_id, bda.ToString().c_str(), exec_write);
+      __func__, conn_id, trans_id, bda.ToString().c_str(), exec_write);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -970,12 +1028,12 @@ static void btgatts_request_exec_write_cb(int conn_id, int trans_id,
 }
 
 static void btgatts_response_confirmation_cb(int status, int handle) {
-  GATT_LOGD(LOGTAG "(%s) status: %d handle: %d",__FUNCTION__, status, handle);
+  GATT_LOGD(LOGTAG "(%s) status: %d handle: %d",__func__, status, handle);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -990,12 +1048,12 @@ static void btgatts_response_confirmation_cb(int status, int handle) {
 }
 
 static void btgatts_indication_sent_cb(int conn_id, int status) {
-  GATT_LOGD(LOGTAG "(%s) conn_id : %d status:: %d",__FUNCTION__, conn_id, status);
+  GATT_LOGD(LOGTAG "(%s) conn_id : %d status:: %d",__func__, conn_id, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1010,17 +1068,32 @@ static void btgatts_indication_sent_cb(int conn_id, int status) {
 }
 
 static void btgatts_congestion_cb(int conn_id, bool congested) {
-  GATT_LOGD(LOGTAG "(%s) contested: %d conn_id: %d",__FUNCTION__, congested, conn_id);
-
-}
-
-static void btgatts_mtu_changed_cb(int conn_id, int mtu) {
-  GATT_LOGD(LOGTAG "(%s) conn_id: %d Mtu: %d",__FUNCTION__, conn_id, mtu);
+  GATT_LOGD(LOGTAG "(%s) contested: %d conn_id: %d",__func__, congested, conn_id);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
+             GATT_BTAPP_SERVICE,            /* service to contact */
+             GATT_BTAPP_OBJ_PATH,           /* object path */
+             GATT_BTAPP_INTERFACE,          /* interface name */
+             __func__,                      /* method name */
+             NULL,                          /* object to return error in */
+             &m,                            /* return message on success */
+             "ii",                          /* input signature */
+             conn_id,                       /* parameters */
+             (int)congested);
+  
+  CHECK_DBUS_CALL_RESULT( rtn, m );
+}
+
+static void btgatts_mtu_changed_cb(int conn_id, int mtu) {
+  GATT_LOGD(LOGTAG "(%s) conn_id: %d Mtu: %d",__func__, conn_id, mtu);
+
+  int rtn;
+  sd_bus_message *m = NULL;
+
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1037,12 +1110,12 @@ static void btgatts_mtu_changed_cb(int conn_id, int mtu) {
 static void btgatts_phy_updated_cb(int conn_id, uint8_t tx_phy, uint8_t rx_phy,
                             uint8_t status) {
   GATT_LOGD(LOGTAG "(%s) conn_id: %d tx_phy: %d, rx_phy: %d, status: %d",
-      __FUNCTION__,conn_id, tx_phy, rx_phy, status);
+      __func__,conn_id, tx_phy, rx_phy, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1061,12 +1134,12 @@ static void btgatts_phy_updated_cb(int conn_id, uint8_t tx_phy, uint8_t rx_phy,
 static void btgatts_conn_updated_cb(int conn_id, uint16_t interval, uint16_t latency,
                              uint16_t timeout, uint8_t status) {
   GATT_LOGD(LOGTAG "(%s) conn_id: %d interval: %d, latency: %d, timeout: %d status: %d",
-      __FUNCTION__,conn_id, interval, latency, timeout, status);
+      __func__,conn_id, interval, latency, timeout, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1086,12 +1159,12 @@ static void btgatts_conn_updated_cb(int conn_id, uint16_t interval, uint16_t lat
 static void readServerPhyCb(uint8_t serverIf, RawAddress bda, uint8_t tx_phy,
                             uint8_t rx_phy, uint8_t status) {
   GATT_LOGD(LOGTAG "(%s) serverIf: %d, bda: %s, tx_phy: %d, rx_phy: %d, status: %d",
-      __FUNCTION__,serverIf,  bda.ToString().c_str(), tx_phy, rx_phy, status);
+      __func__,serverIf,  bda.ToString().c_str(), tx_phy, rx_phy, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1111,12 +1184,12 @@ static void readServerPhyCb(uint8_t serverIf, RawAddress bda, uint8_t tx_phy,
 //scanner callbacks
 static void register_scanner_cb(const bluetooth::Uuid& app_uuid, uint8_t scannerId,
                                  uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) scannerId: %d status: %d",__FUNCTION__, scannerId, status);
+  GATT_LOGD(LOGTAG "(%s) scannerId: %d status: %d",__func__, scannerId, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1132,19 +1205,19 @@ static void register_scanner_cb(const bluetooth::Uuid& app_uuid, uint8_t scanner
 }
 
 static void scan_params_cmpl_cb(uint8_t client_if, uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) client_if: %d status: %d",__FUNCTION__, client_if, status);
+  GATT_LOGD(LOGTAG "(%s) client_if: %d status: %d",__func__, client_if, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
              __func__,                      /* method name */
              NULL,                          /* object to return error in */
              &m,                            /* return message on success */
-             "syy",                         /* input signature */
+             "yy",                          /* input signature */
              client_if,
              status);
 
@@ -1160,13 +1233,13 @@ static void scan_result_cb(uint16_t event_type, uint8_t addr_type,
 
   GATT_LOGD(LOGTAG "(%s) event_type:%d, addr_type: %d, bda: %s, primary_phy: %d, "
       "secondary_phy: %d, advertising_sid: %d, tx_power: %d, rssi: %d, periodic_adv_int:%d"
-      ,__FUNCTION__, event_type, addr_type, (*bda).ToString().c_str(), primary_phy,
+      ,__func__, event_type, addr_type, (*bda).ToString().c_str(), primary_phy,
       secondary_phy, advertising_sid, tx_power, rssi, periodic_adv_int);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_message_new_method_call( g_sdbus,
+  rtn = sd_bus_message_new_method_call( g_sdbus_call,
                                         &m,
                                         GATT_BTAPP_SERVICE,            /* service to contact */
                                         GATT_BTAPP_OBJ_PATH,           /* object path */
@@ -1186,7 +1259,7 @@ static void scan_result_cb(uint16_t event_type, uint8_t addr_type,
 
   WRITE_SDBUS_ARRAY_FROM_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, adv_data);
 
-  rtn = sd_bus_call(g_sdbus, m, -1, nullptr, nullptr);
+  rtn = sd_bus_call(g_sdbus_call, m, -1, nullptr, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to call: %d - %s", __func__, -rtn, strerror(-rtn)); 
   }
@@ -1198,12 +1271,12 @@ finish:
 
 static void batchscan_reports_cb(int client_if, int status, int report_format,
                                   int num_records, std::vector<uint8_t> data) {
-  GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d",__FUNCTION__,status, client_if);
+  GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d",__func__,status, client_if);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_message_new_method_call( g_sdbus,
+  rtn = sd_bus_message_new_method_call( g_sdbus_call,
                                         &m,
                                         GATT_BTAPP_SERVICE,            /* service to contact */
                                         GATT_BTAPP_OBJ_PATH,           /* object path */
@@ -1222,7 +1295,7 @@ static void batchscan_reports_cb(int client_if, int status, int report_format,
 
   WRITE_SDBUS_ARRAY_FROM_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, data);
 
-  rtn = sd_bus_call(g_sdbus, m, -1, nullptr, nullptr);
+  rtn = sd_bus_call(g_sdbus_call, m, -1, nullptr, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to call: %d - %s", __func__, -rtn, strerror(-rtn)); 
   }
@@ -1233,12 +1306,12 @@ finish:
 }
 
 static void batchscan_threshold_cb(int client_if) {
-  GATT_LOGD(LOGTAG "(%s) client_if : %d", __FUNCTION__, client_if);
+  GATT_LOGD(LOGTAG "(%s) client_if : %d", __func__, client_if);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1252,13 +1325,13 @@ static void batchscan_threshold_cb(int client_if) {
 }
 
 static void track_adv_event_cb(btgatt_track_adv_info_t* p_adv_track_info) {
-  GATT_LOGD(LOGTAG "(%s) ",__FUNCTION__);
+  GATT_LOGD(LOGTAG "(%s) ",__func__);
 
   /* signature : yyyyyyiqsyayyay  */
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_message_new_method_call( g_sdbus,
+  rtn = sd_bus_message_new_method_call( g_sdbus_call,
                                         &m,
                                         GATT_BTAPP_SERVICE,            /* service to contact */
                                         GATT_BTAPP_OBJ_PATH,           /* object path */
@@ -1307,7 +1380,7 @@ static void track_adv_event_cb(btgatt_track_adv_info_t* p_adv_track_info) {
     goto finish;
   }
 
-  rtn = sd_bus_call(g_sdbus, m, -1, nullptr, nullptr);
+  rtn = sd_bus_call(g_sdbus_call, m, -1, nullptr, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to call: %d - %s", __func__, -rtn, strerror(-rtn)); 
   }
@@ -1321,12 +1394,12 @@ static void scan_filter_cfg_cb(uint8_t client_if, uint8_t filt_type,
                                uint8_t avbl_space, uint8_t action,
                                uint8_t status) {
   GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d, filt_type: %d, avbl_space: %d, action:%d",
-      __FUNCTION__, status, client_if, filt_type, avbl_space, action);
+      __func__, status, client_if, filt_type, avbl_space, action);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1346,18 +1419,35 @@ static void scan_filter_cfg_cb(uint8_t client_if, uint8_t filt_type,
 static void scan_filter_param_cb(uint8_t client_if, uint8_t avbl_space, uint8_t action,
                           uint8_t status) {
   GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d, avbl_space: %d, action:%d",
-      __FUNCTION__, status, client_if, avbl_space, action);
-
-}
-
-static void scan_filter_status_cb(uint8_t client_if, uint8_t action, uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d, action:%d",
-      __FUNCTION__, status, client_if, action);
+      __func__, status, client_if, avbl_space, action);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
+             GATT_BTAPP_SERVICE,            /* service to contact */
+             GATT_BTAPP_OBJ_PATH,           /* object path */
+             GATT_BTAPP_INTERFACE,          /* interface name */
+             __func__,                      /* method name */
+             NULL,                          /* object to return error in */
+             &m,                            /* return message on success */
+             "yyyy",                         /* input signature */
+             client_if,                     /* parameters */
+             avbl_space,
+             action,
+             status);
+  
+  CHECK_DBUS_CALL_RESULT( rtn, m );
+}
+
+static void scan_filter_status_cb(uint8_t client_if, uint8_t action, uint8_t status) {
+  GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d, action:%d",
+      __func__, status, client_if, action);
+
+  int rtn;
+  sd_bus_message *m = NULL;
+
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1373,12 +1463,12 @@ static void scan_filter_status_cb(uint8_t client_if, uint8_t action, uint8_t sta
 }
 
 static void batchscan_cfg_storage_cb(uint8_t client_if, uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d", __FUNCTION__, status, client_if);
+  GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d", __func__, status, client_if);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1393,12 +1483,12 @@ static void batchscan_cfg_storage_cb(uint8_t client_if, uint8_t status) {
 }
 
 static void  batchscan_start_cb(uint8_t client_if, uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d", __FUNCTION__, status, client_if);
+  GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d", __func__, status, client_if);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1413,12 +1503,12 @@ static void  batchscan_start_cb(uint8_t client_if, uint8_t status) {
 }
 
 static void  batchscan_stop_cb(uint8_t client_if, uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d",__FUNCTION__, status, client_if);
+  GATT_LOGD(LOGTAG "(%s) status : %d client_if : %d",__func__, status, client_if);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1435,12 +1525,12 @@ static void  batchscan_stop_cb(uint8_t client_if, uint8_t status) {
 static void onSyncStarted(int reg_id, uint8_t status, uint16_t sync_handle,
                           uint8_t sid, uint8_t address_type, RawAddress address,
                           uint8_t phy, uint16_t interval) {
-  GATT_LOGD(LOGTAG "(%s) reg_id: %d status: %d",__FUNCTION__, reg_id, status);
+  GATT_LOGD(LOGTAG "(%s) reg_id: %d status: %d",__func__, reg_id, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1461,12 +1551,12 @@ static void onSyncStarted(int reg_id, uint8_t status, uint16_t sync_handle,
 }
 
 static void  onSyncLost(uint16_t sync_handle) {
-  GATT_LOGD(LOGTAG "(%s) sync_handle: %d",__FUNCTION__, sync_handle);
+  GATT_LOGD(LOGTAG "(%s) sync_handle: %d",__func__, sync_handle);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1482,12 +1572,12 @@ static void  onSyncLost(uint16_t sync_handle) {
 
 static void onSyncReport(uint16_t sync_handle, int8_t tx_power, int8_t rssi,
                          uint8_t data_status, std::vector<uint8_t> data) {
-  GATT_LOGD(LOGTAG "(%s) sync_handle: %d data_status: %d",__FUNCTION__, sync_handle, data_status);
+  GATT_LOGD(LOGTAG "(%s) sync_handle: %d data_status: %d",__func__, sync_handle, data_status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_message_new_method_call( g_sdbus,
+  rtn = sd_bus_message_new_method_call( g_sdbus_call,
                                         &m,
                                         GATT_BTAPP_SERVICE,            /* service to contact */
                                         GATT_BTAPP_OBJ_PATH,           /* object path */
@@ -1506,7 +1596,7 @@ static void onSyncReport(uint16_t sync_handle, int8_t tx_power, int8_t rssi,
 
   WRITE_SDBUS_ARRAY_FROM_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, data);
 
-  rtn = sd_bus_call(g_sdbus, m, -1, nullptr, nullptr);
+  rtn = sd_bus_call(g_sdbus_call, m, -1, nullptr, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "(%s) Failed to call: %d - %s", __func__, -rtn, strerror(-rtn)); 
   }
@@ -1520,12 +1610,12 @@ finish:
 
 static void onSetAdvertisingData(uint8_t advertiser_id,
                             uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d status: %d",__FUNCTION__, advertiser_id, status);
+  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d status: %d",__func__, advertiser_id, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1541,12 +1631,12 @@ static void onSetAdvertisingData(uint8_t advertiser_id,
 
 static void onSetScanResponseData(uint8_t advertiser_id,
                             uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d status: %d",__FUNCTION__, advertiser_id, status);
+  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d status: %d",__func__, advertiser_id, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1562,12 +1652,12 @@ static void onSetScanResponseData(uint8_t advertiser_id,
 
 static void onSetPeriodicAdvertisingParameters(uint8_t advertiser_id,
                             uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d status: %d",__FUNCTION__, advertiser_id, status);
+  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d status: %d",__func__, advertiser_id, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1583,12 +1673,12 @@ static void onSetPeriodicAdvertisingParameters(uint8_t advertiser_id,
 
 static void onSetPeriodicAdvertisingData(uint8_t advertiser_id,
                             uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d status: %d",__FUNCTION__, advertiser_id, status);
+  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d status: %d",__func__, advertiser_id, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1605,12 +1695,12 @@ static void onSetPeriodicAdvertisingData(uint8_t advertiser_id,
 static void getOwnAddressCb(uint8_t advertiser_id, uint8_t address_type,
                             RawAddress address) {
   GATT_LOGD(LOGTAG "(%s) advertiser_id: %d address_type: %d, address: %s",
-      __FUNCTION__, advertiser_id, address_type, address.ToString().c_str());
+      __func__, advertiser_id, address_type, address.ToString().c_str());
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1628,12 +1718,12 @@ static void getOwnAddressCb(uint8_t advertiser_id, uint8_t address_type,
 static void ble_advertising_set_started_cb(int reg_id, uint8_t advertiser_id,
                                            int8_t tx_power, uint8_t status) {
   GATT_LOGD(LOGTAG "(%s) reg_id: %d, advertiser_id: %d, tx_power: %d, status: %d,",
-      __FUNCTION__, reg_id, advertiser_id, tx_power, status);
+      __func__, reg_id, advertiser_id, tx_power, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1652,12 +1742,12 @@ static void ble_advertising_set_started_cb(int reg_id, uint8_t advertiser_id,
 
 static void ble_advertising_set_timeout_cb(uint8_t advertiser_id,
                                            uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d status: %d",__FUNCTION__, advertiser_id, status);
+  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d status: %d",__func__, advertiser_id, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1672,12 +1762,12 @@ static void ble_advertising_set_timeout_cb(uint8_t advertiser_id,
 }
 
 static void ble_advertising_set_enable_Cb(uint8_t advertiser_id, bool enable, uint8_t status) {
-  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d enable: %d, status: %d",__FUNCTION__, advertiser_id, enable, status);
+  GATT_LOGD(LOGTAG "(%s) advertiser_id: %d enable: %d, status: %d",__func__, advertiser_id, enable, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1695,12 +1785,12 @@ static void ble_advertising_set_enable_Cb(uint8_t advertiser_id, bool enable, ui
 static void ble_advertising_parameters_updated_cb(uint8_t advertiser_id,
                                              uint8_t status, int8_t tx_power) {
   GATT_LOGD(LOGTAG "(%s) advertiser_id: %d, tx_power: %d, status: %d,",
-    __FUNCTION__, advertiser_id, tx_power, status);
+    __func__, advertiser_id, tx_power, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1718,12 +1808,12 @@ static void ble_advertising_parameters_updated_cb(uint8_t advertiser_id,
 static void ble_periodic_advertising_set_enable_Cb(uint8_t advertiser_id, bool enable,
                                 uint8_t status) {
   GATT_LOGD(LOGTAG "(%s) advertiser_id: %d enable: %d, status: %d",
-      __FUNCTION__, advertiser_id, enable, status);
+      __func__, advertiser_id, enable, status);
 
   int rtn;
   sd_bus_message *m = NULL;
 
-  rtn = sd_bus_call_method(g_sdbus,
+  rtn = sd_bus_call_method(g_sdbus_call,
              GATT_BTAPP_SERVICE,            /* service to contact */
              GATT_BTAPP_OBJ_PATH,           /* object path */
              GATT_BTAPP_INTERFACE,          /* interface name */
@@ -1874,7 +1964,6 @@ bool GattNativeInterfaceV2a :: initSDBus()  {
   static const sd_bus_vtable sSdGattVTable[] = {
       SD_BUS_VTABLE_START(0),
 
-      SD_BUS_METHOD("GattSample", "id", "s", GattNativeInterfaceV2a::sd_gattSample, SD_BUS_VTABLE_UNPRIVILEGED),
       SD_BUS_METHOD("gattClientGetDeviceTypeNative",                "s",    "i",      GattNativeInterfaceV2a::gattClientGetDeviceTypeNative,                SD_BUS_VTABLE_UNPRIVILEGED),
       SD_BUS_METHOD("gattClientRegisterAppNative",                  "s",    nullptr,  GattNativeInterfaceV2a::gattClientRegisterAppNative,                  SD_BUS_VTABLE_UNPRIVILEGED),
       SD_BUS_METHOD("gattClientUnregisterAppNative",                "i",    nullptr,  GattNativeInterfaceV2a::gattClientUnregisterAppNative,                SD_BUS_VTABLE_UNPRIVILEGED),
@@ -1944,21 +2033,21 @@ bool GattNativeInterfaceV2a :: initSDBus()  {
 
       SD_BUS_VTABLE_END};
 
-  res = sd_bus_request_name(g_sdbus, GATTIF_NAME, 0);
+  res = sd_bus_request_name(g_sdbus, DBUS_SVC_NAME, 0);
   if (res < 0) {
-    GATT_LOGE(LOGTAG " Failed to get name(%s): %d - %s\n",  GATTIF_NAME, -res, strerror(-res));
+    GATT_LOGE(LOGTAG " Failed to get name(%s): %d - %s\n",  DBUS_SVC_NAME, -res, strerror(-res));
     return false;
   }
 
-  res = sd_bus_add_object_vtable(g_sdbus, &m_sdbusSlot, sObjPath,
-                                 GATT_DBUS_INTERFACE, sSdGattVTable, this);
+  res = sd_bus_add_object_vtable(g_sdbus, &m_sdbusSlot, DBUS_OBJ_PATH,
+                                 DBUS_IF_NAME, sSdGattVTable, this);
   if (res < 0) {
     GATT_LOGE(LOGTAG "interface init failed on path %s: %d - %s\n",
-                   sObjPath, -res, strerror(-res));
+                   DBUS_OBJ_PATH, -res, strerror(-res));
     return false;
   }
 
-  return true;
+  return open_sdbus_call();
 }
 
 void GattNativeInterfaceV2a :: deinitSDBus()  {
@@ -1967,30 +2056,14 @@ void GattNativeInterfaceV2a :: deinitSDBus()  {
     m_sdbusSlot = nullptr;
   }
 
+  close_sdbus_call();
+
   return;
 }
 
 /**
  * Native Client functions
  */
-
-int GattNativeInterfaceV2a :: sd_gattSample(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
-  int32_t param_int32;
-  double param_double;
-  int rtn;
-
-  GATT_LOGI(LOGTAG "::%s\n", __func__);
-  GattNativeInterfaceV2a *pGatt = static_cast<GattNativeInterfaceV2a *>(userdata);
-
-  rtn = sd_bus_message_read( m, "id", &param_int32, &param_double );
-  if( rtn < 0 ) {
-    GATT_LOGE(LOGTAG "::Failed to read parameters: %d - %s\n", -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
-  }
-
-  GATT_LOGI(LOGTAG "::Called handler_methodsample(). i:%d , d:%f\n", param_int32, param_double);
-  return sd_bus_reply_method_return(m, "s", "Test Message");
-}
 
 int GattNativeInterfaceV2a :: gattClientGetDeviceTypeNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   string address;
@@ -2018,11 +2091,12 @@ int GattNativeInterfaceV2a :: gattClientRegisterAppNative(sd_bus_message *m, voi
   btapp::Uuid uuid;
   bool is_valid;
   const char *p_uuid;
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "s", &p_uuid);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2034,16 +2108,17 @@ int GattNativeInterfaceV2a :: gattClientRegisterAppNative(sd_bus_message *m, voi
     }
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientUnregisterAppNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int clientIf;
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &clientIf);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2052,7 +2127,7 @@ int GattNativeInterfaceV2a :: gattClientUnregisterAppNative(sd_bus_message *m, v
     sGattIf->client->unregister_client(clientIf);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: registerScannerNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2060,33 +2135,40 @@ int GattNativeInterfaceV2a :: registerScannerNative(sd_bus_message *m, void *use
 
   bool is_valid;
   const char *p_uuid;
-  int rtn;
+  int rtn, res;
+
+  GATT_LOGI(LOGTAG "::%s in", __func__);
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "s", &p_uuid);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
   else  {
+    GATT_LOGI(LOGTAG "::%s uuid:%s", __func__, p_uuid);
+
     uuid = btapp::Uuid::FromString(p_uuid, &is_valid);
     if( is_valid )  {
       GATT_LOGI(LOGTAG "::%s RegisterScanner uuid:%s", __func__, p_uuid);
       sGattIf->scanner->RegisterScanner( base::Bind(&register_scanner_cb, btAppUuid2bluetoothUuid(uuid)));
     }
   }
+  GATT_LOGI(LOGTAG "::%s exit", __func__);
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: unregisterScannerNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int scanner_id;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &scanner_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2095,26 +2177,28 @@ int GattNativeInterfaceV2a :: unregisterScannerNative(sd_bus_message *m, void *u
     sGattIf->scanner->Unregister(scanner_id);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientScanNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int start;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &start);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
   else  {
     GATT_LOGI(LOGTAG "::%s start:%d", __func__, start);
-    sGattIf->scanner->Scan(start);
+    sGattIf->scanner->Scan((bool)start);
+    GATT_LOGI(LOGTAG "::%s Scan() finished!!", __func__);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientConnectNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2125,23 +2209,24 @@ int GattNativeInterfaceV2a :: gattClientConnectNative(sd_bus_message *m, void *u
   int opportunistic;
   int initiating_phys;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "isiiii", &clientIf, &p_address, &isDirect, &transport, &opportunistic, &initiating_phys);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
   else  {
     address = std::string(p_address);
     GATT_LOGI(LOGTAG "::%s clientIf:%d, address:%s, isDirect:%d, transport:%d, opportunistic:%d, initiating_phys:%d", __func__,
-                clientIf, address.c_str(), isDirect, transport, opportunistic, initiating_phys);
+                clientIf, address.c_str(), (bool)isDirect, transport, (bool)opportunistic, initiating_phys);
     sGattIf->client->connect(clientIf, str2addr(address), isDirect, transport, opportunistic, initiating_phys);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientDisconnectNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2149,12 +2234,13 @@ int GattNativeInterfaceV2a :: gattClientDisconnectNative(sd_bus_message *m, void
   string address;
   int conn_id;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "isi", &clientIf, &p_address, &conn_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2165,7 +2251,7 @@ int GattNativeInterfaceV2a :: gattClientDisconnectNative(sd_bus_message *m, void
     sGattIf->client->disconnect(clientIf, str2addr(address), conn_id);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientSetPreferredPhyNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2173,12 +2259,13 @@ int GattNativeInterfaceV2a :: gattClientSetPreferredPhyNative(sd_bus_message *m,
   string address;
   int tx_phy, rx_phy, phy_options;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "isiii", &clientIf, &p_address, &tx_phy, &rx_phy, &phy_options);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2190,19 +2277,20 @@ int GattNativeInterfaceV2a :: gattClientSetPreferredPhyNative(sd_bus_message *m,
     sGattIf->client->set_preferred_phy(str2addr(address), tx_phy, rx_phy, phy_options);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientReadPhyNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int clientIf;
   string address;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "is", &clientIf, &p_address);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2214,19 +2302,20 @@ int GattNativeInterfaceV2a :: gattClientReadPhyNative(sd_bus_message *m, void *u
     sGattIf->client->read_phy(bda, base::Bind(&readClientPhyCb, clientIf, bda));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientRefreshNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int clientIf;
   string address;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "is", &clientIf, &p_address);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2237,7 +2326,7 @@ int GattNativeInterfaceV2a :: gattClientRefreshNative(sd_bus_message *m, void *u
     sGattIf->client->refresh(clientIf, str2addr(address));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientSearchServiceNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2247,11 +2336,12 @@ int GattNativeInterfaceV2a :: gattClientSearchServiceNative(sd_bus_message *m, v
 
   bool is_valid;
   const char *p_uuid;
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "iis", &conn_id, &search_all, &p_uuid);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2260,11 +2350,11 @@ int GattNativeInterfaceV2a :: gattClientSearchServiceNative(sd_bus_message *m, v
     if( is_valid || search_all )  {
       bluetooth::Uuid uuid1 = btAppUuid2bluetoothUuid(uuid);
       sGattIf->client->search_service(conn_id, search_all ? 0 : &uuid1);
-      GATT_LOGI(LOGTAG "::%s conn_id:%d, search_all:%d, uuid:%s", __func__, conn_id, search_all, p_uuid);
+      GATT_LOGI(LOGTAG "::%s conn_id:%d, search_all:%d, uuid:%s", __func__, conn_id, (bool)search_all, p_uuid);
     }
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientDiscoverServiceByUuidNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2273,11 +2363,12 @@ int GattNativeInterfaceV2a :: gattClientDiscoverServiceByUuidNative(sd_bus_messa
 
   bool is_valid;
   const char *p_uuid;
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "is", &conn_id, &p_uuid);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2289,17 +2380,18 @@ int GattNativeInterfaceV2a :: gattClientDiscoverServiceByUuidNative(sd_bus_messa
     }
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientGetGattDbNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int conn_id;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &conn_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2308,7 +2400,7 @@ int GattNativeInterfaceV2a :: gattClientGetGattDbNative(sd_bus_message *m, void 
     sGattIf->client->get_gatt_db(conn_id);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 
@@ -2317,11 +2409,12 @@ int GattNativeInterfaceV2a :: gattClientReadCharacteristicNative(sd_bus_message 
   int handle;
   int authReq;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "iii", &conn_id, &handle, &authReq);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2330,7 +2423,7 @@ int GattNativeInterfaceV2a :: gattClientReadCharacteristicNative(sd_bus_message 
     sGattIf->client->read_characteristic(conn_id, handle, authReq);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientReadUsingCharacteristicUuidNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2342,11 +2435,12 @@ int GattNativeInterfaceV2a :: gattClientReadUsingCharacteristicUuidNative(sd_bus
 
   bool is_valid;
   const char *p_uuid;
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "isiii", &conn_id, &p_uuid, &s_handle, &e_handle, &authReq);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2361,7 +2455,7 @@ int GattNativeInterfaceV2a :: gattClientReadUsingCharacteristicUuidNative(sd_bus
     }
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientReadDescriptorNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2369,11 +2463,12 @@ int GattNativeInterfaceV2a :: gattClientReadDescriptorNative(sd_bus_message *m, 
   int handle;
   int authReq;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "iii", &conn_id, &handle, &authReq);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2382,7 +2477,7 @@ int GattNativeInterfaceV2a :: gattClientReadDescriptorNative(sd_bus_message *m, 
     sGattIf->client->read_descriptor(conn_id, handle, authReq);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientWriteCharacteristicNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2392,14 +2487,15 @@ int GattNativeInterfaceV2a :: gattClientWriteCharacteristicNative(sd_bus_message
   int auth_req;
   std::vector<uint8_t> vect_val;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "iiii", &conn_id, &handle, &write_type, &auth_req);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   READ_SDBUS_ARRAY_TO_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, vect_val);
@@ -2413,23 +2509,24 @@ int GattNativeInterfaceV2a :: gattClientWriteCharacteristicNative(sd_bus_message
     for(auto &value:vect_val)  ss << uint32_t(value) << ",";
 
 
-    GATT_LOGI(LOGTAG "::%s conn_id:%d, handle:%d, write_type:%d, auth_req:%d, vert_val:%s", 
+    GATT_LOGI(LOGTAG "::%s arg - conn_id:%d, handle:%d, write_type:%d, auth_req:%d, vert_val:%s", 
                   __func__, conn_id, handle, write_type, auth_req, ss.str().c_str());
     sGattIf->client->write_characteristic(conn_id, handle, write_type, auth_req, std::move(vect_val));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientExecuteWriteNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int conn_id;
   int execute;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "ii", &conn_id, &execute);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2438,7 +2535,7 @@ int GattNativeInterfaceV2a :: gattClientExecuteWriteNative(sd_bus_message *m, vo
     sGattIf->client->execute_write(conn_id, execute ? 1 : 0);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientWriteDescriptorNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2447,14 +2544,15 @@ int GattNativeInterfaceV2a :: gattClientWriteDescriptorNative(sd_bus_message *m,
   int auth_req;
   std::vector<uint8_t> vect_val;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "iii", &conn_id, &handle, &auth_req);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   READ_SDBUS_ARRAY_TO_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, vect_val);
@@ -2471,7 +2569,7 @@ int GattNativeInterfaceV2a :: gattClientWriteDescriptorNative(sd_bus_message *m,
     sGattIf->client->write_descriptor(conn_id, handle, auth_req, std::move(vect_val));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientRegisterForNotificationsNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2480,12 +2578,13 @@ int GattNativeInterfaceV2a :: gattClientRegisterForNotificationsNative(sd_bus_me
   int handle;
   int enable;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "isii", &clientIf, &p_address, &handle, &enable);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2500,19 +2599,20 @@ int GattNativeInterfaceV2a :: gattClientRegisterForNotificationsNative(sd_bus_me
       sGattIf->client->deregister_for_notification(clientIf, bd_addr, handle);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientReadRemoteRssiNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int clientif;
   string address;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "is", &clientif, &p_address);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2523,8 +2623,7 @@ int GattNativeInterfaceV2a :: gattClientReadRemoteRssiNative(sd_bus_message *m, 
     sGattIf->client->read_remote_rssi(clientif, str2addr(address));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
-
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattSetScanParametersNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2533,14 +2632,15 @@ int GattNativeInterfaceV2a :: gattSetScanParametersNative(sd_bus_message *m, voi
   std::vector<uint32_t> scan_interval;
   std::vector<uint32_t> scan_window;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "ii", &client_if, &scan_phy);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   READ_SDBUS_ARRAY_TO_VECTOR(m, uint32_t, SD_BUS_TYPE_UINT32, scan_interval);
@@ -2554,17 +2654,18 @@ int GattNativeInterfaceV2a :: gattSetScanParametersNative(sd_bus_message *m, voi
                   __func__, client_if, scan_phy, ss1.str().c_str(), ss2.str().c_str());
   sGattIf->scanner->SetScanParameters( scan_phy, scan_interval, scan_window, base::Bind(&scan_params_cmpl_cb, client_if));
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: getOwnAddressNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int advertiser_id;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &advertiser_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2573,24 +2674,34 @@ int GattNativeInterfaceV2a :: getOwnAddressNative(sd_bus_message *m, void *userd
     sGattIf->advertiser->GetOwnAddress(advertiser_id, base::Bind(&getOwnAddressCb, advertiser_id));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
+}
+
+template<typename T, typename... Args>
+static std::unique_ptr<T> make_unique(Args&&... args)
+{
+  return std::unique_ptr<T>(new T(std::forward<Args>(args)...));
 }
 
 int GattNativeInterfaceV2a :: gattClientScanFilterParamAddNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   uint8_t client_if;
   uint8_t filt_index;
-  std::unique_ptr<btgatt_filt_param_setup_t> filt_params;
+  std::unique_ptr<btgatt_filt_param_setup_t> filt_params = make_unique<btgatt_filt_param_setup_t>();
 
-  int rtn;
+  int rtn, res;
+
+  GATT_LOGD(LOGTAG "::%s in", __func__);
 
   CHECK_GATT_IF(m);
 
+  res = sd_bus_reply_method_return(m, nullptr);
   /* "yy" - client_if, filt_index */
   rtn = sd_bus_message_read( m, "yy", &client_if, &filt_index);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
+  GATT_LOGD(LOGTAG "::%s client_if:%d, filt_index:%d", __func__, client_if, filt_index);
 
   /* "qqyyyyqqyq" - btgatt_filt_param_setup_t  */ 
   rtn = sd_bus_message_read( m, "qqyyyyqqyq",   &filt_params->feat_seln,
@@ -2605,18 +2716,21 @@ int GattNativeInterfaceV2a :: gattClientScanFilterParamAddNative(sd_bus_message 
                                                 &filt_params->num_of_tracking_entries);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
-  GATT_LOGI(LOGTAG "::%s client_if:%d, filt_index:%d, feat_seln:%d, found_timeout:%d", __func__, client_if, filt_index,
+  GATT_LOGD(LOGTAG "::%s client_if:%d, filt_index:%d, feat_seln:%d, found_timeout:%d", __func__, client_if, filt_index,
                                                                                           filt_params->feat_seln, filt_params->found_timeout);
 
+#if 1
   const int add_scan_filter_params_action = 0;
 
   sGattIf->scanner->ScanFilterParamSetup(
       client_if, add_scan_filter_params_action, filt_index,
       std::move(filt_params), base::Bind(&scan_filter_param_cb, client_if));
+#endif
+  GATT_LOGD(LOGTAG "::%s ScanFilterParamSetup() finished!!", __func__);
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientScanFilterParamDeleteNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2625,11 +2739,12 @@ int GattNativeInterfaceV2a :: gattClientScanFilterParamDeleteNative(sd_bus_messa
 
   const int delete_scan_filter_params_action = 1;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "yy", &client_if, &filt_index);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2640,7 +2755,7 @@ int GattNativeInterfaceV2a :: gattClientScanFilterParamDeleteNative(sd_bus_messa
         base::Bind(&scan_filter_param_cb, client_if));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientScanFilterParamClearAllNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2648,11 +2763,12 @@ int GattNativeInterfaceV2a :: gattClientScanFilterParamClearAllNative(sd_bus_mes
 
   const int clear_scan_filter_params_action = 2;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "y", &client_if);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2663,7 +2779,7 @@ int GattNativeInterfaceV2a :: gattClientScanFilterParamClearAllNative(sd_bus_mes
         nullptr, base::Bind(&scan_filter_param_cb, client_if));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientScanFilterAddNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2671,22 +2787,23 @@ int GattNativeInterfaceV2a :: gattClientScanFilterAddNative(sd_bus_message *m, v
   int filter_index;
   std::vector<apcf_command_t> filters;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   /* "ii" - client_if, filter_index */
   rtn = sd_bus_message_read( m, "ii", &client_if, filter_index);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   /* "a(ysyssayqqayay)" - apcf_command_t  */ 
   rtn = sd_bus_message_enter_container(m, SD_BUS_TYPE_ARRAY, "(ysyssayqqayay)");
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to enter container: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
   GATT_LOGI(LOGTAG "::%s client_if:%d, filt_index:%d", __func__, client_if, filter_index);
 
@@ -2714,7 +2831,7 @@ int GattNativeInterfaceV2a :: gattClientScanFilterAddNative(sd_bus_message *m, v
     rtn = sd_bus_message_read( m, "qq",  &filter.company, &filter.company_mask);
     if( rtn < 0 ) {
       GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-      return sd_bus_reply_method_return(m, nullptr);
+      return res;
     }
 
     READ_SDBUS_ARRAY_TO_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, filter.data);
@@ -2750,17 +2867,20 @@ int GattNativeInterfaceV2a :: gattClientScanFilterAddNative(sd_bus_message *m, v
 
   sGattIf->scanner->ScanFilterAdd(filter_index, apcf_filters,
                                   base::Bind(&scan_filter_cfg_cb, client_if));
+
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientScanFilterClearNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int client_if;
   int filt_index;
 
-  int rtn;
-
+  int rtn, res;
+//
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "ii", &client_if, &filt_index);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2768,41 +2888,44 @@ int GattNativeInterfaceV2a :: gattClientScanFilterClearNative(sd_bus_message *m,
     GATT_LOGI(LOGTAG "::%s client_if:%d, filt_index%d", __func__, client_if, filt_index);
     sGattIf->scanner->ScanFilterClear(filt_index,
                                     base::Bind(&scan_filter_cfg_cb, client_if));
+    GATT_LOGI(LOGTAG "::%s ScanFilterClear() finished!!", __func__); 
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientScanFilterEnableNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int client_if;
   int enable;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "ii", &client_if, &enable);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
   else  {
     GATT_LOGI(LOGTAG "::%s client_if:%d, enable:%d", __func__, client_if, enable);
-    sGattIf->scanner->ScanFilterEnable(enable,
+    sGattIf->scanner->ScanFilterEnable((bool)enable,
                                      base::Bind(&scan_filter_status_cb, client_if));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientConfigureMTUNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int conn_id;
   int mtu;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "ii", &conn_id, &mtu);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2811,7 +2934,7 @@ int GattNativeInterfaceV2a :: gattClientConfigureMTUNative(sd_bus_message *m, vo
     sGattIf->client->configure_mtu(conn_id, mtu);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattConnectionParameterUpdateNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2826,11 +2949,12 @@ int GattNativeInterfaceV2a :: gattConnectionParameterUpdateNative(sd_bus_message
 
   const char *p_address;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "isiiiiii", &client_if, &p_address, &min_interval, &max_interval, &latency, &timeout, &min_ce_len, &max_ce_len);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2843,7 +2967,7 @@ int GattNativeInterfaceV2a :: gattConnectionParameterUpdateNative(sd_bus_message
         str2addr(address), min_interval, max_interval, latency, timeout);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientConfigBatchScanStorageNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2852,11 +2976,12 @@ int GattNativeInterfaceV2a :: gattClientConfigBatchScanStorageNative(sd_bus_mess
   int max_trunc_reports_percent;
   int notify_threshold_level_percent;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "iiii", &client_if, &max_full_reports_percent, &max_trunc_reports_percent, &notify_threshold_level_percent);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2869,7 +2994,7 @@ int GattNativeInterfaceV2a :: gattClientConfigBatchScanStorageNative(sd_bus_mess
       base::Bind(&batchscan_cfg_storage_cb, client_if));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientStartBatchScanNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2880,11 +3005,12 @@ int GattNativeInterfaceV2a :: gattClientStartBatchScanNative(sd_bus_message *m, 
   int addr_type;
   int discard_rule;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "iiiiii", &client_if, &scan_mode, &scan_interval_unit, &scan_window_unit, &addr_type, &discard_rule);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2896,17 +3022,18 @@ int GattNativeInterfaceV2a :: gattClientStartBatchScanNative(sd_bus_message *m, 
       base::Bind(&batchscan_start_cb, client_if));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientStopBatchScanNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int client_if;
 
-  int rtn ;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &client_if);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2916,18 +3043,19 @@ int GattNativeInterfaceV2a :: gattClientStopBatchScanNative(sd_bus_message *m, v
       base::Bind(&batchscan_stop_cb, client_if));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattClientReadScanReportsNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int client_if;
   int scan_type;
 
-  int rtn ;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "ii", &client_if, &scan_type);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2936,7 +3064,7 @@ int GattNativeInterfaceV2a :: gattClientReadScanReportsNative(sd_bus_message *m,
     sGattIf->scanner->BatchscanReadReports(client_if, scan_type);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 /**
@@ -2947,15 +3075,20 @@ int GattNativeInterfaceV2a ::  gattServerRegisterAppNative(sd_bus_message *m, vo
 
   bool is_valid;
   const char *p_uuid;
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "s", &p_uuid);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
+    rtn = sd_bus_reply_method_return(m, nullptr);
   }
   else  {
+    rtn = sd_bus_reply_method_return(m, nullptr);
+    GATT_LOGI(LOGTAG "::%s sd_bus_reply_method_return()", __func__);
+
     uuid = btapp::Uuid::FromString(p_uuid, &is_valid);
     if( is_valid )  {
       GATT_LOGI(LOGTAG "::%s uuid:%s", __func__, p_uuid);
@@ -2963,17 +3096,18 @@ int GattNativeInterfaceV2a ::  gattServerRegisterAppNative(sd_bus_message *m, vo
     }
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return rtn;
 }
 
 int GattNativeInterfaceV2a :: gattServerUnregisterAppNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int serverIf;
 
-  int rtn ;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &serverIf);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -2982,7 +3116,7 @@ int GattNativeInterfaceV2a :: gattServerUnregisterAppNative(sd_bus_message *m, v
     sGattIf->server->unregister_server(serverIf);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattServerConnectNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -2991,24 +3125,26 @@ int GattNativeInterfaceV2a :: gattServerConnectNative(sd_bus_message *m, void *u
   int is_direct;
   int transport;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "isii", &server_if, &p_address, &is_direct, &transport);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
   else  {
     address = std::string(p_address);
-    GATT_LOGI(LOGTAG "::%s server_if:%d, address:%s, is_direct:%d, transport:%d", __func__, server_if, address.c_str(), is_direct, transport);
+    GATT_LOGI(LOGTAG "::%s server_if:%d, address:%s, is_direct:%d, transport:%d", __func__, server_if, address.c_str(), (bool)is_direct, transport);
 
     RawAddress bd_addr = str2addr(address);
-    sGattIf->server->connect(server_if, bd_addr, is_direct, transport);
+    sGattIf->server->connect(server_if, bd_addr, (bool)is_direct, transport);
+    GATT_LOGI(LOGTAG "::%s finished!!", __func__);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattServerDisconnectNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -3016,12 +3152,13 @@ int GattNativeInterfaceV2a :: gattServerDisconnectNative(sd_bus_message *m, void
   string address;
   int conn_id;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "isi", &serverIf, &p_address, &conn_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -3031,7 +3168,7 @@ int GattNativeInterfaceV2a :: gattServerDisconnectNative(sd_bus_message *m, void
     sGattIf->server->disconnect(serverIf, str2addr(address), conn_id);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattServerSetPreferredPhyNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -3041,12 +3178,13 @@ int GattNativeInterfaceV2a :: gattServerSetPreferredPhyNative(sd_bus_message *m,
   int rx_phy;
   int phy_options;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "isiii", &serverIf, &p_address, &tx_phy, &rx_phy, &phy_options);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -3059,19 +3197,20 @@ int GattNativeInterfaceV2a :: gattServerSetPreferredPhyNative(sd_bus_message *m,
     sGattIf->server->set_preferred_phy(bda, tx_phy, rx_phy, phy_options);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattServerReadPhyNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int serverIf;
   string address;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "is", &serverIf, &p_address);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -3083,29 +3222,30 @@ int GattNativeInterfaceV2a :: gattServerReadPhyNative(sd_bus_message *m, void *u
     sGattIf->server->read_phy(bda, base::Bind(&readServerPhyCb, serverIf, bda));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattServerAddServiceNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int server_if;
   std::vector<gatt_db_element_t> service;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   /* "i" - client_if */
   rtn = sd_bus_message_read( m, "i", &server_if);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   /* "a(qsiqqqyq)" - gatt_db_element_t  */ 
   rtn = sd_bus_message_enter_container(m, SD_BUS_TYPE_ARRAY, "(qsiqqqyq)");
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to enter container: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
   GATT_LOGI(LOGTAG "::%s server_if:%d", __func__, server_if);
 
@@ -3164,18 +3304,19 @@ int GattNativeInterfaceV2a :: gattServerAddServiceNative(sd_bus_message *m, void
     GATT_LOGI(LOGTAG "::%s vector<gatt_db_element_t> is empty.", __func__);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattServerStopServiceNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int server_if;
   int svc_handle;
 
-  int rtn ;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "ii", &server_if, &svc_handle);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -3184,18 +3325,19 @@ int GattNativeInterfaceV2a :: gattServerStopServiceNative(sd_bus_message *m, voi
     sGattIf->server->stop_service(server_if, svc_handle);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattServerDeleteServiceNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int server_if;
   int svc_handle;
 
-  int rtn ;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "ii", &server_if, &svc_handle);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -3204,7 +3346,7 @@ int GattNativeInterfaceV2a :: gattServerDeleteServiceNative(sd_bus_message *m, v
     sGattIf->server->delete_service(server_if, svc_handle);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattServerSendIndicationNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -3213,14 +3355,15 @@ int GattNativeInterfaceV2a :: gattServerSendIndicationNative(sd_bus_message *m, 
   int conn_id;
   std::vector<uint8_t> vect_val;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "iii", &server_if, &attr_handle, &conn_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   READ_SDBUS_ARRAY_TO_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, vect_val);
@@ -3233,7 +3376,7 @@ int GattNativeInterfaceV2a :: gattServerSendIndicationNative(sd_bus_message *m, 
   sGattIf->server->send_indication(server_if, attr_handle, conn_id,
                                    /*confirm*/ 1, std::move(vect_val));
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattServerSendNotificationNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -3242,14 +3385,15 @@ int GattNativeInterfaceV2a :: gattServerSendNotificationNative(sd_bus_message *m
   int conn_id;
   std::vector<uint8_t> vect_val;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "iii", &server_if, &attr_handle, &conn_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   READ_SDBUS_ARRAY_TO_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, vect_val);
@@ -3262,7 +3406,7 @@ int GattNativeInterfaceV2a :: gattServerSendNotificationNative(sd_bus_message *m
   sGattIf->server->send_indication(server_if, attr_handle, conn_id,
                                    /*confirm*/ 0, std::move(vect_val));
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattServerSendResponseNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -3275,22 +3419,24 @@ int GattNativeInterfaceV2a :: gattServerSendResponseNative(sd_bus_message *m, vo
   std::vector<uint8_t> vect_val;
   int auth_req;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "iiiiii", &server_if, &conn_id, &trans_id, &status, &handle, &offset);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   READ_SDBUS_ARRAY_TO_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, vect_val);
 
   rtn = sd_bus_message_read( m, "i", &auth_req);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   std::stringstream ss1;
@@ -3318,7 +3464,7 @@ int GattNativeInterfaceV2a :: gattServerSendResponseNative(sd_bus_message *m, vo
 
   sGattIf->server->send_response(conn_id, trans_id, status, response);
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: startAdvertisingSetNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -3332,10 +3478,11 @@ int GattNativeInterfaceV2a :: startAdvertisingSetNative(sd_bus_message *m, void 
   int reg_id;
 
   /* signature : quuyiyyyayayyqqqayiii  */
-  int rtn;
+  int rtn, res;
 
   /* "quuyiyyy" - advertise_parameters_t  */ 
   int tx_power;
+  res = sd_bus_reply_method_return(m, nullptr);
   rtn = sd_bus_message_read( m, "quuyiyyy",   &params.advertising_event_properties,
                                               &params.min_interval,
                                               &params.max_interval,
@@ -3346,7 +3493,7 @@ int GattNativeInterfaceV2a :: startAdvertisingSetNative(sd_bus_message *m, void 
                                               &params.scan_request_notification_enable);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
   params.tx_power = (int8_t)tx_power;
   GATT_LOGI(LOGTAG "::%s advertising_event_properties:%d primary_advertising_phy:%d ", __func__, 
@@ -3363,7 +3510,7 @@ int GattNativeInterfaceV2a :: startAdvertisingSetNative(sd_bus_message *m, void 
                                           &periodic_params.periodic_advertising_properties);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
   GATT_LOGI(LOGTAG "::%s enable:%d, periodic_advertising_properties:%d ", __func__, 
                                  periodic_params.enable, periodic_params.periodic_advertising_properties); 
@@ -3375,7 +3522,7 @@ int GattNativeInterfaceV2a :: startAdvertisingSetNative(sd_bus_message *m, void 
   rtn = sd_bus_message_read( m, "iii", &duration, &maxExtAdvEvents, &reg_id);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
   GATT_LOGI(LOGTAG "::%s duration:%d, maxExtAdvEvents:%d, reg_id:%d ", __func__, duration, maxExtAdvEvents, reg_id );
 
@@ -3400,16 +3547,20 @@ int GattNativeInterfaceV2a :: startAdvertisingSetNative(sd_bus_message *m, void 
       base::Bind(&ble_advertising_set_started_cb, reg_id), adv_params, adv_data,
       scan_resp, periodicParams, periodic_data, duration,
       maxExtAdvEvents, base::Bind(ble_advertising_set_timeout_cb));
+  GATT_LOGD(LOGTAG "::%s StartAdvertisingSet() finished!!!", __func__);
+
+  return res;
 }
 
 int GattNativeInterfaceV2a :: stopAdvertisingSetNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int advertiser_id;
 
-  int rtn ;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &advertiser_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -3418,7 +3569,7 @@ int GattNativeInterfaceV2a :: stopAdvertisingSetNative(sd_bus_message *m, void *
     sGattIf->advertiser->Unregister(advertiser_id);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: enableAdvertisingSetNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -3427,38 +3578,40 @@ int GattNativeInterfaceV2a :: enableAdvertisingSetNative(sd_bus_message *m, void
   int duration;
   int maxExtAdvEvents;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "iiii", &advertiser_id, &enable, &duration, &maxExtAdvEvents);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
   else  {
     GATT_LOGI(LOGTAG "::%s advertiser_id:%d, enable:%d, duration:%d, maxExtAdvEvents:%d", 
               __func__, advertiser_id, enable, duration, maxExtAdvEvents);
-    sGattIf->advertiser->Enable(advertiser_id, enable,
-                              base::Bind(&ble_advertising_set_enable_Cb, advertiser_id, enable),
+    sGattIf->advertiser->Enable(advertiser_id, (bool)enable,
+                              base::Bind(&ble_advertising_set_enable_Cb, advertiser_id, (bool)enable),
                               duration, maxExtAdvEvents,
                               base::Bind(&ble_advertising_set_enable_Cb, advertiser_id, false));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: setAdvertisingDataNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int advertiser_id;
   std::vector<uint8_t> data;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &advertiser_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   READ_SDBUS_ARRAY_TO_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, data);
@@ -3472,21 +3625,22 @@ int GattNativeInterfaceV2a :: setAdvertisingDataNative(sd_bus_message *m, void *
       advertiser_id, false, data,
       base::Bind(&onSetAdvertisingData, advertiser_id));
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: setScanResponseDataNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int advertiser_id;
   std::vector<uint8_t> data;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &advertiser_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   READ_SDBUS_ARRAY_TO_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, data);
@@ -3500,22 +3654,23 @@ int GattNativeInterfaceV2a :: setScanResponseDataNative(sd_bus_message *m, void 
       advertiser_id, true, data,
       base::Bind(&onSetScanResponseData, advertiser_id));
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: setAdvertisingParametersNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int advertiser_id;
   advertise_parameters_t params;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   /* "i" - advertiser_id */
   rtn = sd_bus_message_read( m, "i", &advertiser_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   int tx_power;
@@ -3530,7 +3685,7 @@ int GattNativeInterfaceV2a :: setAdvertisingParametersNative(sd_bus_message *m, 
                                               &params.scan_request_notification_enable);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
   params.tx_power = (int8_t)tx_power;
   GATT_LOGI(LOGTAG "::%s advertising_event_properties:%d primary_advertising_phy:%d ", __func__, 
@@ -3550,21 +3705,24 @@ int GattNativeInterfaceV2a :: setAdvertisingParametersNative(sd_bus_message *m, 
   sGattIf->advertiser->SetParameters(
       advertiser_id, adv_params,
       base::Bind(&ble_advertising_parameters_updated_cb, advertiser_id));
+
+  return res;  
 }
 
 int GattNativeInterfaceV2a :: setPeriodicAdvertisingParametersNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int advertiser_id;
   periodic_advertising_parameters_t periodic_params;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   /* "i" - advertiser_id */
   rtn = sd_bus_message_read( m, "i", &advertiser_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   /* "yqqq" - periodic_advertising_parameters_t  */ 
@@ -3574,7 +3732,7 @@ int GattNativeInterfaceV2a :: setPeriodicAdvertisingParametersNative(sd_bus_mess
                                           &periodic_params.periodic_advertising_properties);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
   GATT_LOGI(LOGTAG "::%s advertiser_id:%d, enable:%d, periodic_advertising_properties:%d ", __func__, 
                                  advertiser_id, periodic_params.enable, periodic_params.periodic_advertising_properties); 
@@ -3590,20 +3748,23 @@ int GattNativeInterfaceV2a :: setPeriodicAdvertisingParametersNative(sd_bus_mess
   sGattIf->advertiser->SetPeriodicAdvertisingParameters(
       advertiser_id, periodicParams,
       base::Bind(&onSetPeriodicAdvertisingParameters, advertiser_id));
+
+  return res;
 }
 
 int GattNativeInterfaceV2a :: setPeriodicAdvertisingDataNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int advertiser_id;
   std::vector<uint8_t> data;
 
-  int rtn;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &advertiser_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   READ_SDBUS_ARRAY_TO_VECTOR(m, uint8_t, SD_BUS_TYPE_BYTE, data);
@@ -3617,29 +3778,30 @@ int GattNativeInterfaceV2a :: setPeriodicAdvertisingDataNative(sd_bus_message *m
       advertiser_id, data,
       base::Bind(&onSetPeriodicAdvertisingData, advertiser_id));
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: setPeriodicAdvertisingEnableNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int advertiser_id;
   int enable;
 
-  int rtn ;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "ii", &advertiser_id, &enable);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
   else  {
     GATT_LOGI(LOGTAG "::%s advertiser_id:%d, enable:%d", __func__, advertiser_id, enable);
     sGattIf->advertiser->SetPeriodicAdvertisingEnable(
-      advertiser_id, enable,
-      base::Bind(&ble_periodic_advertising_set_enable_Cb, advertiser_id, enable));
+      advertiser_id, (bool)enable,
+      base::Bind(&ble_periodic_advertising_set_enable_Cb, advertiser_id, (bool)enable));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: startSyncNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -3649,12 +3811,13 @@ int GattNativeInterfaceV2a :: startSyncNative(sd_bus_message *m, void *userdata,
   int timeout;
   int reg_id;
 
-  int rtn;
+  int rtn, res;
   const char *p_address;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "isiii", &sid, &p_address, &skip, &timeout, &reg_id);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -3669,17 +3832,18 @@ int GattNativeInterfaceV2a :: startSyncNative(sd_bus_message *m, void *userdata,
                               base::Bind(&onSyncLost));
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: stopSyncNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
   int sync_handle;
 
-  int rtn ;
+  int rtn, res;
 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "i", &sync_handle);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
   }
@@ -3688,7 +3852,7 @@ int GattNativeInterfaceV2a :: stopSyncNative(sd_bus_message *m, void *userdata, 
     sGattIf->scanner->StopSync(sync_handle);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattTestNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
@@ -3701,7 +3865,7 @@ int GattNativeInterfaceV2a :: gattTestNative(sd_bus_message *m, void *userdata, 
   int p4;
   int p5;
 
-  int rtn;
+  int rtn, res;
   bool is_valid;
   const char *p_uuid;
   const char *p_address;
@@ -3709,9 +3873,10 @@ int GattNativeInterfaceV2a :: gattTestNative(sd_bus_message *m, void *userdata, 
   CHECK_GATT_IF(m);
 
   rtn = sd_bus_message_read( m, "issiiiii", &command, &p_uuid, &p_address, &p1, &p2, &p3, &p4, &p5);
+  res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    return sd_bus_reply_method_return(m, nullptr);
+    return res;
   }
 
   bda1 = std::string(p_address);
@@ -3732,6 +3897,6 @@ int GattNativeInterfaceV2a :: gattTestNative(sd_bus_message *m, void *userdata, 
   params.u5 = p5;
   sGattIf->client->test_command(command, params);
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return res;
 }
 }

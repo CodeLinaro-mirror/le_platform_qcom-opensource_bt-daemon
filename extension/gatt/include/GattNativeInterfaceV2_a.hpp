@@ -23,7 +23,7 @@
 #include "GattNativeDefines.hpp"
 #include <hardware/bluetooth.h>
 #include <hardware/bt_gatt.h>
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 namespace gatt {
 
