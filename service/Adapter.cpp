@@ -89,7 +89,7 @@ static bt_callbacks_t sBluetoothCallbacks = {
     Adapter::leTestModeRecvCb,    Adapter::energyInfoCb};
 
 static btvendor_callbacks_t sVendorCallbacks = {
-    sizeof(sVendorCallbacks), Adapter::bredrCleanupCb, nullptr, nullptr, Adapter::vendor_hci_event_recv_cb};
+    sizeof(sVendorCallbacks), Adapter::bredrCleanupCb, nullptr, nullptr, nullptr};
 
 Adapter::Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager)
     : m_stopping(false),
