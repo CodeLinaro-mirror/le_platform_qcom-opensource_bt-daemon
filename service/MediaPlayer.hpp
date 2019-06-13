@@ -30,7 +30,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef SERVICE_MEDIAPLAYER_HPP_
 #define SERVICE_MEDIAPLAYER_HPP_
 
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include <string>
 

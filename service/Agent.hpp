@@ -39,7 +39,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <unistd.h>
 
 #include <hardware/bluetooth.h>
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include <deque>
 #include <map>

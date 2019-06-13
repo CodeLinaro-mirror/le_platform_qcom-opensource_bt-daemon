@@ -34,8 +34,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <hardware/bluetooth.h>
 #include <hardware/bt_av_vendor.h>
-#include <systemd/sd-bus.h>
-#include <systemd/sd-event.h>
+#include <systemdq/sd-bus.h>
+#include <systemdq/sd-event.h>
 
 #include <map>
 #include <memory>

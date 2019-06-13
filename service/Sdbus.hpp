@@ -30,7 +30,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef SERVICE_SDBUS_HPP_
 #define SERVICE_SDBUS_HPP_
 
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include "Common.hpp"
 
