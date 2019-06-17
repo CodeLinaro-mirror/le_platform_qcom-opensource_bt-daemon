@@ -52,6 +52,9 @@ class MediaTransportNonSplitSource final : public MediaTransportNonSplit{
  private:
   // From MediaTransport
   void doStartMediaTransport() final;
+  void doStopMediaTransport() final;
+  int doAcquire(sd_bus_message *m, sd_bus_error *ret_error) final;
+  int doRelease(sd_bus_message *m, sd_bus_error *ret_error) final;
   bool doSetMTUs() final;
 
   // From MediaTransportNonSplit

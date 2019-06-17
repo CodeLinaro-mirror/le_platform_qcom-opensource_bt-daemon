@@ -57,8 +57,38 @@ bool MediaTransportNonSplitSource::mediaTransportInit(
 
 void MediaTransportNonSplitSource::doStartMediaTransport() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  MediaTransportNonSplit::startMediaTransport(POLLIN);
+  MediaTransportNonSplit::doStartMediaTransport(POLLIN);
+
+  // A2dpSrc uses timer mechanism to feed data to Fluoride
+  if (getTransportState() == State::kActive) {
+    startDataTimer();
+  }
 }
+
+void MediaTransportNonSplitSource::doStopMediaTransport() {
+  MediaTransportNonSplit::doStopMediaTransport();
+  stopDataTimer();
+}
+
+int MediaTransportNonSplitSource::doAcquire(sd_bus_message *m, sd_bus_error *ret_error) {
+  int res = MediaTransportNonSplit::doAcquire(m, ret_error);
+  if (res >= 0){
+    // A2dpSrc uses timer mechanism to feed data to Fluoride.
+    // As transport is being acquired start the timer.
+    if (getTransportState() == State::kActive) {
+      startDataTimer();
+    }
+  }
+  return res;
+}
+
+int MediaTransportNonSplitSource::doRelease(sd_bus_message *m, sd_bus_error *ret_error) {
+  // A2dpSrc in non split modeuses timer mechanism to feed data to Fluoride.
+  // Therefore, stop the timer and then release transport.
+  stopDataTimer();
+  return MediaTransportNonSplit::doRelease(m, ret_error);
+}
+
 
 bool MediaTransportNonSplitSource::doSetMTUs() {
   dataBuffer().resize(iMtu());
@@ -111,7 +141,7 @@ void MediaTransportNonSplitSource::processData() {
     TransportBuffer transportBuffer;
     transportBuffer.buffer = dataBuffer().data();
     transportBuffer.size = dataBuffer().size();
-     transportBuffer.codec = getCodec();
+    transportBuffer.codec = getCodec();
 
     // Proceed to Read from FD
     uint32_t nBytesRead =

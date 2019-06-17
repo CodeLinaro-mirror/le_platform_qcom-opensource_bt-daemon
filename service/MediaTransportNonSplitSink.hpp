@@ -49,11 +49,14 @@ class MediaTransportNonSplitSink final : public MediaTransportNonSplit{
   // From MediaTransport
   bool mediaTransportInit(const btav_codec_config_t &codecConfig) final;
 
+  // Callback on data ready notification from Fluoride
+  void audioDataReady();
+
  private:
   // From MediaTransport
   void doStartMediaTransport() final;
+  int doAcquire(sd_bus_message *m, sd_bus_error *ret_error) final;
   bool doSetMTUs() final;
-
   int doSetDelay(sd_bus *bus, const char *path, const char *interface,
                  const char *property, sd_bus_message *value,
                  sd_bus_error *ret_error) final;

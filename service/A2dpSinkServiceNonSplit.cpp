@@ -89,8 +89,9 @@ void A2dpSinkServiceNonSplit::enableService() {
     ADK_LOG_NOTICE(LOGTAG "failed to init A2DP sink base: %d\n", status);
   }
 
-  uint8_t streamParam =
-      A2DP_SINK_RETREIVE_RTP_HEADER | A2DP_SINK_ENABLE_DELAY_REPORTING;
+  uint8_t streamParam = A2DP_SINK_RETREIVE_RTP_HEADER |
+                        A2DP_SINK_ENABLE_DELAY_REPORTING |
+                        A2DP_SINK_ENABLE_NOTIFICATION_CB; // Notify data available
   status = m_btA2dpSinkVendorIF->init_vendor(
       &sBtA2dpSinkVendorCbs, /*max_a2dp_conn*/ 1, 0, streamParam);
   if (status != BT_STATUS_SUCCESS) {
@@ -294,7 +295,25 @@ void A2dpSinkServiceNonSplit::audioCodecConfigVendorCb(
 }
 
 void A2dpSinkServiceNonSplit::audioDataReadVendorCb(bt_bdaddr_t *bd_addr) {
-  ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
+  struct CallbackData {
+    bt_bdaddr_t bd_addr;
+  };
+  std::shared_ptr<CallbackData> data =
+      std::make_shared<CallbackData>(CallbackData{*bd_addr});
+  queueBtCallback([data](void) -> void {
+    Device *device = gA2dpSinkService->getAdapter()->getDevice(data->bd_addr);
+    if (!device) {
+      return;
+    }
+
+    std::shared_ptr<MediaTransportNonSplitSink> transport =
+        std::dynamic_pointer_cast<MediaTransportNonSplitSink>(device->getTransport());
+    if (!transport) {
+      return;
+    }
+
+   transport->audioDataReady();
+  });
 }
 
 void A2dpSinkServiceNonSplit::registrationVendorCb(bool state) {
