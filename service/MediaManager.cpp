@@ -1797,7 +1797,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
             }
             metadata.currentTrackId = trackid;
           }
-          if (strcasecmp(key, "mpris::length") == 0) {
+          if (strcasecmp(key, "mpris:length") == 0) {
             int64_t duration;
             if(!getInt64FromMessage(m, &duration)){
               return bt_error_invalid_args(ret_error);
@@ -1855,6 +1855,16 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
           }
         }
       }
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s ERROR\n", __func__);
+        return bt_error_failed(ret_error);
+      }
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s ERROR\n", __func__);
+        return bt_error_failed(ret_error);
+      }
       if (g_MediaManager != nullptr){
         if (g_MediaManager->m_avrcpTgService != nullptr){
           if (!g_MediaManager->m_avrcpTgService->setDeviceMetadata(metadata)){
@@ -1878,6 +1888,28 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       return bt_error_failed(ret_error);
     }
   };
+
+  ADK_LOG_NOTICE(LOGTAG "%s finished parsing properties\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s current player contents:", __func__);
+  ADK_LOG_NOTICE(LOGTAG
+                 "\n\tcanPlay: %d\n"
+                 "\tcanPause: %d\n"
+                 "\tcanGoNext: %d\n"
+                 "\tcanGoPrevious: %d\n"
+                 "\tcanControl: %d\n"
+                 "\trate: %f\n"
+                 "\tminimumRate: %f\n"
+                 "\tmaximumRate: %f\n"
+                 "\tvolume: %d\n"
+                 "\tsender: %s\n"
+                 "\tpath: %s\n"
+                 "\tsd_watch!=nullptr: %d\n",
+                 mpris->canPlay,mpris->canPause,
+                 mpris->canGoNext, mpris->canGoPrevious,
+                 mpris->canControl, mpris->rate,
+                 mpris->minimumRate, mpris->maximumRate,
+                 mpris->volume, mpris->sender.c_str(),
+                 mpris->path.c_str(), mpris->sd_watch!=nullptr);
   return 0;
 }
 
