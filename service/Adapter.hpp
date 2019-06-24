@@ -38,7 +38,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <hardware/bt_av_vendor.h>
 #include <hardware/bt_sock.h>
 #include <hardware/vendor.h>
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include <memory>
 #include <set>

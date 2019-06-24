@@ -30,7 +30,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef SERVICE_ERROR_H
 #define SERVICE_ERROR_H
 
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #define ERROR_INTERFACE "org.bluez.Error"
 

@@ -44,7 +44,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <sys/un.h>
 
 #include <hardware/bluetooth.h>
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include "Adapter.hpp"
 #include "Agent.hpp"

@@ -51,8 +51,8 @@ AC_ARG_ENABLE(target,
 )
 AM_CONDITIONAL([AUDIO_HAL_SUPPORTED], [test "x$TARGET" = "xapq8009" -o "x$TARGET" = "xapq8017" -o "x$TARGET" = "xapq8096" -o "x$TARGET" = "xapq8053"])
 
-PKG_CHECK_MODULES(SYSTEMD, libsystemd, dummy=yes,
-				AC_MSG_ERROR(libsystemd is required))
+PKG_CHECK_MODULES(SYSTEMD, libsystemdq, dummy=yes,
+				AC_MSG_ERROR(libsystemdq is required))
 SYSTEMD_CFLAGS="$SYSTEMD_CFLAGS"
 SYSTEMD_LIBS="$SYSTEMD_LIBS"
 AC_SUBST(SYSTEMD_CFLAGS)

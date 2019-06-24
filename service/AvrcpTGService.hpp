@@ -33,7 +33,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <hardware/bluetooth.h>
 #include <hardware/bt_rc.h>
 #include <hardware/bt_rc_vendor.h>
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 
 #include "Device.hpp"
 #include "ProfileService.hpp"

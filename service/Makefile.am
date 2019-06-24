@@ -47,11 +47,11 @@ cpp_sources = \
             MediaTransportSplitSink.cpp \
             ProfileService.cpp
 
-requiredlibs = -lpthread -lm -ldl -lrt -lbtvendorhal -lbttypes
+requiredlibs = -lpthread -lm -ldl -lrt -lbtvendorhal -lbttypes -lsystemdq
 
 btdaemon_CFLAGS = $(AM_CFLAGS) @SYSTEMD_CFLAGS@
 btdaemon_CPPFLAGS = $(AM_CPPFLAGS) @SYSTEMD_CFLAGS@
-btdaemon_LDFLAGS = $(requiredlibs) @SYSTEMD_LIBS@
+btdaemon_LDFLAGS = $(requiredlibs)
 
 AM_LDFLAGS = $(LDFLAFGS)
 
