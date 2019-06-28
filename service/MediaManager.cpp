@@ -32,6 +32,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <sstream>
 #include <string>
 #include <vector>
+#include <cmath>
+#include <algorithm>    // std::find
+
 
 #include "A2dpSinkService.hpp"
 #include "A2dpSourceService.hpp"
@@ -50,6 +53,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define SD_BUS_PROPERTY_INTERFACE "org.freedesktop.DBus.Properties"
 
 #define REQUEST_TIMEOUT (3 * 1000) /* 3 seconds */
+
+// The difference between two floating point numbers below which they
+// are considered equal.
+#define ACCEPTABLE_DIFFERENCE 0.001
 
 struct MediaEndPointRequest;
 
@@ -1672,7 +1679,195 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       if (res < 0) {
         return bt_error_failed(ret_error);
       }
-    } else {
+    } else if (strcasecmp(key, "Rate") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_DOUBLE));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_DOUBLE, &doubleproperty);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->rate = doubleproperty;
+      ADK_LOG_NOTICE(LOGTAG "%f\n", mpris->rate);
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "MinimumRate") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_DOUBLE));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_DOUBLE, &doubleproperty);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->minimumRate = doubleproperty;
+      ADK_LOG_NOTICE(LOGTAG "%f\n", mpris->minimumRate);
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "MaximumRate") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_DOUBLE));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_DOUBLE, &doubleproperty);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->maximumRate = doubleproperty;
+      ADK_LOG_NOTICE(LOGTAG "%f\n", mpris->maximumRate);
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "Metadata") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           "a{sv}");
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      char metadata_array_type;
+      const char *metadata_array_contents;
+      int res = sd_bus_message_peek_type(m, &metadata_array_type, &metadata_array_contents);
+
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      if (metadata_array_type != SD_BUS_TYPE_ARRAY) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_enter_container(m, metadata_array_type, metadata_array_contents);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+
+      Metadata metadata;
+      bool more_metadata_fields_present = true;
+      while (more_metadata_fields_present) {
+        char dictonary_type;
+        const char *dictonary_contents;
+        res = sd_bus_message_peek_type(m, &dictonary_type, &dictonary_contents);
+        if (res < 0) {
+          return bt_error_failed(ret_error);
+        }
+        if (res == 0) {
+          more_metadata_fields_present=false;
+        } else {
+          if (dictonary_type != SD_BUS_TYPE_DICT_ENTRY) {
+            return bt_error_invalid_args(ret_error);
+          }
+          res = sd_bus_message_enter_container(m, dictonary_type, "sv");
+          if (res < 0) {
+            return bt_error_failed(ret_error);
+          }
+          const char *key;
+          res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &key);
+          if (res < 0) {
+            return bt_error_failed(ret_error);
+          }
+          if (strcasecmp(key, "mpris:trackid") == 0) {
+            std::string trackid;
+            if(!getObjectStringFromMessage(m, &trackid)){
+              ADK_LOG_ERROR(LOGTAG "Could not parse trackid");
+              return bt_error_invalid_args(ret_error);
+            }
+            // If trackid is not in map then add it
+            auto it = std::find(metadata.tracklist_map.begin(),metadata.tracklist_map.end(), trackid);
+            if ( it == metadata.tracklist_map.end()) {
+              metadata.tracklist_map.push_back(trackid);
+            }
+            metadata.currentTrackId = trackid;
+          }
+          if (strcasecmp(key, "mpris::length") == 0) {
+            int64_t duration;
+            if(!getInt64FromMessage(m, &duration)){
+              return bt_error_invalid_args(ret_error);
+            }
+            metadata.duration = (uint32_t)duration;
+          }
+          if (strcasecmp(key, "xesam:trackNumber") == 0) {
+            int32_t track_number;
+            if(!getInt32FromMessage(m, &track_number)){
+              return bt_error_invalid_args(ret_error);
+            }
+            metadata.trackNum = (uint32_t)track_number;
+          }
+          else if (strcasecmp(key, "xesam:album") == 0) {
+            if(!getStringFromMessage(m, &metadata.album)){
+              return bt_error_invalid_args(ret_error);
+            }
+          }
+          else if (strcasecmp(key, "xesam:artist") == 0) {
+            std::vector<std::string> artist_vector;
+            if(!getStringArrayFromMessage(m, &artist_vector)){
+              return bt_error_invalid_args(ret_error);
+            }
+            // Choose the first artist in list
+            // to convert from xesam format to BlueZ
+            if (artist_vector.size()!=0){
+              metadata.artist = artist_vector[0];
+            }
+          }
+          else if (strcasecmp(key, "xesam:title") == 0) {
+            if(!getStringFromMessage(m, &metadata.title)){
+              return bt_error_invalid_args(ret_error);
+            }
+          }
+          else if (strcasecmp(key, "xesam:genre") == 0) {
+            std::vector<std::string> genre_vector;
+            if(!getStringArrayFromMessage(m, &genre_vector)) {
+              return bt_error_invalid_args(ret_error);
+            }
+            // Choose the first genre in list
+            // to convert from xesam format to BlueZ
+            if (genre_vector.size()!=0){
+              metadata.genre = genre_vector[0];
+            }
+          }
+          else {
+            res = sd_bus_message_skip(m, TYPE_TO_STR(SD_BUS_TYPE_VARIANT));
+            if (res < 0) {
+              return bt_error_failed(ret_error);
+            }
+          }
+          res = sd_bus_message_exit_container(m);
+          if (res < 0) {
+            return bt_error_failed(ret_error);
+          }
+        }
+      }
+      if (g_MediaManager != nullptr){
+        if (g_MediaManager->m_avrcpTgService != nullptr){
+          if (!g_MediaManager->m_avrcpTgService->setDeviceMetadata(metadata)){
+            ADK_LOG_ERROR(LOGTAG "Failed to set Device Metadata");
+          }
+        } else {
+          ADK_LOG_ERROR(LOGTAG "No AvrcpTG object registered");
+        }
+      } else {
+        ADK_LOG_ERROR(LOGTAG "No MediaManager object");
+      }
+    }
+    else {
       res = sd_bus_message_skip(m, TYPE_TO_STR(SD_BUS_TYPE_VARIANT));
       if (res < 0) {
         return bt_error_failed(ret_error);
@@ -1683,7 +1878,6 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       return bt_error_failed(ret_error);
     }
   };
-
   return 0;
 }
 
@@ -2323,6 +2517,136 @@ void MediaMPRISPlayer::Previous() {
   }
 }
 
+void MediaMPRISPlayer::Rewind() {
+  ADK_LOG_NOTICE(LOGTAG "%s in sender %s in path %s \n", __func__,
+                 sender.c_str(), path.c_str());
+  if (canControl && sd_watch) {
+    // Check if the rate is equal to the minimum rate by checking if the
+    // difference is less than a small number (ACCEPTABLE_DIFFERENCE).
+    // If so then don't send an update
+    if (fabs(rate - minimumRate)<ACCEPTABLE_DIFFERENCE) {
+      return;
+    }
+    // Create a new variable so that stored rate is not modified. This will only
+    // be modified when a property changed notification is received in response
+    // to this property set.
+    double send_rate = rate;
+    // increment the rewind rate.
+    if (send_rate >= 1.0){
+      send_rate = -1.0;
+    } else {
+      send_rate -= 1.0;
+    }
+
+    // if the rate is now less than the minimum then set to minimum
+    if (send_rate < minimumRate) {
+      send_rate = minimumRate;
+    }
+
+    int r = sd_bus_call_method_async(
+        g_sdbus,
+        nullptr,
+        sender.c_str(),
+        path.c_str(),
+        SD_BUS_PROPERTY_INTERFACE,
+        "Set",
+        MediaManager::sd_playerRequestCompleted,
+        nullptr,
+        "ssv",
+        MEDIA_MPRIS_PLAYER_INTERFACE,
+        "Rate",
+        "d",
+        send_rate
+        );
+    if (r < 0) {
+      ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+    }
+  }
+}
+
+void MediaMPRISPlayer::Fastforward() {
+  ADK_LOG_NOTICE(LOGTAG "%s in sender %s in path %s \n", __func__,
+                 sender.c_str(), path.c_str());
+  if (canControl && sd_watch                   ) {
+    // Check if the rate is equal to the maximum rate by checking if the
+    // difference is less than a small number (ACCEPTABLE_DIFFERENCE).
+    // If so then don't send an update
+    if (fabs(rate - maximumRate)<ACCEPTABLE_DIFFERENCE) {
+      return;
+    }
+    // Create a new variable so that stored rate is not modified. This will only
+    // be modified when a property changed notification is received in response
+    // to this property set.
+    double send_rate = rate;
+    // increment the fast forward rate.
+    if (send_rate <= 1.0){
+      send_rate =  2.0;
+    } else {
+      send_rate += 1.0;
+    }
+
+    // if the rate is now more that the maximum then set to maximum
+    if (send_rate > maximumRate) {
+      send_rate = maximumRate;
+    }
+
+    int r = sd_bus_call_method_async(
+          g_sdbus,
+          nullptr,
+          sender.c_str(),
+          path.c_str(),
+          SD_BUS_PROPERTY_INTERFACE,
+          "Set",
+          MediaManager::sd_playerRequestCompleted,
+          nullptr,
+          "ssv",
+          MEDIA_MPRIS_PLAYER_INTERFACE,
+          "Rate",
+          "d",
+          send_rate
+          );
+
+      if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+      }
+  }
+}
+
+void MediaMPRISPlayer::Resume()
+{
+  ADK_LOG_NOTICE(LOGTAG "%s in sender %s in path %s \n", __func__,
+                 sender.c_str(), path.c_str());
+
+  // Check if the rate is already equal to 1.0 by checking if the
+  // difference is less than a small number (ACCEPTABLE_DIFFERENCE).
+  // If so then don't send an update
+  if (fabs(rate - 1.0)<ACCEPTABLE_DIFFERENCE) {
+    return;
+  }
+  // Reset play rate to 1.0
+  if (canControl && sd_watch) {
+    int r = sd_bus_call_method_async(
+          g_sdbus,
+          nullptr,
+          sender.c_str(),
+          path.c_str(),
+          SD_BUS_PROPERTY_INTERFACE,
+          "Set",
+          MediaManager::sd_playerRequestCompleted,
+          nullptr,
+          "ssv",
+          MEDIA_MPRIS_PLAYER_INTERFACE,
+          "Rate",
+          "d",
+          1.0
+          );
+
+      if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "Failed to set property:r=%d", r);
+      }
+  }
+}
+
 void MediaMPRISPlayer::Seeked(int x) {
   ADK_LOG_NOTICE(LOGTAG "%s %d\n", __func__, x);
   // TODO: Needs to call setPlayPosition() in device ???
@@ -2565,3 +2889,150 @@ bool MediaApp::setDevicePath(std::string device_path)
   }
   return return_status;
 }
+
+bool MediaManager::getStringFromMessage(sd_bus_message *sd_bus_message_ptr,std::string *return_string){
+  const char * string_property;
+  int res;
+  res = sd_bus_message_enter_container(sd_bus_message_ptr, SD_BUS_TYPE_VARIANT,
+                                       TYPE_TO_STR(SD_BUS_TYPE_STRING));
+  if (res < 0) {
+    return false;
+  }
+
+  res = sd_bus_message_read_basic(sd_bus_message_ptr, SD_BUS_TYPE_STRING, &string_property);
+  if (res < 0) {
+    return false;
+  }
+  if (return_string != nullptr){
+    return_string->assign(string_property);
+  } else {
+    return false;
+  }
+  res = sd_bus_message_exit_container(sd_bus_message_ptr);
+  if (res < 0) {
+    return false;
+  }
+  return true;
+}
+
+bool MediaManager::getObjectStringFromMessage(sd_bus_message *sd_bus_message_ptr,std::string *return_string){
+  const char * string_property;
+  int res;
+  res = sd_bus_message_enter_container(sd_bus_message_ptr, SD_BUS_TYPE_VARIANT,
+                                       TYPE_TO_STR(SD_BUS_TYPE_OBJECT_PATH));
+  if (res < 0) {
+    return false;
+  }
+
+  res = sd_bus_message_read_basic(sd_bus_message_ptr, SD_BUS_TYPE_OBJECT_PATH, &string_property);
+  if (res < 0) {
+    return false;
+  }
+  if (return_string != nullptr){
+    return_string->assign(string_property);
+  } else {
+    return false;
+  }
+  res = sd_bus_message_exit_container(sd_bus_message_ptr);
+  if (res < 0) {
+    return false;
+  }
+  return true;
+}
+
+bool MediaManager::getInt64FromMessage(sd_bus_message *sd_bus_message_ptr,int64_t *return_int){
+  int res;
+  res = sd_bus_message_enter_container(sd_bus_message_ptr, SD_BUS_TYPE_VARIANT,
+                                       TYPE_TO_STR(SD_BUS_TYPE_INT64));
+  if (res < 0) {
+    return false;
+  }
+  res = sd_bus_message_read_basic(sd_bus_message_ptr, SD_BUS_TYPE_INT64, return_int);
+  if (res < 0) {
+    return false;
+  }
+  res = sd_bus_message_exit_container(sd_bus_message_ptr);
+  if (res < 0) {
+    return false;
+  }
+  return true;
+}
+
+bool MediaManager::getInt32FromMessage(sd_bus_message *sd_bus_message_ptr,int32_t *return_int){
+  int res;
+  res = sd_bus_message_enter_container(sd_bus_message_ptr, SD_BUS_TYPE_VARIANT,
+                                       TYPE_TO_STR(SD_BUS_TYPE_INT32));
+  if (res < 0) {
+    return false;
+  }
+  res = sd_bus_message_read_basic(sd_bus_message_ptr, SD_BUS_TYPE_INT32, return_int);
+  if (res < 0) {
+    return false;
+  }
+  res = sd_bus_message_exit_container(sd_bus_message_ptr);
+  if (res < 0) {
+    return false;
+  }
+  return true;
+}
+
+bool MediaManager::getStringArrayFromMessage(sd_bus_message *sd_bus_message_ptr, std::vector<std::string> *return_string_vector){
+  int res;
+  char array_type;
+  const char *array_contents;
+
+  res = sd_bus_message_peek_type(sd_bus_message_ptr, &array_type, &array_contents);
+  if (res < 0) {
+    return false;
+  }
+
+  res = sd_bus_message_enter_container(sd_bus_message_ptr, array_type, array_contents);
+  if (res < 0) {
+    return false;
+  }
+
+  res = sd_bus_message_peek_type(sd_bus_message_ptr, &array_type, &array_contents);
+  if (res < 0) {
+    return false;
+  }
+
+  if (array_type != SD_BUS_TYPE_ARRAY) {
+    return false;
+  }
+
+  res = sd_bus_message_enter_container(sd_bus_message_ptr, array_type, array_contents);
+  if (res < 0) {
+    return false;
+  }
+
+  char type_new;
+  const char * contents_new;
+  bool more_strings_in_array = true;
+  while (more_strings_in_array) {
+    res = sd_bus_message_peek_type(sd_bus_message_ptr, &type_new, &contents_new);
+    if (res < 0){
+      return false;
+    }
+    if (res == 0) {
+      more_strings_in_array = false;
+    } else {
+      char * string_array_entry;
+      res = sd_bus_message_read_basic(sd_bus_message_ptr, SD_BUS_TYPE_STRING, &string_array_entry);
+      if (res < 0) {
+        return false;
+      }
+      return_string_vector->push_back(std::string(string_array_entry));
+    }
+  }
+  res = sd_bus_message_exit_container(sd_bus_message_ptr);
+  if (res < 0) {
+    return false;
+  }
+
+  res = sd_bus_message_exit_container(sd_bus_message_ptr);
+  if (res < 0) {
+    return false;
+  }
+  return true;
+}
+

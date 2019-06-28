@@ -717,6 +717,7 @@ Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
       m_position(0),
       m_volumeNotifRequested(false),
       m_volume(kDefaultVolume),
+      m_muted(false),
       m_volumeLabel(0),
       m_absVolumeSupport(false),
       m_setAbsVolInprogress(false),
@@ -1124,6 +1125,25 @@ void Device::setVolumeFromPlayer(uint16_t volume) {
       setAbsVolInprogress(true);
       avrcp->setVolume(volume);
     }
+  }
+}
+
+void Device::setMutedFromBt() {
+  m_muted = !m_muted;
+  if (m_transport) {
+    m_transport->mutedChanged();
+  }
+}
+
+void Device::setMutedFromPlayer(bool muted) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  if (m_muted == muted) {
+    return;
+  }
+  m_muted = muted;
+  AvrcpCTService *avrcp = m_adapter->findConnectableService<AvrcpCTService>();
+  if (avrcp) {
+    avrcp->handlePassThroughCmdReq(AvrcpProfileService::CMD_ID_MUTED,this);
   }
 }
 

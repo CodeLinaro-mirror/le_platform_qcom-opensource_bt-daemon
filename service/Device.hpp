@@ -130,11 +130,15 @@ struct Metadata {
   uint32_t trackNum = UINT32_MAX;
   uint32_t trackCount = UINT32_MAX;
 
+  std::string currentTrackId;
+  std::vector<std::string> tracklist_map;
+
   bool operator==(const Metadata &rhs) const {
     return ((title == rhs.title) && (album == rhs.album) &&
             (artist == rhs.artist) && (genre == rhs.genre) &&
             (duration == rhs.duration) && (trackNum == rhs.trackNum) &&
-            (trackCount == rhs.trackCount));
+            (trackCount == rhs.trackCount) && (currentTrackId == rhs.currentTrackId) &&
+            (tracklist_map == rhs.tracklist_map));
   }
 };
 
@@ -179,6 +183,7 @@ class Device {
   uint32_t m_position;
   bool m_volumeNotifRequested;
   uint16_t m_volume;
+  bool m_muted;
   uint8_t m_volumeLabel;
   bool m_absVolumeSupport;
   bool m_setAbsVolInprogress;
@@ -305,6 +310,10 @@ class Device {
   void setVolumeFromBt(uint16_t volume);
   void setVolumeFromPlayer(uint16_t volume);
   uint16_t getVolume() { return m_volume; }
+
+  void setMutedFromBt();
+  void setMutedFromPlayer(bool muted);
+  bool getMuted() { return m_muted; }
 
   void setAbsVolumeSupport(bool absVolumeSupport);
   bool getIsAbsVolumeSupported() { return m_absVolumeSupport; }

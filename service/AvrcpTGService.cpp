@@ -32,6 +32,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <signal.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <string.h>
+#include <algorithm>
 
 #include <list>
 #include <map>
@@ -41,6 +43,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "Sdbus.hpp"
 
 #define LOGTAG "AvrcpTG "
+
+
 
 static btrc_callbacks_t sAvrcpTargetCbs = {
     sizeof(sAvrcpTargetCbs),
@@ -136,6 +140,51 @@ bool AvrcpTGService::setVolume(uint8_t volume) {
   return false;
 }
 
+bool AvrcpTGService::setDeviceMetadata(const Metadata &metadata) {
+  // Current support is only for one device.
+  // The device array should only contain a single device.
+  for (auto device_entry : m_AvrcpDevices) {
+    if (device_entry.second == nullptr) {
+      return false;
+    }
+    device_entry.second->setMetadata(metadata);
+  }
+
+  if (gAvrcpTGService == nullptr) {
+    return false;
+  }
+  auto it = std::find(metadata.tracklist_map.begin(),metadata.tracklist_map.end(),metadata.currentTrackId);
+  if (it == metadata.tracklist_map.end()) {
+    gAvrcpTGService->setCurrentTrackId(NO_TRACK_SELECTED);
+  }
+  else {
+    gAvrcpTGService->setCurrentTrackId((long) std::distance(metadata.tracklist_map.begin(), it));
+  }
+  return sendTrackChangedNotification(gAvrcpTGService->getCurrentTrackId());
+}
+
+bool AvrcpTGService::sendTrackChangedNotification(long track_id)
+{
+  ADK_LOG_NOTICE(LOGTAG "%s -- track_id: %ld", __func__, track_id);
+  if (gAvrcpTGService == nullptr){
+    return false;
+  }
+  if (gAvrcpTGService->getTrackChangeNotiType() == BTRC_NOTIFICATION_TYPE_INTERIM) {
+    gAvrcpTGService->setTrackChangeNotiType(BTRC_NOTIFICATION_TYPE_CHANGED);
+    btrc_register_notification_t response_param;
+    for (int i = 0; i < 8; ++i) {
+        response_param.track[i] = (uint8_t) (track_id >> (56 - 8 * i));
+    }
+    auto res = m_btAvrcpIF->register_notification_rsp(BTRC_EVT_TRACK_CHANGE,
+                                                      gAvrcpTGService->getTrackChangeNotiType(),
+                                                      &response_param);
+    if (res != BT_STATUS_SUCCESS) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void AvrcpTGService::avrcpTgRcfeaturesCb(bt_bdaddr_t *bd_addr,
                                          btrc_remote_features_t features) {
   ADK_LOG_NOTICE(LOGTAG "%s: features %02x", __func__, features);
@@ -174,16 +223,157 @@ void AvrcpTGService::avrcpTgSetplayerappValueCb(btrc_player_settings_t *p_vals,
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
+bool AvrcpTGService::CopyAttribute(uint8_t* attribute_value_array, const std::string &attribute){
+  if (attribute.length()+1 > BTRC_MAX_ATTR_STR_LEN){
+    return false;
+  }
+  std::size_t length = attribute.copy((char *)attribute_value_array,attribute.length());
+  attribute_value_array[length]='\0';
+  return true;
+}
+
 void AvrcpTGService::avrcpTgGetelemattrCb(uint8_t num_attr,
                                           btrc_media_attr_t *p_attrs,
                                           bt_bdaddr_t *bd_addr) {
-  ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
+  ADK_LOG_INFO(LOGTAG "%s", __func__);
+  // Find the corresponding device
+  const auto iter = gAvrcpTGService->m_AvrcpDevices.find(*bd_addr);
+  if (iter == gAvrcpTGService->m_AvrcpDevices.end()) {
+    ADK_LOG_ERROR(LOGTAG "%s -> Device not found!", __func__);
+    return;
+  }
+
+  Metadata metadata = iter->second->getMetadata();
+  std::vector<btrc_element_attr_val_t> attribute_array;
+  ADK_LOG_INFO(LOGTAG "%s -> num_attr: %d", __func__, num_attr);
+
+  for (int i = 0; i < num_attr; i++) {
+    btrc_element_attr_val_t attribute;
+    ADK_LOG_INFO(LOGTAG "%s -> attr_id: %d", __func__, p_attrs[i]);
+    attribute.attr_id =  p_attrs[i];
+    switch (p_attrs[i]) {
+      case BTRC_MEDIA_ATTR_TITLE:{
+        if (!CopyAttribute(attribute.text, metadata.title)){
+          return;
+        }
+      }
+      break;
+      case BTRC_MEDIA_ATTR_ARTIST:{
+        if (!CopyAttribute(attribute.text, metadata.artist)){
+          return;
+        }
+      }
+      break;
+      case BTRC_MEDIA_ATTR_ALBUM:{
+        if (!CopyAttribute(attribute.text, metadata.album)){
+          return;
+        }
+      }
+      break;
+      case BTRC_MEDIA_ATTR_GENRE:{
+        if (!CopyAttribute(attribute.text, metadata.genre)){
+          return;
+        }
+      }
+      break;
+      case BTRC_MEDIA_ATTR_TRACK_NUM:{
+        if (!CopyAttribute(attribute.text, std::to_string(metadata.trackNum))){
+          return;
+        }
+      }
+      break;
+      case BTRC_MEDIA_ATTR_PLAYING_TIME:{
+        if (!CopyAttribute(attribute.text, std::to_string(metadata.duration))){
+          return;
+        }
+      }
+      break;
+      default: {
+        if (!CopyAttribute(attribute.text, "")) {
+          return;
+        }
+      }
+      break;
+    }
+    ADK_LOG_DEBUG(LOGTAG "%s -> Attribute:%s", __func__,attribute.text );
+    attribute_array.push_back(attribute);
+  }
+  gAvrcpTGService->m_btAvrcpIF->get_element_attr_rsp(bd_addr,num_attr,attribute_array.data());
 }
 
 void AvrcpTGService::avrcpTgRegnotiCb(btrc_event_id_t event_id, uint32_t param,
                                       bt_bdaddr_t *bd_addr) {
-  ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
+  ADK_LOG_INFO(LOGTAG "%s --> event_id:%d, param: %d, bd_addr: %s", __func__, event_id, param, bd_addr->ToString().c_str());
+  btrc_register_notification_t response_param;
+  auto avrcp_interface = gAvrcpTGService->m_btAvrcpIF;
+  if (avrcp_interface==nullptr){
+    return;
+  }
+  switch (event_id)
+  {
+    case BTRC_EVT_PLAY_STATUS_CHANGED:{
+    ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_PLAY_STATUS_CHANGED",__func__);
+    response_param.play_status = BTRC_PLAYSTATE_PAUSED;
+    avrcp_interface->register_notification_rsp(
+            BTRC_EVT_PLAY_STATUS_CHANGED,
+            BTRC_NOTIFICATION_TYPE_INTERIM, &response_param);
+    }
+    break;
+    case BTRC_EVT_TRACK_CHANGE:{
+      ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_TRACK_CHANGE",__func__);
+      if (gAvrcpTGService == nullptr){
+        return;
+      }
+      gAvrcpTGService->setTrackChangeNotiType( BTRC_NOTIFICATION_TYPE_INTERIM);
+      gAvrcpTGService->setCurrentTrackId(TRACK_IS_SELECTED);
+
+      for (int i = 0; i < 8; ++i) {
+        response_param.track[i] = (uint8_t) (gAvrcpTGService->getCurrentTrackId() >> (56 - 8 * i));
+      }
+      avrcp_interface->register_notification_rsp(
+              BTRC_EVT_TRACK_CHANGE,
+              gAvrcpTGService->getTrackChangeNotiType(), &response_param);
+    }
+    break;
+    case BTRC_EVT_TRACK_REACHED_END:{
+    ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_TRACK_REACHED_END",__func__);
+    }
+    break;
+    case BTRC_EVT_TRACK_REACHED_START:{
+    ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_TRACK_REACHED_START",__func__);
+    }
+    break;
+    case BTRC_EVT_PLAY_POS_CHANGED:{
+    ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_PLAY_POS_CHANGED",__func__);
+    }
+    break;
+    case BTRC_EVT_APP_SETTINGS_CHANGED:{
+    ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_APP_SETTINGS_CHANGED",__func__);
+    }
+    break;
+    case BTRC_EVT_NOW_PLAYING_CONTENT_CHANGED:{
+    ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_NOW_PLAYING_CONTENT_CHANGED",__func__);
+    }
+    break;
+    case BTRC_EVT_AVAL_PLAYER_CHANGE:{
+    ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_AVAL_PLAYER_CHANGE",__func__);
+    }
+    break;
+    case BTRC_EVT_ADDR_PLAYER_CHANGE:{
+    ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_ADDR_PLAYER_CHANGE",__func__);
+    }
+    break;
+    case BTRC_EVT_UIDS_CHANGED:{
+    ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_UIDS_CHANGED",__func__);
+    }
+    break;
+    case BTRC_EVT_VOL_CHANGED:{
+    ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_VOL_CHANGED",__func__);
+    }
+    break;
+  }
 }
+
 
 void AvrcpTGService::avrcpTgVolchangedCb(uint8_t volume, uint8_t ctype,
                                          bt_bdaddr_t *bd_addr) {
@@ -221,6 +411,19 @@ void AvrcpTGService::avrcpTgPassthroughCmdCb(int id, int keyState,
     // TODO: need check on bdAddr ??
     int id = data->id;
 
+    if ((id == CMD_ID_MUTED) && (data->keyState == KEY_RELEASED)) {
+      const auto iter = gAvrcpTGService->m_AvrcpDevices.find(data->bdAddr);
+      if (iter != gAvrcpTGService->m_AvrcpDevices.end()) {
+        iter->second->setMutedFromBt();
+      }
+      return;
+    }
+
+    if ((id == CMD_ID_POWER) && (data->keyState == KEY_RELEASED)) {
+      ADK_LOG_DEBUG(LOGTAG "CMD_ID_POWER\n");
+      return;
+    }
+
     // Send Command on Key released only
     if ((gAvrcpTGService->m_mprisPlayer) && (data->keyState == KEY_RELEASED)) {
       if (id == CMD_ID_VOL_UP) {
@@ -229,11 +432,14 @@ void AvrcpTGService::avrcpTgPassthroughCmdCb(int id, int keyState,
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_VOL_DOWN\n");
       } else if (id == CMD_ID_PLAY) {
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_PLAY\n");
+        gAvrcpTGService->m_mprisPlayer->Resume();
         gAvrcpTGService->m_mprisPlayer->Play();
       } else if (id == CMD_ID_STOP) {
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_STOP\n");
+        gAvrcpTGService->m_mprisPlayer->Resume();
         gAvrcpTGService->m_mprisPlayer->Stop();
       } else if (id == CMD_ID_PAUSE) {
+        gAvrcpTGService->m_mprisPlayer->Resume();
         gAvrcpTGService->m_mprisPlayer->Pause();
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_PAUSE\n");
       } else if (id == CMD_ID_REWIND) {
@@ -242,10 +448,21 @@ void AvrcpTGService::avrcpTgPassthroughCmdCb(int id, int keyState,
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_FF\n");
       } else if (id == CMD_ID_FORWARD) {
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_FORWARD\n");
+        gAvrcpTGService->m_mprisPlayer->Resume();
         gAvrcpTGService->m_mprisPlayer->Next();
       } else if (id == CMD_ID_BACKWARD) {
         ADK_LOG_DEBUG(LOGTAG "CMD_ID_BACKWARD\n");
+        gAvrcpTGService->m_mprisPlayer->Resume();
         gAvrcpTGService->m_mprisPlayer->Previous();
+      }
+    }
+    if ((gAvrcpTGService->m_mprisPlayer) && (data->keyState == KEY_PRESSED)) {
+      if (id == CMD_ID_REWIND) {
+        ADK_LOG_DEBUG(LOGTAG "CMD_ID_REWIND\n");
+        gAvrcpTGService->m_mprisPlayer->Rewind();
+      } else if (id == CMD_ID_FF) {
+        ADK_LOG_DEBUG(LOGTAG "CMD_ID_FF\n");
+        gAvrcpTGService->m_mprisPlayer->Fastforward();
       }
     }
   });
