@@ -373,6 +373,21 @@ bool A2dpSourceService::addSupportedCodec(const btav_codec_configuration_t &code
   return true;
 }
 
+bool A2dpSourceService::removeSupportedCodec(const btav_codec_configuration_t &codec) {
+  ADK_LOG_DEBUG(LOGTAG "%s: %u (%s)\n", __func__, codec.codec_type,
+                MediaManager::getCodecName(codec.codec_type));
+  bool found = false;
+  for ( auto iter = m_codecList.begin(); iter != m_codecList.end(); ) {
+    if (iter->codec_type == codec.codec_type) {
+      iter = m_codecList.erase(iter);
+      found = true;
+    } else {
+      ++iter;
+    }
+  }
+  return found;
+}
+
 void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
                                           btav_connection_state_t state) {
   ADK_LOG_NOTICE(LOGTAG "%s: state %d", __func__, state);
@@ -495,17 +510,16 @@ void A2dpSourceService::updateSupportedCodecs() {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
 
   if (!m_btA2dpSourceIF) {
-    ADK_LOG_INFO(LOGTAG "%s: no bt service (adapter is not enabled yet)",
-                 __func__);
+    ADK_LOG_INFO(LOGTAG " -- no bt service (adapter is not enabled yet)");
     return;
   }
 
   bt_status_t status = m_btA2dpSourceIF->config_codec(getConnectedDevice(), m_codecList);
 
   if (status != BT_STATUS_SUCCESS) {
-    ADK_LOG_ERROR(LOGTAG "%s: failed, status = %d", __func__, status);
+    ADK_LOG_ERROR(LOGTAG " -- failed, status = %d", status);
     return;
   }
 
-  ADK_LOG_NOTICE(LOGTAG "%s: codecs updated", __func__);
+  ADK_LOG_NOTICE(LOGTAG " -- codecs updated");
 }

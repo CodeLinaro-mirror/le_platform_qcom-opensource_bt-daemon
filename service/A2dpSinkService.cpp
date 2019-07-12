@@ -62,6 +62,10 @@ bool A2dpSinkService::addSupportedCodec(const btav_codec_configuration_t &codec)
     case A2DP_SINK_AUDIO_CODEC_SBC: {
       std::vector<uint8_t> rates = {SBC_SAMP_FREQ_48, SBC_SAMP_FREQ_44,
                                     SBC_SAMP_FREQ_32, SBC_SAMP_FREQ_16};
+      // Note that this creates a very long list of codec items. Preferred codec
+      // list size is limited by Fluoride MAX_NUM_CODEC_CONFIGS definition.
+      // In the future it could be advisable to reduce this to only the mandatory
+      // parameters. For SBC, mandatory frequencies: 44.1KHz / 48KHz
       for (auto &rate : rates) {
         if (codec.codec_config.sbc_config.samp_freq & rate) {
           codec_item.codec_config.sbc_config.samp_freq = rate;
@@ -89,14 +93,24 @@ bool A2dpSinkService::addSupportedCodec(const btav_codec_configuration_t &codec)
     } break;
 
     case A2DP_SINK_AUDIO_CODEC_AAC: {
+      // std::vector<uint8_t> obj_types = {
+      //     AAC_OBJ_TYPE_MPEG_2_AAC_LC, AAC_OBJ_TYPE_MPEG_4_AAC_LC,
+      //     AAC_OBJ_TYPE_MPEG_4_AAC_LTP, AAC_OBJ_TYPE_MPEG_4_AAC_SCA};
+      // std::vector<uint16_t> rates = {
+      //     AAC_SAMP_FREQ_96000, AAC_SAMP_FREQ_88200, AAC_SAMP_FREQ_64000,
+      //     AAC_SAMP_FREQ_48000, AAC_SAMP_FREQ_44100, AAC_SAMP_FREQ_32000,
+      //     AAC_SAMP_FREQ_24000, AAC_SAMP_FREQ_22050, AAC_SAMP_FREQ_16000,
+      //     AAC_SAMP_FREQ_12000, AAC_SAMP_FREQ_11025, AAC_SAMP_FREQ_8000};
+      // Note that this creates a very long list of codec items. Preferred codec
+      // list size is limited by Fluoride MAX_NUM_CODEC_CONFIGS definition.
+
+      // We are reducing the list above to only the mandatory AAC parameters:
+      // frequencies: 44.1KHz / 48KHz
+      // object type: MPEG-2-LC
       std::vector<uint8_t> obj_types = {
-          AAC_OBJ_TYPE_MPEG_2_AAC_LC, AAC_OBJ_TYPE_MPEG_4_AAC_LC,
-          AAC_OBJ_TYPE_MPEG_4_AAC_LTP, AAC_OBJ_TYPE_MPEG_4_AAC_SCA};
+          AAC_OBJ_TYPE_MPEG_2_AAC_LC};
       std::vector<uint16_t> rates = {
-          AAC_SAMP_FREQ_96000, AAC_SAMP_FREQ_88200, AAC_SAMP_FREQ_64000,
-          AAC_SAMP_FREQ_48000, AAC_SAMP_FREQ_44100, AAC_SAMP_FREQ_32000,
-          AAC_SAMP_FREQ_24000, AAC_SAMP_FREQ_22050, AAC_SAMP_FREQ_16000,
-          AAC_SAMP_FREQ_12000, AAC_SAMP_FREQ_11025, AAC_SAMP_FREQ_8000};
+          AAC_SAMP_FREQ_48000, AAC_SAMP_FREQ_44100};
       for (auto &type : obj_types) {
         for (auto &rate : rates) {
           if (codec.codec_config.aac_config.obj_type & type) {
@@ -110,7 +124,6 @@ bool A2dpSinkService::addSupportedCodec(const btav_codec_configuration_t &codec)
       }
     } break;
 
-    // TODO: Do we need to consider the channel_mode for aptx codec
     case A2DP_SINK_AUDIO_CODEC_APTX: {
       std::vector<uint8_t> rates = {APTX_SAMPLERATE_48000,
                                     APTX_SAMPLERATE_44100};
@@ -122,7 +135,6 @@ bool A2dpSinkService::addSupportedCodec(const btav_codec_configuration_t &codec)
       }
     } break;
 
-    // TODO: Do we need to consider the channel_mode for aptx_ad codec
     case A2DP_SINK_AUDIO_CODEC_APTX_AD: {
       std::vector<uint8_t> rates = {APTX_AD_SAMPLERATE_48000,
                                     APTX_AD_SAMPLERATE_44100};
@@ -138,8 +150,28 @@ bool A2dpSinkService::addSupportedCodec(const btav_codec_configuration_t &codec)
       ADK_LOG_ERROR(LOGTAG "%s: Codec type not supported\n", __func__);
       return false;
   }
+
+  // Currently BtDaemon does not have concept of codecs priority. Currently
+  // the priority list is created based on the order of endpoint registration.
+  // Commenting out next line would allow Fluoride priorities to be
+  // applied instead of application priorities.
   updateSupportedCodecs();
   return true;
+}
+
+bool A2dpSinkService::removeSupportedCodec(const btav_codec_configuration_t &codec) {
+  ADK_LOG_DEBUG(LOGTAG "%s: %u (%s)\n", __func__, codec.codec_type,
+                MediaManager::getCodecName(codec.codec_type));
+  bool found = false;
+  for ( auto iter = m_codecList.begin(); iter != m_codecList.end(); ) {
+    if (iter->codec_type == codec.codec_type) {
+      iter = m_codecList.erase(iter);
+      found = true;
+    } else {
+      ++iter;
+    }
+  }
+  return found;
 }
 
 void A2dpSinkService::disableService() {
@@ -202,17 +234,27 @@ bool A2dpSinkService::disconnect(bt_bdaddr_t *devAddr) {
 void A2dpSinkService::updateSupportedCodecs() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   if (!m_btA2dpSinkVendorIF) {
-    ADK_LOG_INFO(LOGTAG "%s: no service (yet)", __func__);
+    ADK_LOG_INFO(LOGTAG "  -- no service (yet)");
     return;
   }
 
+  ADK_LOG_NOTICE(LOGTAG "  -- list size %d\n", m_codecList.size());
+  // This Fluoride API is called to provide a codec priority list.
+  // Max size of btav_codec_configuration_t list is MAX_NUM_CODEC_CONFIGS,
+  // (which is currently defined as 20).
+  // Therefore, if MAX_NUM_CODEC_CONFIGS is reached there might be a need
+  // to parse the m_codecList to send only codec_configuration items for
+  // the mandatory parameters for a codec, rather than for all possible
+  // combinations supported by the registered endpoints, i.e.:
+  // for SBC: Only frequencies: 44.1KHz / 48KHz
+  // for AAC: Only frequencies: 44.1KHz / 48KHz and Object type ( MPEG-2-LC )
+  //
   bt_status_t status =
       m_btA2dpSinkVendorIF->update_supported_codecs_param_vendor(
           const_cast<btav_codec_configuration_t *>(m_codecList.data()),
           m_codecList.size());
   if (status != BT_STATUS_SUCCESS) {
-    ADK_LOG_ERROR(LOGTAG "%s: failed, status = %d", __func__, status);
+    ADK_LOG_ERROR(LOGTAG "  -- failed, status = %d", status);
     return;
   }
-  ADK_LOG_NOTICE(LOGTAG "%s: codecs updated", __func__);
 }

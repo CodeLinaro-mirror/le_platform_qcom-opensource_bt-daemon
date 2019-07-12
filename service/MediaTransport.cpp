@@ -35,6 +35,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <sstream>
 
 #include "ProfileService.hpp"
+#include "A2dpSinkService.hpp"
+#include "A2dpSourceService.hpp"
+
 #include "MediaManager.hpp"
 #include "Device.hpp"
 #include "Error.hpp"
@@ -60,14 +63,25 @@ MediaTransport::MediaTransport(Device *pDevice,
       m_sdbusSlot(nullptr) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // Remap codecs where needed.
-  // (TODO: I'm sure this can be done better)
-  switch (codec) {
-    case BTAV_A2DP_CODEC_INDEX_SOURCE_SBC:
-      m_codec = A2DP_SINK_AUDIO_CODEC_SBC;
+  // NOTE: When DUT is a2dpsink the btav_a2dp_codec_index_t type
+  // is not being used!!!
+  if (m_service->srvUUID() == A2dpSourceService::LOCAL_UUID) {
+    switch (codec) {
+      case BTAV_A2DP_CODEC_INDEX_SOURCE_SBC:
+        m_codec = A2DP_SINK_AUDIO_CODEC_SBC;
       break;
-    case BTAV_A2DP_CODEC_INDEX_SOURCE_APTX:
-      m_codec = A2DP_SINK_AUDIO_CODEC_APTX;
+      case BTAV_A2DP_CODEC_INDEX_SOURCE_APTX:
+        m_codec = A2DP_SINK_AUDIO_CODEC_APTX;
       break;
+    }
+  }
+  else if (m_service->srvUUID() == A2dpSinkService::LOCAL_UUID) {
+    switch (codec) {
+      case A2DP_SINK_AUDIO_CODEC_APTX:
+      case A2DP_SINK_AUDIO_CODEC_APTX_AD:
+        m_codec = NON_A2DP_CODEC;
+      break;
+    }
   }
 }
 
@@ -140,6 +154,11 @@ void MediaTransport::absVolumeSupportChanged() {
 std::string MediaTransport::getUUID() const {
   return m_service->srvUUID();
 }
+
+uint16_t MediaTransport::getVendorCodec() const {
+  return (m_codec == NON_A2DP_CODEC ? (m_configuration[4] | (m_configuration[5] << 8)) : 0);
+}
+
 
 int MediaTransport::sd_acquire(sd_bus_message *m, void *userdata,
                                sd_bus_error *ret_error) {
@@ -483,21 +502,25 @@ void MediaTransport::updateConfigurationData(
                      m_configuration[5], m_configuration[6]);
       break;
 
-    case A2DP_SINK_AUDIO_CODEC_APTX_AD:
+    case A2DP_SINK_AUDIO_CODEC_APTX_AD: // Fluoride Aptx_AD definition
       // Append 7 bytes of configuration details
-      m_configuration.resize(7);
+      m_configuration.resize(40);
       m_configuration[0] = (codec_config.aptx_ad_config.vendor_id) & 0xff;
       m_configuration[1] = (codec_config.aptx_ad_config.vendor_id >> 8) & 0xff;
       m_configuration[2] = (codec_config.aptx_ad_config.vendor_id >> 16) & 0xff;
       m_configuration[3] = (codec_config.aptx_ad_config.vendor_id >> 24) & 0xff;
-      m_configuration[4] = (codec_config.aptx_ad_config.codec_id) & 0xff;
+      m_configuration[4] = (codec_config.aptx_ad_config.codec_id) & 0xff; // Vendor codec id
       m_configuration[5] = (codec_config.aptx_ad_config.codec_id >> 8) & 0xff;
-      m_configuration[6] = codec_config.aptx_ad_config.sampling_freq |
-                           codec_config.aptx_ad_config.channel_count;
-      ADK_LOG_NOTICE(LOGTAG " %s: [%02x %02x %02x %02x %02x %02x %02x]\n",
+      m_configuration[6] = codec_config.aptx_ad_config.sampling_freq;
+      m_configuration[7] = codec_config.aptx_ad_config.channel_count;
+      ADK_LOG_NOTICE(LOGTAG " %s: [%02x %02x %02x %02x %02x %02x %02x %02x]\n",
                      __func__, m_configuration[0], m_configuration[1],
                      m_configuration[2], m_configuration[3], m_configuration[4],
-                     m_configuration[5], m_configuration[6]);
+                     m_configuration[5], m_configuration[6], m_configuration[7]);
+      // Currently, Fluoride is only sending codec_id, vendor_id, sample_rate and
+      // channel_mode. Initialize the rest of the capability blob.
+      for (int i = 8; i < 40 ; ++i)
+        m_configuration[i] = 0;
       break;
 
     default:
