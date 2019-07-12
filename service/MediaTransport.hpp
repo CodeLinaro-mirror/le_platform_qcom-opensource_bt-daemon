@@ -74,6 +74,8 @@ class MediaTransport {
   std::string getUUID() const;
   // Codec getter for this transport
   uint16_t getCodec() const { return m_codec; }
+  // Vendor codec getter for this transport
+  uint16_t getVendorCodec() const;
   // Getter for Service associated to this transport
   A2dpProfileService * getService() const { return m_service; }
   // Setter/Getter for delay associated to this transport

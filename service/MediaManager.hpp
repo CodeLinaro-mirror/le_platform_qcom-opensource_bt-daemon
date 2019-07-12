@@ -165,6 +165,10 @@ enum MediaAppType{
   UNKNOWN_APP
 };
 
+#define NON_A2DP_CODEC 0xFF            // Vendor specific codec
+#define QTI_VENDOR_ID 0x000000D7       // Specific VendorID for QTI Vendor
+#define APTX_CODEC_ID_ADAPTIVE 0x00AD  // Aptx Adaptive as defined in AudioManager
+
 class MediaManager {
  private:
   std::set<MediaEndPoint *> m_EndPointsList;

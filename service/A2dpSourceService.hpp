@@ -51,6 +51,7 @@ class A2dpSourceService : public A2dpProfileService {
   bool connect(bt_bdaddr_t *devAddr) final;
   bool disconnect(bt_bdaddr_t *devAddr) final;
   bool addSupportedCodec(const btav_codec_configuration_t &codec) final;
+  bool removeSupportedCodec(const btav_codec_configuration_t &codec) final;
 
   // Bt A2dpSource callbacks
   static void connectionStateCb(const RawAddress &bd_addr,

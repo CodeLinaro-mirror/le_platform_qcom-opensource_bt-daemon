@@ -145,6 +145,8 @@ public:
     return (m_deviceState != kDisconnected) ? false : true;
   }
   virtual bool addSupportedCodec(const btav_codec_configuration_t &codec) = 0;
+  virtual bool removeSupportedCodec(const btav_codec_configuration_t &codec) = 0;
+
 protected:
   void setTransportConfig(const std::shared_ptr<MediaTransport> &transport);
 
