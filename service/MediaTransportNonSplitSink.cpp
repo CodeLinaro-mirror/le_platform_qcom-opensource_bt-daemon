@@ -38,10 +38,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define LOGTAG "MEDIA_TRANSPORT_NONSPLIT_SINK "
 
 // Timer to fetch data from Fluoride stack in millisecs
-#define DATA_SINK_TIMER_DURATION (35 * 1000ull)  // 35ms
+#define DATA_SINK_TIMER_DURATION (30 * 1000ull)  // 30ms
 
 // Input and Output MTUs
-#define A2DP_STREAM_IMTU (7065)
+#define A2DP_STREAM_IMTU (1024)
 #define A2DP_STREAM_OMTU (100)
 
 
@@ -81,7 +81,7 @@ void MediaTransportNonSplitSink::doStartMediaTransport() {
 int MediaTransportNonSplitSink::doSetDelay(sd_bus *bus, const char *path,
                                            const char *interface, const char *property,
                                            sd_bus_message *value, sd_bus_error *ret_error) {
-  if (getTransportState() == State::kActive) {
+  if (getTransportState() != State::kActive) {
     return bt_error_not_available(ret_error);
   }
 

@@ -1130,7 +1130,6 @@ int Adapter::sd_setAFHMap(sd_bus_message *m, void *userdata,
     return bt_error_invalid_args(ret_error);
   }
 
-  ADK_LOG_DEBUG("BTAdapter::sd_setAFHMap:  %s", afhMap);
   // Convert the bad channel byte stream to integer
   std::stringstream ss(afhMap);
 
@@ -1141,7 +1140,6 @@ int Adapter::sd_setAFHMap(sd_bus_message *m, void *userdata,
         break;
       }
       final_afhMap[index] = std::stoi (token,nullptr,0);
-      ADK_LOG_DEBUG("BTAdapter::AfhMap received: %d -> %d", index+1, final_afhMap[index]);
       index++;
   }
 
