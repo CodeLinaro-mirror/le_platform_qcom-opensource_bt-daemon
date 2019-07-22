@@ -121,7 +121,7 @@ void MediaTransportNonSplit::mediaTransportDeInit() {
   }
 }
 
-void MediaTransportNonSplit::startMediaTransport(short event) {
+void MediaTransportNonSplit::doStartMediaTransport(short event) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // Prepare the pollfd events to be monitored
   m_pollFds[kSocketServiceFd].fd = m_transportFd[kServiceFd];
@@ -131,7 +131,6 @@ void MediaTransportNonSplit::startMediaTransport(short event) {
   m_pollFds[kStopFd].fd = transportStopFd();
   m_pollFds[kStopFd].events = POLLIN;
 
-  startDataTimer();
 }
 
 void MediaTransportNonSplit::doStopMediaTransport() {
@@ -142,7 +141,6 @@ void MediaTransportNonSplit::doStopMediaTransport() {
       ADK_LOG_ERROR("%s unable to write to eventFd: %s", __func__,
                   strerror(errno));
     }
-    stopDataTimer();
   }
 }
 
@@ -168,16 +166,12 @@ int MediaTransportNonSplit::doAcquire(sd_bus_message *m,
 
   updateTransportStateOnInterface(State::kActive);
 
-  if (!(m_dataTimer)) {
-    startDataTimer();
-  }
   return 0;
 }
 
 int MediaTransportNonSplit::doRelease(sd_bus_message *m,
                                       sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  stopDataTimer();
   updateTransportStateOnInterface(State::kIdle);
   return sd_bus_reply_method_return(m, nullptr);
 }

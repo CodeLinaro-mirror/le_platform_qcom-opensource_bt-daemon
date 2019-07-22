@@ -63,7 +63,6 @@ class MediaTransportNonSplit : public MediaTransport{
 
   bool mediaTransportInit(const btav_codec_config_t &codec_config) override;
   void mediaTransportDeInit() final;
-  void startMediaTransport(short event);
 
   // Accessor
   uint64_t timerDuration() const {return m_timerDuration;}
@@ -73,6 +72,16 @@ class MediaTransportNonSplit : public MediaTransport{
   int transportStopFd() const {return m_stopFd;}
   int& transportStopFd() {return m_stopFd;}
 
+  void doStartMediaTransport(short event);
+
+  // From MediaTransport
+  void doStopMediaTransport() override;
+  int doAcquire(sd_bus_message *m, sd_bus_error *ret_error) override;
+  int doRelease(sd_bus_message *m, sd_bus_error *ret_error) override;
+
+  void startDataTimer();
+  void stopDataTimer();
+
   // Fds polled by the specialized implementations of this transport
   struct pollfd m_pollFds[kMaxFds];
 
@@ -80,15 +89,7 @@ class MediaTransportNonSplit : public MediaTransport{
   IA2dpDataPathProcessing *dataPathService_m;
 
 private:
-  // From MediaTransport
-  void doStopMediaTransport() final;
-  int doAcquire(sd_bus_message *m, sd_bus_error *ret_error) override;
-  int doRelease(sd_bus_message *m, sd_bus_error *ret_error) override;
-
   virtual void processData() = 0;
-
-  void startDataTimer();
-  void stopDataTimer();
 
   // Pair of socket descriptors for this transport
   int m_transportFd[kSocketPairOfFds];

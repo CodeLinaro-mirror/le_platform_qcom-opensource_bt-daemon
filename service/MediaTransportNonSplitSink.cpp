@@ -65,17 +65,36 @@ bool MediaTransportNonSplitSink::mediaTransportInit(
   return MediaTransportNonSplit::mediaTransportInit(codec_config);
 }
 
+void MediaTransportNonSplitSink::audioDataReady() {
+  // Using Fluoride Callback mechanism to fetch data from Fluoride
+  // This is called at least in two scenarios.
+  // When Transport is acquired and when callback to fetch data is received.
+  if (getTransportState() == State::kActive) {
+    processData();
+  }
+}
+
+void MediaTransportNonSplitSink::doStartMediaTransport() {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  MediaTransportNonSplit::doStartMediaTransport(POLLOUT);
+}
+
+int MediaTransportNonSplitSink::doAcquire(sd_bus_message *m, sd_bus_error *ret_error) {
+  int res = MediaTransportNonSplit::doAcquire(m, ret_error);
+  if (res >= 0){
+    // A2dpSink non split relies on dataReady callback mechanism from Fluoride
+    // which may already have been issued. Check if there is any data ready...
+    audioDataReady();
+  }
+  return res;
+}
+
 bool MediaTransportNonSplitSink::doSetMTUs() {
   dataBuffer().resize(calculateBufferSize());
   if (dataBuffer().size() == 0) {
     return false;
   }
   return true;
-}
-
-void MediaTransportNonSplitSink::doStartMediaTransport() {
-  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  MediaTransportNonSplit::startMediaTransport(POLLOUT);
 }
 
 int MediaTransportNonSplitSink::doSetDelay(sd_bus *bus, const char *path,
@@ -182,6 +201,7 @@ void MediaTransportNonSplitSink::processData() {
         triggerTransportRelease();
         break;
       }
+      // ADK_LOG_NOTICE(LOGTAG "  -- Writing to FD %d Bytes\n", nBytesWritten);
 
       // Continuing write
       transportBuffer.buffer += nBytesWritten;
