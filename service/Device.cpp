@@ -729,7 +729,7 @@ Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
 }
 
 Device::~Device() {
-  ADK_LOG_NOTICE(LOGTAG " Object Destroyed for %s\n", m_name.c_str());
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
 
   freeAuthReq();
 
@@ -775,6 +775,7 @@ Device::~Device() {
 
   sd_bus_slot_unref(m_sdbusDeviceIFSlot);
   m_sdbusDeviceIFSlot = nullptr;
+  ADK_LOG_NOTICE(LOGTAG " Object Destroyed for %s\n", m_name.c_str());
 }
 
 void Device::createDbusDeviceObject() {

@@ -274,6 +274,8 @@ class Device {
   void updateDeviceProperties(const std::vector<BtProperty> &properties);
   bool getIsBonded();
 
+  bool isACLConnected() {return m_connected;}
+
   void deviceRequestPin(bool bSecure);
   void deviceSspRequest(bt_ssp_variant_t pairingVariant, uint32_t passKey);
 
