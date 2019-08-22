@@ -2033,6 +2033,7 @@ int MediaManager::sd_playerSeekedSignal(sd_bus_message *m, void *userdata,
     }
     player->Seeked(position);
   }
+  return 1;
 }
 
 void MediaManager::removeMediaPlayer(MediaMPRISPlayer *player) {
