@@ -136,8 +136,14 @@ class Adapter {
   static void deviceFoundCb(int numProperties, bt_property_t *properties);
   static void bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
                                  bt_bond_state_t state);
-  static void aclStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
-                                bt_acl_state_t state);
+  static void aclStateChangedWithReasonCb(bt_status_t status,
+                                          bt_bdaddr_t *remote_bd_addr,
+                                          bt_acl_state_t state,
+                                          uint8_t reason,
+                                          uint8_t transport_type);
+   static void aclStateChanged(bt_status_t status,
+                                          bt_bdaddr_t *remote_bd_addr,
+                                          bt_acl_state_t state);
   static void discoveryStateChangedCb(bt_discovery_state_t state);
   static void pinRequestCb(bt_bdaddr_t *bdAddr, bt_bdname_t *bdName,
                            uint32_t cod, bool min16Digit);

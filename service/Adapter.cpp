@@ -86,12 +86,15 @@ static bt_callbacks_t sBluetoothCallbacks = {
     Adapter::adapterPropertiesCb, Adapter::remoteDevicePropertiesCb,
     Adapter::deviceFoundCb,       Adapter::discoveryStateChangedCb,
     Adapter::pinRequestCb,        Adapter::sspRequestCb,
-    Adapter::bondStateChangedCb,  Adapter::aclStateChangedCb,
+    Adapter::bondStateChangedCb,  Adapter::aclStateChanged,
     Adapter::threadEventCb,       Adapter::dutModeRecvCb,
     Adapter::leTestModeRecvCb,    Adapter::energyInfoCb};
 
 static btvendor_callbacks_t sVendorCallbacks = {
-    sizeof(sVendorCallbacks), Adapter::bredrCleanupCb, nullptr, nullptr, nullptr};
+    sizeof(sVendorCallbacks), Adapter::bredrCleanupCb,
+    nullptr,                  nullptr,
+    nullptr,                  nullptr,
+    Adapter::aclStateChangedWithReasonCb};
 
 Adapter::Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager)
     : m_stopping(false),
@@ -222,7 +225,6 @@ bool Adapter::init() {
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_PROPERTY("Modalias", "s", Adapter::sd_getModalias, 0,
                       SD_BUS_VTABLE_PROPERTY_EXPLICIT),
-
       SD_BUS_VTABLE_END};
 
   res = sd_bus_add_object_vtable(g_sdbus, &m_sdbusSlot, sObjPath,
@@ -623,16 +625,21 @@ void Adapter::bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
   });
 }
 
-void Adapter::aclStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
-                                bt_acl_state_t state) {
-  ADK_LOG_NOTICE(LOGTAG "%s: state %d\n", __func__, state);
+void Adapter::aclStateChangedWithReasonCb(bt_status_t status,
+                                          bt_bdaddr_t *remote_bd_addr,
+                                          bt_acl_state_t state,
+                                          uint8_t reason,
+                                          uint8_t transport_type) {
+  ADK_LOG_NOTICE(LOGTAG "%s: state %d reason %d transport_type %d\n", __func__, state,
+                 reason, transport_type);
   struct CallbackData {
     bt_status_t status;
     bt_bdaddr_t bdAddr;
     bt_acl_state_t state;
+    uint8_t reason;
   };
   std::shared_ptr<CallbackData> data =
-      std::make_shared<CallbackData>(CallbackData{status, *bdAddr, state});
+      std::make_shared<CallbackData>(CallbackData{status, *remote_bd_addr, state, reason});
   queueBtCallback([data](void) -> void {
 
     Adapter *pAdapter = g_Adapter;
@@ -648,9 +655,14 @@ void Adapter::aclStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
                               std::string(), 0, 0, BT_DEVICE_DEVTYPE_BREDR, BT_BOND_STATE_NONE);
       pAdapter->m_devices.insert({data->bdAddr, pRemoteDev});
     }
-
-    pRemoteDev->updateConnection(data->state);
+    pRemoteDev->updateConnection(data->state, data->reason);
   });
+}
+
+void Adapter::aclStateChanged(bt_status_t status,
+                                          bt_bdaddr_t *remote_bd_addr,
+                                          bt_acl_state_t state) {
+  ADK_LOG_NOTICE(LOGTAG "%s: Not used", __func__);
 }
 
 void Adapter::discoveryStateChangedCb(bt_discovery_state_t state) {

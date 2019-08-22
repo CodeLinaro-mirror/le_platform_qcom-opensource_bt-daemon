@@ -166,6 +166,7 @@ class Device {
 
   bt_bond_state_t m_bondState;
   bool m_connected;
+  uint32_t m_disconnectReason;
   std::string m_objPath;  // Object path of D-Bus interface
 
   BondingReq *m_bondReq;
@@ -282,6 +283,11 @@ class Device {
                         sd_bus_message *reply, void *userdata,
                         sd_bus_error *ret_error);
 
+  static int sd_getDisconnectReason(sd_bus *bus, const char *path,
+                                    const char *interface, const char *property,
+                                    sd_bus_message *reply, void *userdata,
+                                    sd_bus_error *ret_error);
+
   static void pincodeCb(const sd_bus_error *err, const char *pin, void *data);
   static void passkey_confirm_cb(const sd_bus_error *err, void *data);
   static int sd_createBondReqExit(sd_bus_track *track, void *userdata);
@@ -303,7 +309,7 @@ class Device {
   void callCancelAuthAgent();
 
   void bondStateChanged(bt_status_t status, bt_bond_state_t new_state, bool *bRemove);
-  void updateConnection(bt_acl_state_t state);
+  void updateConnection(bt_acl_state_t state, uint8_t disconnnectReason);
 
   void devAddConnection(const std::string &uuid);
   void devRemoveConnection(const std::string &src_uuid, const std::string &remote_uuid=std::string());
