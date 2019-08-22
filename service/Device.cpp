@@ -288,10 +288,16 @@ int Device::sd_createBondReqExit(sd_bus_track *track, void *userdata) {
   return 0;
 }
 
-void Device::updateConnection(bt_acl_state_t state) {
+void Device::updateConnection(bt_acl_state_t state, uint8_t disconnnectReason) {
   // called upon acl status change callback for the device
   m_connected = state ? false : true;
-  ADK_LOG_NOTICE(LOGTAG "updateConnection : %d\n", m_connected);
+
+  if (!m_connected) {
+    m_disconnectReason = disconnnectReason;
+  }
+
+  ADK_LOG_NOTICE(LOGTAG "updateConnection : %d, disconnnectReason : %d\n", m_connected, disconnnectReason);
+
   sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(), DEVICE_INTERFACE,
                                  "Connected", nullptr);
 }
@@ -688,6 +694,17 @@ int Device::sd_propertyGetConnected(sd_bus *bus, const char *path,
                                pDev->m_connected);
 }
 
+int Device::sd_getDisconnectReason(sd_bus *bus, const char *path,
+                             const char *interface, const char *property,
+                             sd_bus_message *reply, void *userdata,
+                             sd_bus_error *ret_error) {
+  Device *pDev = static_cast<Device *>(userdata);
+  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_UINT32),
+                                     pDev->m_disconnectReason);
+}
+
+
+
 bool Device::getIsBonded() { return (m_bondState > BT_BOND_STATE_BONDING); }
 
 Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
@@ -702,6 +719,7 @@ Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
       m_deviceType(device_type),
       m_bondState(bond_state),
       m_connected(false),
+      m_disconnectReason(0),
       m_bondReq(nullptr),
       m_authReq(nullptr),
       m_sd_connectReq(nullptr),
@@ -821,7 +839,8 @@ void Device::createDbusDeviceObject() {
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_PROPERTY("Connected", "b", Device::sd_propertyGetConnected, 0,
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-
+      SD_BUS_PROPERTY("DisconnectReason", "u", Device::sd_getDisconnectReason, 0,
+                      SD_BUS_VTABLE_PROPERTY_EXPLICIT),
       SD_BUS_VTABLE_END};
 
   int res =
