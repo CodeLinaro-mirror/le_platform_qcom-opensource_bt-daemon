@@ -265,7 +265,10 @@ class MediaManager {
                                  sd_bus_error *ret_error);
   static int sd_unregisterMediaApp(sd_bus_message *m, void *userdata,
                                    sd_bus_error *ret_error);
-
+  static int sd_propertyGetEndpoints(sd_bus *bus, const char *path,
+                                     const char *interface, const char *property,
+                                     sd_bus_message *reply, void *userdata,
+                                     sd_bus_error *ret_error);
 
   // Returns true if processing of set configuration is successful, otherwise
   // false

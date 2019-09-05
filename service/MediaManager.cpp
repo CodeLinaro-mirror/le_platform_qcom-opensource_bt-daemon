@@ -512,6 +512,10 @@ void MediaManager::releaseMediaEndPoint(MediaEndPoint *endpoint) {
   MediaManager *pMediaManager = g_MediaManager;
   pMediaManager->m_EndPointsList.erase(endpoint);
 
+  // Notify other clients that endpoint is no longer available
+  sd_bus_emit_properties_changed(g_sdbus, ADAPTER_PATH, MEDIA_INTERFACE,
+                                 "RegisteredEndpoints", nullptr);
+
   mediaEndPointDestroy(endpoint);
 }
 
@@ -652,6 +656,11 @@ bool MediaManager::mediaEndPointCreate(const char *sender, const char *path,
 
   ADK_LOG_NOTICE(LOGTAG " Endpoint registered: sender=%s path=%s\n", sender,
                  path);
+
+  // Notify other clients that endpoint is now ready to use
+  sd_bus_emit_properties_changed(g_sdbus, ADAPTER_PATH, MEDIA_INTERFACE,
+                                 "RegisteredEndpoints", nullptr);
+
   return true;
 }
 
@@ -1019,12 +1028,15 @@ bool MediaManager::registerMediaInterface(void) {
       SD_BUS_METHOD("UnregisterPlayer", "o", nullptr,
                     MediaManager::sd_unregisterPlayer,
                     SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("RegisterMediaApp", "oa{sv}", nullptr,
-                  MediaManager::sd_registerMediaApp,
-                  SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("UnregisterMediaApp", "o", nullptr,
-                  MediaManager::sd_unregisterMediaApp,
-                  SD_BUS_VTABLE_UNPRIVILEGED),
+      SD_BUS_METHOD("RegisterMediaApp", "oa{sv}", nullptr,
+                    MediaManager::sd_registerMediaApp,
+                    SD_BUS_VTABLE_UNPRIVILEGED),
+      SD_BUS_METHOD("UnregisterMediaApp", "o", nullptr,
+                    MediaManager::sd_unregisterMediaApp,
+                    SD_BUS_VTABLE_UNPRIVILEGED),
+      SD_BUS_PROPERTY("RegisteredEndpoints", "as",
+                      MediaManager::sd_propertyGetEndpoints, 0,
+                      SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_VTABLE_END};
 
   int res = sd_bus_add_object_vtable(g_sdbus, &m_sdbusSlot, ADAPTER_PATH,
@@ -1119,6 +1131,10 @@ int MediaManager::sd_mediaEndPointExit(sd_bus_track *track, void *userdata) {
 
   // Remove this endpoint from the object database
   pMediaManager->m_EndPointsList.erase(endpoint);
+
+  // Notify clients that endpoint is no longer available
+  sd_bus_emit_properties_changed(g_sdbus, ADAPTER_PATH, MEDIA_INTERFACE,
+                                 "RegisteredEndpoints", nullptr);
 
   // Destroy the end point info from the DBUS database
   mediaEndPointDestroy(endpoint);
@@ -1453,6 +1469,30 @@ int MediaManager::sd_unregisterMediaApp(sd_bus_message *m, void *userdata,
   ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
 
   return sd_bus_reply_method_return(m, nullptr);
+}
+
+int MediaManager::sd_propertyGetEndpoints(sd_bus *bus, const char *path,
+                                          const char *interface,
+                                          const char *property,
+                                          sd_bus_message *reply, void *userdata,
+                                          sd_bus_error *ret_error) {
+    ADK_LOG_DEBUG(LOGTAG "%s\n", __func__);
+    MediaManager *pMediaManagerObj = g_MediaManager;
+
+    int res = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY,
+                                            TYPE_TO_STR(SD_BUS_TYPE_STRING));
+    if (res < 0) {
+        return res;
+    }
+
+    for (const auto &endpoint : g_MediaManager->m_EndPointsList) {
+        res = sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING, endpoint->path.c_str());
+        if (res < 0) {
+            return res;
+        }
+    }
+
+    return sd_bus_message_close_container(reply);
 }
 
 MediaMPRISPlayer *MediaManager::mediaFindPlayer(const char *sender,
