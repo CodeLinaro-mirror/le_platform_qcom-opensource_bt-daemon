@@ -597,7 +597,8 @@ void Adapter::bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
     } else {
       pAdapter->m_isPairing = false;
       if ((data->state == BT_BOND_STATE_NONE) &&
-          (pRemoteDev->m_sd_removeDeviceReq != nullptr)) {
+          (pRemoteDev->m_sd_removeDeviceReq != nullptr) &&
+           !(pRemoteDev->isACLConnected())) {
         pRemoteDev->removeDeviceReqComplete();
         pAdapter->m_devices.erase(pRemoteDev->getDeviceAddr());
         delete pRemoteDev;
