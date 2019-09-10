@@ -367,8 +367,11 @@ bool A2dpSourceService::addSupportedCodec(const btav_codec_configuration_t &code
   a2dp_codec_config.bits_per_sample = BTAV_A2DP_CODEC_BITS_PER_SAMPLE_16;
 
   m_codecList.push_back(a2dp_codec_config);
-
-  updateSupportedCodecs();
+  // Commenting out this line as it is causing system instability when it is called more than once.
+  // The below call passes a list of codecs into Fluoride that defines the priority of codec
+  // however we only support SBC at the moment so can temporarily remove the call.
+  // Need to understand the reason behind the instability before adding this back in.
+  //updateSupportedCodecs();
 
   return true;
 }
