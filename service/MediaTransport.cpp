@@ -64,7 +64,9 @@ MediaTransport::MediaTransport(Device *pDevice,
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // Remap codecs where needed.
   // NOTE: When DUT is a2dpsink the btav_a2dp_codec_index_t type
-  // is not being used!!!
+  // is not used and it is a known issue that BTAV_A2DP_CODEC_INDEX_SOURCE_APTX
+  // clashes with A2DP_SINK_AUDIO_CODEC_AAC. As an interim solution while Fluoride
+  // types are tidied up the check below avoids the clash.
   if (m_service->srvUUID() == A2dpSourceService::LOCAL_UUID) {
     switch (codec) {
       case BTAV_A2DP_CODEC_INDEX_SOURCE_SBC:
@@ -72,14 +74,6 @@ MediaTransport::MediaTransport(Device *pDevice,
       break;
       case BTAV_A2DP_CODEC_INDEX_SOURCE_APTX:
         m_codec = A2DP_SINK_AUDIO_CODEC_APTX;
-      break;
-    }
-  }
-  else if (m_service->srvUUID() == A2dpSinkService::LOCAL_UUID) {
-    switch (codec) {
-      case A2DP_SINK_AUDIO_CODEC_APTX:
-      case A2DP_SINK_AUDIO_CODEC_APTX_AD:
-        m_codec = NON_A2DP_CODEC;
       break;
     }
   }
@@ -156,7 +150,8 @@ std::string MediaTransport::getUUID() const {
 }
 
 uint16_t MediaTransport::getVendorCodec() const {
-  return (m_codec == NON_A2DP_CODEC ? (m_configuration[4] | (m_configuration[5] << 8)) : 0);
+  return ((m_codec == A2DP_SINK_AUDIO_CODEC_APTX_AD || m_codec == A2DP_SINK_AUDIO_CODEC_APTX_AD)
+                     ? (m_configuration[4] | (m_configuration[5] << 8)) : 0);
 }
 
 
