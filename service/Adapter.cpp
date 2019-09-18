@@ -599,6 +599,17 @@ void Adapter::bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
       if ((data->state == BT_BOND_STATE_NONE) &&
           (pRemoteDev->m_sd_removeDeviceReq != nullptr) &&
            !(pRemoteDev->isACLConnected())) {
+        // If a transport is up for this device clear it up
+        if (pRemoteDev->getTransport()) {
+          for (const auto &serviceIter : pAdapter->m_services) {
+            if (serviceIter.second->srvUUID() ==
+                pRemoteDev->getTransport()->getUUID()){
+              dynamic_cast<A2dpProfileService*>(serviceIter.second)->
+                                                  clearTransportConfig();
+              break;
+            }
+          }
+        }
         pRemoteDev->removeDeviceReqComplete();
         pAdapter->m_devices.erase(pRemoteDev->getDeviceAddr());
         delete pRemoteDev;

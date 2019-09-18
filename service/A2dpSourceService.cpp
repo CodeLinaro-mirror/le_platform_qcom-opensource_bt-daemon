@@ -408,22 +408,8 @@ void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
 
     switch (data->state) {
       case BTAV_CONNECTION_STATE_DISCONNECTED: {
+        gA2dpSourceService->clearTransportConfig();
         gA2dpSourceService->setDeviceForService(DeviceState::kDisconnected, {});
-        // Clear configuration (clears end point configuration and corresponding
-        // transport)
-        std::shared_ptr<MediaTransport> transport = device->getTransport();
-        if (transport) {
-          if (!gA2dpSourceService->getAdapter()->m_mediaManager
-                   ->findAndClearConfiguration(transport->getCodec(),
-                                               LOCAL_UUID)) {
-            ADK_LOG_ERROR(
-                LOGTAG
-                " Device::devClearConfiguration setConfiguration failed\n");
-          }
-          device->setTransport({});
-        }
-        // Free any resource associated with this connection
-        device->devRemoveConnection(gA2dpSourceService->srvUUID());
       } break;
       case BTAV_CONNECTION_STATE_CONNECTING:
         gA2dpSourceService->setDeviceForService(DeviceState::kPending, data->bd_addr);

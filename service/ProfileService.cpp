@@ -52,7 +52,10 @@ void A2dpProfileService::setTransportConfig(
   }
 }
 
-void A2dpProfileService::disableService() {
+void A2dpProfileService::clearTransportConfig()
+{
+  ADK_LOG_NOTICE(LOGTAG "%s %d  %s\n", __func__, m_deviceState,
+                         m_connectedDevAddr.ToString().c_str());
   Device *device = getAdapter()->getDevice(m_connectedDevAddr);
   if (device) {
     std::shared_ptr<MediaTransport> transport = device->getTransport();
@@ -63,6 +66,11 @@ void A2dpProfileService::disableService() {
     }
     device->devRemoveConnection(srvUUID());
   }
+}
+
+void A2dpProfileService::disableService() {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  clearTransportConfig();
   serviceState() = State::kStopped;
   m_deviceState = DeviceState::kDisconnected;
   m_connectedDevAddr = {};
