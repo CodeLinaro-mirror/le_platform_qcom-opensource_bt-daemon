@@ -160,24 +160,8 @@ void A2dpSinkServiceNonSplit::connectionStateCb(const RawAddress &bd_addr,
 
     switch (data->state) {
       case BTAV_CONNECTION_STATE_DISCONNECTED: {
+        gA2dpSinkService->clearTransportConfig();
         gA2dpSinkService->setDeviceForService(DeviceState::kDisconnected, {});
-
-        // Clear configuration (clears end point configuration and corresponding
-        // transport)
-        std::shared_ptr<MediaTransport> transport = device->getTransport();
-        if (transport) {
-          if (!gA2dpSinkService->getAdapter()->m_mediaManager
-                   ->findAndClearConfiguration(transport->getCodec(),
-                                               LOCAL_UUID)) {
-            ADK_LOG_ERROR(
-                LOGTAG
-                " Device::devClearConfiguration setConfiguration failed\n");
-          }
-          device->setTransport({});
-        }
-        // Need to Call the device associated with disconnection to free any
-        // resource associated with the connection
-        device->devRemoveConnection(gA2dpSinkService->srvUUID());
         // Update vendor interface in Fluoride with connected device
         gA2dpSinkService->m_btA2dpSinkVendorIF->audio_focus_state_vendor(
             0, &data->bd_addr);
