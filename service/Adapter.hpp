@@ -47,6 +47,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "Device.hpp"
 #include "MediaManager.hpp"
 
+#include "BleService.hpp"
+#include "GattLibService.hpp"
+
 /**
  * @file Adapter.hpp
  * @brief Adapter header file
@@ -100,6 +103,10 @@ class Adapter {
   std::map<bt_bdaddr_t, Device *> m_devices;
   std::map<std::string, ProfileService *>
       m_services;  // key: remote UUID for the service
+
+  // BLE Service and GattService library handles
+  BleService *m_bleService;
+  gatt::GattLibService *m_gattLib;
 
   bool m_isPairing;
 
@@ -258,7 +265,5 @@ class Adapter {
   bool connectHidProfile(Device * pDev);
   int disconnectProfiles(Device *dev, sd_bus_message *m,
                          const std::string &uuid, sd_bus_error *ret_error);
-
 };
-
 #endif  // BT_ADAPTER_HPP

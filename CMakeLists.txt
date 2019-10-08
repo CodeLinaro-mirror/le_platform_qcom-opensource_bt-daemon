@@ -18,14 +18,18 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} \
   -lsystemdq \
   -lm \
   -ldl \
-  -lbtvendorhal "
+  -lbtvendorhal"
   )
 
 set(INCLUDES_SYSROOT "" CACHE STRING "Path to the includes sysroot")
 
-
 include(GNUInstallDirs)
 
 find_package(PkgConfig REQUIRED)
+pkg_check_modules(LIBCHROME libchrome REQUIRED)
+pkg_check_modules(LE_GATT_SERVICE le-gatt-service REQUIRED)
+pkg_check_modules(LE_GATT_UTILS le-gatt-utils REQUIRED)
+pkg_check_modules(LE_FRAMEWORK le-framework REQUIRED)
+pkg_check_modules(GATT_FRAMEWORK gatt-framework REQUIRED)
 
 add_subdirectory(service)
