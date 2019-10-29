@@ -28,6 +28,17 @@ if test "x$with_common_includes" != "xno"; then
    CFLAGS="${CFLAGS} -I${common_incdir}"
 fi
 
+AC_ARG_WITH([chrome_includes],
+      AC_HELP_STRING([--with-chrome-includes=@<:@dir@:>@],
+         [Specify the location of the common headers]),
+      [chrome_incdir=$withval],
+      with_chrome_includes=no)
+
+if test "x$with_chrome_includes" != "xno"; then
+   CPPFLAGS="${CPPFLAGS} -I${chrome_incdir}"
+   CFLAGS="${CFLAGS} -I${chrome_incdir}"
+fi
+
 AC_ARG_WITH([lib_path],
       AC_HELP_STRING([--with-lib-path=@<:@dir@:>@],
          [Specify the location of the libraries]),
@@ -62,5 +73,6 @@ AC_SUBST(SYS_LIB)
 AC_SUBST([CFLAGS])
 AC_SUBST([CC])
 AC_CONFIG_FILES([Makefile\
+    extension/Makefile\
     service/Makefile])
 AC_OUTPUT

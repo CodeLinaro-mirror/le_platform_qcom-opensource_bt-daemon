@@ -38,7 +38,7 @@
 #include <fstream>
 #include <stdio.h>
 #include <pthread.h>
-#include <systemd/sd-bus.h>
+#include <systemdq/sd-bus.h>
 #include <sys/eventfd.h>
 #include <hardware/bluetooth.h>
 #include <hardware/hardware.h>
@@ -164,7 +164,7 @@ extern sd_bus *g_sdbus;
 static sd_bus *g_sdbus_call = nullptr;
 static int g_stop_dbus_fd = -1;
 static bool g_dbus_running = true;
-
+static bool g_hfpag_initialized = false;
 
 static RawAddress str2addr(string address) {
   RawAddress bd_addr;
@@ -187,7 +187,10 @@ static int bthf_init (sd_bus_message *m, void *userdata, sd_bus_error *ret_error
 	  ALOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
 	} else {
 	  ALOGD(LOGTAG "::%s max_hf_clients:%d inband_ringing_supported: %d", __func__, max_hf_clients, inband_ringing_supported);
-	  if (sBtHfpAgInterface) sBtHfpAgInterface->init(&bthf_callbacks, max_hf_clients, (inband_ringing_supported != 0)?true:false);
+	  if (sBtHfpAgInterface) {
+	    sBtHfpAgInterface->init(&bthf_callbacks, max_hf_clients, (inband_ringing_supported != 0)?true:false);
+		g_hfpag_initialized = true;
+	  }
 	}
 	return BT_STATUS_SUCCESS;
 }
@@ -1308,10 +1311,15 @@ void hfpag_interface_a_deinit (void)
   /* deinit dbus and HAL */
   /* deinit HAL */	
   if(sBtHfpAgInterface != NULL) {
-    sBtHfpAgInterface->cleanup();
+    ALOGD(LOGTAG "::%s cleaning BtHfpAgInerface", __func__);
+    if (g_hfpag_initialized) {
+      sBtHfpAgInterface->cleanup();
+      g_hfpag_initialized = false;
+    }
     sBtHfpAgInterface = NULL;
   }
   if(sBtHfpAgVendorInterface != NULL) {
+    ALOGD(LOGTAG "::%s cleaning BtHfpAgVendorInterface", __func__);
     sBtHfpAgVendorInterface->cleanup_vendor();
     sBtHfpAgVendorInterface = NULL;
   }  
@@ -1319,6 +1327,7 @@ void hfpag_interface_a_deinit (void)
   /* deinit dbus */
   if (g_sdbus_call != nullptr)
   {
+    ALOGD(LOGTAG "::%s cleaning sdbus_call", __func__);
     sd_bus_flush_close_unref(g_sdbus_call);
     g_sdbus_call = nullptr;
   }

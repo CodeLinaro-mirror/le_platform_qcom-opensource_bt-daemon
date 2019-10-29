@@ -52,6 +52,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "MediaTransport.hpp"
 #include "Error.hpp"
 #include "Sdbus.hpp"
+#include "ipcs_main.hpp"
 
 #define ADAPTER_INTERFACE "org.bluez.Adapter1"
 
@@ -112,6 +113,7 @@ Adapter::Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager)
       m_mediaManager(mediaManager) {}
 
 Adapter::~Adapter() {
+  ipcs_hal_deinit();
   m_stopping = true;
 
   flushDeviceList(true);
@@ -148,7 +150,7 @@ Adapter::~Adapter() {
 bool Adapter::init() {
   // Note: Init of bluetooth interface will be done again on power on as it is
   // de-initialised after each power off, but we need it now too to use the API
-  int res = m_btIF->init(&sBluetoothCallbacks);
+  int res = m_btIF->init(ipcs_hal_hooks(&sBluetoothCallbacks));
   if (res != BT_STATUS_SUCCESS) {
     ADK_LOG_ERROR(LOGTAG "Failed to init BT interface: %d - %s\n", -res,
                   strerror(-res));
@@ -231,6 +233,7 @@ bool Adapter::init() {
     return false;
   }
 
+  ipcs_hal_init(m_btIF);
   return true;
 }
 

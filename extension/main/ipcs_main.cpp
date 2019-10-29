@@ -48,14 +48,14 @@
 #define GATT_LOGD ADK_LOG_DEBUG
 #endif
 
-#define LOGTAG "Daemon-IPC"
+#define LOG_TAG "btdaemon"         	// Logcat TAG
+#define LOGTAG "Daemon-IPC"			// Log prefix
 
 class IpcsHalMain {
 
-	BleAdvertiserInterface *m_advertiser;
-
 public:
 	IpcsHalMain(const bt_interface_t *bt_interface);
+	~IpcsHalMain(){}; // do nothing
 
     //
 	// BT Interface Callback Functions

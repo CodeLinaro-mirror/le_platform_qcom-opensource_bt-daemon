@@ -14,7 +14,8 @@ AM_CFLAGS += -DOI_CPU_TYPE=19
 endif
 ACLOCAL_AMFLAGS = -I m4
 
-AM_CPPFLAGS += -I${WORKSPACE}/qcom-opensource/bt/btdaemon \
+AM_CPPFLAGS += -I${WORKSPACE}/vendor/qcom/opensource/bt-daemon \
+               -I${WORKSPACE}/vendor/qcom/opensource/bt-daemon/extension/main \
                -I${WORKSPACE}/hardware/libhardware/include \
                -I${WORKSPACE}/vendor/qcom/opensource/bluetooth/hal/include \
                -I${WORKSPACE}/vendor/qcom/opensource/bluetooth_ext/vhal/include \
@@ -47,11 +48,12 @@ cpp_sources = \
             MediaTransportSplitSink.cpp \
             ProfileService.cpp
 
-requiredlibs = -lpthread -lm -ldl -lrt -lbtvendorhal -lbttypes -lsystemdq
+
+requiredlibs = -lpthread -lm -ldl -lrt -lbtvendorhal -lbttypes -lsystemdq -llog -lchrome
 
 btdaemon_CFLAGS = $(AM_CFLAGS) @SYSTEMD_CFLAGS@
 btdaemon_CPPFLAGS = $(AM_CPPFLAGS) @SYSTEMD_CFLAGS@
-btdaemon_LDFLAGS = $(requiredlibs)
+btdaemon_LDFLAGS = ../extension/libbtdaemonext.la $(requiredlibs)
 
 AM_LDFLAGS = $(LDFLAFGS)
 
