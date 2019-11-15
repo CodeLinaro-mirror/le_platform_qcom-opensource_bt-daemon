@@ -147,7 +147,8 @@ bool A2dpSinkService::addSupportedCodec(const btav_codec_configuration_t &codec)
     // } break;
 
     default:
-      ADK_LOG_ERROR(LOGTAG "%s: Codec type not supported\n", __func__);
+      ADK_LOG_WARNING(LOGTAG "%s: Codec (%u) not added to preferred codec list\n", __func__,
+                    codec.codec_type);
       return false;
   }
 
@@ -170,6 +171,11 @@ bool A2dpSinkService::removeSupportedCodec(const btav_codec_configuration_t &cod
     } else {
       ++iter;
     }
+  }
+
+  // The supported codec list has changed so update Fluoride
+  if (m_codecList.size() != 0) {
+    updateSupportedCodecs();
   }
   return found;
 }

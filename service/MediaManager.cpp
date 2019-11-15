@@ -638,20 +638,15 @@ bool MediaManager::mediaEndPointCreate(const char *sender, const char *path,
     return false;
   }
 
+  // Notify there is a new codec available which may need to go into the preferred
+  // list of codecs we send to Fluoride.
   if (pMediaManagerObj->m_ad2pSinkService &&
       endpoint->uuid.compare(A2dpSinkService::LOCAL_UUID) == 0) {
-    if (!pMediaManagerObj->m_ad2pSinkService->addSupportedCodec(endpoint->codec_config)) {
-      ADK_LOG_ERROR(LOGTAG "%s: Could not add a2dp sink codec %u\n", __func__,
-                    codec);
-      return false;
-    }
+    pMediaManagerObj->m_ad2pSinkService->addSupportedCodec(endpoint->codec_config);
   } else if (pMediaManagerObj->m_ad2pSourceService &&
              endpoint->uuid.compare(A2dpSourceService::LOCAL_UUID) == 0) {
-    if (!pMediaManagerObj->m_ad2pSourceService->addSupportedCodec(endpoint->codec_config)) {
-      ADK_LOG_ERROR(LOGTAG "%s: Could not add a2dp source codec %u\n", __func__,
-                    codec);
-      return false;
-    }
+
+    pMediaManagerObj->m_ad2pSourceService->addSupportedCodec(endpoint->codec_config);
   }
 
   ADK_LOG_NOTICE(LOGTAG " Endpoint registered: sender=%s path=%s\n", sender,
@@ -1117,16 +1112,14 @@ int MediaManager::sd_mediaEndPointExit(sd_bus_track *track, void *userdata) {
   ADK_LOG_NOTICE(LOGTAG " Endpoint unregistered: sender=%s path=%s",
                  endpoint->sender.c_str(), endpoint->path.c_str());
 
+  // Notify this codec is not available if it was included as part of the preferred
+  // list of codecs we send to Fluoride.
   if (g_MediaManager->m_ad2pSinkService &&
       endpoint->uuid.compare(A2dpSinkService::LOCAL_UUID) == 0) {
-    if (!g_MediaManager->m_ad2pSinkService->removeSupportedCodec(endpoint->codec_config)) {
-      ADK_LOG_ERROR(LOGTAG "  -- Fail to remove a2dp sink codec %u\n", endpoint->codec);
-    }
+    g_MediaManager->m_ad2pSinkService->removeSupportedCodec(endpoint->codec_config);
   } else if (g_MediaManager->m_ad2pSourceService &&
              endpoint->uuid.compare(A2dpSourceService::LOCAL_UUID) == 0) {
-    if (!g_MediaManager->m_ad2pSourceService->removeSupportedCodec(endpoint->codec_config)) {
-      ADK_LOG_ERROR(LOGTAG "  -- Fail to remove a2dp source codec %u\n", endpoint->codec);
-    }
+    g_MediaManager->m_ad2pSourceService->removeSupportedCodec(endpoint->codec_config);
   }
 
   // Remove this endpoint from the object database
@@ -1171,12 +1164,11 @@ bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
                   iter->uuid.c_str(), (transport->getUUID()).c_str());
     if (iter->uuid.compare(transport->getUUID()) == 0) {
       if (iter->codec == NON_A2DP_CODEC) {
-        // Only supported vendor codec is APTX_AD
+        // Currently the only supported vendor codec is A2DP_SINK_AUDIO_CODEC_APTX_AD
         if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX_AD) {
-          auto vendorCodec = transport->getVendorCodec();
-          if ( vendorCodec == iter->codec_config.codec_config.aptx_ad_config.codec_id) {
-            ADK_LOG_DEBUG(LOGTAG " -->%s Found endpoint for Vendor codec type %d (%s)\n",
-                    __func__, vendorCodec, getCodecName(A2DP_SINK_AUDIO_CODEC_APTX_AD));
+          if (transport->getVendorCodec() ==
+		      iter->codec_config.codec_config.aptx_ad_config.codec_id) {
+            ADK_LOG_DEBUG(LOGTAG " -->%s Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX_AD)\n");
             endpoint = iter;
             break;
           }
@@ -1225,7 +1217,10 @@ bool MediaManager::findAndClearConfiguration(uint8_t codecType,
 
   // Get the endpoint corresponding to this type
   for (const auto &iter : m_EndPointsList) {
-    if ((iter->codec == codecType) && (iter->uuid.compare(uuid) == 0)) {
+    if ((iter->uuid.compare(uuid) == 0) &&
+       ((iter->codec == codecType) ||
+       ((iter->codec == NON_A2DP_CODEC) && (iter->codec_config.codec_type == codecType)))) {
+
       ADK_LOG_NOTICE(LOGTAG " %s Found endpoint for codecType %d (%s)\n",
                      __func__, codecType, getCodecName(codecType));
       endpoint = iter;

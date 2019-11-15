@@ -358,7 +358,7 @@ bool A2dpSourceService::addSupportedCodec(const btav_codec_configuration_t &code
   btav_a2dp_codec_config_t a2dp_codec_config;
 
   if (!getA2dpCodecConfig(codec, a2dp_codec_config)) {
-    ADK_LOG_ERROR(LOGTAG "%s: Could not convert codec config to new format\n",
+    ADK_LOG_WARNING(LOGTAG "%s: Could not convert codec config to new format\n",
                   __func__);
     return false;
   }
@@ -371,6 +371,7 @@ bool A2dpSourceService::addSupportedCodec(const btav_codec_configuration_t &code
   // The below call passes a list of codecs into Fluoride that defines the priority of codec
   // however we only support SBC at the moment so can temporarily remove the call.
   // Need to understand the reason behind the instability before adding this back in.
+  // Note: Also add back the updateSupportedCodecs() on removeSupportedCodec()
   //updateSupportedCodecs();
 
   return true;
@@ -388,6 +389,12 @@ bool A2dpSourceService::removeSupportedCodec(const btav_codec_configuration_t &c
       ++iter;
     }
   }
+
+  // The supported codec list has changed so update Fluoride
+  // Add back at the same time as the update in addSupportedCodec()
+  // if (m_codecList.size() != 0) {
+  //   updateSupportedCodecs();
+  // }
   return found;
 }
 

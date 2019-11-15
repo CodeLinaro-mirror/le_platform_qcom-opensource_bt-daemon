@@ -143,7 +143,6 @@ class MediaTransport {
 
   // Accessors
   Device * getDevice() const { return m_device; }
-  uint16_t& codec() { return m_codec; }
   uint16_t iMtu() const { return m_imtu; }
   uint16_t oMtu() const { return m_omtu; }
 
@@ -171,7 +170,7 @@ private:
   // Transport Service SD BUS slot
   sd_bus_slot *m_sdbusSlot;
 
-  // Codec for the transport
+  // Fluoride codec_type id for the transport
   uint16_t m_codec;
 
   // Transport codec configuration
