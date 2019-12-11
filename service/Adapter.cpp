@@ -513,8 +513,8 @@ void Adapter::deviceFoundCb(int numProperties, bt_property_t *properties) {
     bt_bdaddr_t bdAddr;
     std::string bdName;
     std::string bdFriendlyName;
-    uint32_t nCOD;
-    int rssi;
+    uint32_t nCOD = 0;
+    int rssi = 0;
     bt_device_type_t bdType;
 
     for (const BtProperty &property : data->properties) {
