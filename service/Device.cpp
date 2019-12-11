@@ -393,7 +393,7 @@ int Device::sd_cancelDevicePairing(sd_bus_message *m, void *userdata,
 }
 
 void Device::devRemoveConnection(const std::string &uuid) {
-  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s - removed uuid %s\n", __func__, uuid.c_str());
   m_connectedUUIDs.erase(uuid);
   emitConnectedA2DPUUID();
   if (m_sd_disconnReq && (m_connectedUUIDs.empty() || (!m_disconnAll))) {
@@ -406,6 +406,9 @@ void Device::devRemoveConnection(const std::string &uuid) {
 
     m_disconnAll = false;
   }
+  // update device property - ConnectedUUIDs
+  sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(),
+    DEVICE_INTERFACE, "ConnectedUUIDs", nullptr);
 }
 
 uint32_t Device::removeBonding(sd_bus_message *m) {
@@ -414,6 +417,9 @@ uint32_t Device::removeBonding(sd_bus_message *m) {
 }
 
 void Device::devAddConnection(const std::string &uuid) {
+
+  ADK_LOG_NOTICE(LOGTAG "%s - connected uuid:%s\n", __func__, uuid.c_str());
+
   if (m_connectedUUIDs.find(uuid) != m_connectedUUIDs.end()) {
     // Already in the connected list
     return;
@@ -426,9 +432,13 @@ void Device::devAddConnection(const std::string &uuid) {
     sd_bus_message_unref(m_sd_connectReq);
     m_sd_connectReq = nullptr;
   }
+
   m_connectedUUIDs.insert(uuid);
 
   emitConnectedA2DPUUID();
+  // update device property - ConnectedUUIDs
+  sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(),
+    DEVICE_INTERFACE, "ConnectedUUIDs", nullptr);
 }
 
 void Device::setDisconnectReqTimer(sd_bus_message *msg) {
@@ -709,6 +719,25 @@ int Device::sd_propertyGetConnected(sd_bus *bus, const char *path,
                                pDev->m_connected);
 }
 
+int Device::sd_propertyGetConnectedUuids(sd_bus *bus, const char *path,
+                                    const char *interface, const char *property,
+                                    sd_bus_message *reply, void *userdata,
+                                    sd_bus_error *ret_error) {
+  Device *pDev = static_cast<Device *>(userdata);
+  ADK_LOG_NOTICE(LOGTAG " propertyGetConnectedUuids\n");
+  int res = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY,
+    TYPE_TO_STR(SD_BUS_TYPE_STRING));
+  if (res < 0) {
+    return res;
+  }
+  for (const auto &i : pDev->m_connectedUUIDs) {
+    res = sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING, i.c_str());
+    if (res < 0) {
+      return res;
+    }
+  }
+  return sd_bus_message_close_container(reply);
+}
 bool Device::getIsBonded() { return (m_bondState > BT_BOND_STATE_BONDING); }
 
 Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
@@ -844,6 +873,9 @@ void Device::createDbusDeviceObject() {
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_PROPERTY("ConnectedA2DPUUID", "s", Device::sd_propertyGetConnectedA2DPUUID, 0,
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+      SD_BUS_PROPERTY("ConnectedUUIDs", "as", Device::sd_propertyGetConnectedUuids, 0,
+            SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+
       SD_BUS_VTABLE_END};
 
   int res =

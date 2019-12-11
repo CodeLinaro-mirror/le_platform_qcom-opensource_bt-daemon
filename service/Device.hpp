@@ -268,6 +268,10 @@ class Device {
                                      const char *property,
                                      sd_bus_message *reply, void *userdata,
                                      sd_bus_error *ret_error);
+  static int sd_propertyGetConnectedUuids(sd_bus *bus, const char *path,
+                                 const char *interface, const char *property,
+                                 sd_bus_message *reply, void *userdata,
+                                 sd_bus_error *ret_error);
 
   static void pincodeCb(const sd_bus_error *err, const char *pin, void *data);
   static void passkey_confirm_cb(const sd_bus_error *err, void *data);
