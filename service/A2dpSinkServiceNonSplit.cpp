@@ -158,26 +158,45 @@ void A2dpSinkServiceNonSplit::connectionStateCb(const RawAddress &bd_addr,
       return;
     }
 
+    auto transport = device->getTransport();
+
     switch (data->state) {
-      case BTAV_CONNECTION_STATE_DISCONNECTED: {
+      case BTAV_CONNECTION_STATE_DISCONNECTED:
+        // Only one profile is supported per remote device. Only disconnect if this is the connected profile
+        if (transport && (transport->getUUID() == LOCAL_UUID)) {
         gA2dpSinkService->clearTransportConfig();
         gA2dpSinkService->setDeviceForService(DeviceState::kDisconnected, {});
         // Update vendor interface in Fluoride with connected device
         gA2dpSinkService->m_btA2dpSinkVendorIF->audio_focus_state_vendor(
             0, &data->bd_addr);
-      } break;
+        }
+        break;
       case BTAV_CONNECTION_STATE_CONNECTING:
-        gA2dpSinkService->setDeviceForService(DeviceState::kPending, data->bd_addr);
+        // Only proceed if this device is not yet associated to any transport
+        if (!transport) {
+          gA2dpSinkService->setDeviceForService(DeviceState::kPending, data->bd_addr);
+        }
         // Can notify the agent waiting for connection state after connection
         // request as the connection is in progress
         break;
       case BTAV_CONNECTION_STATE_CONNECTED:
-        gA2dpSinkService->setDeviceForService(DeviceState::kConnected, data->bd_addr);
-        // Should notify the state change to all registered callers
-        device->devAddConnection(gA2dpSinkService->srvUUID());
+        // Only one profile is supported per remote device. Only proceed if this is the connected profile
+        if (transport && (transport->getUUID() == LOCAL_UUID)) {
+          gA2dpSinkService->setDeviceForService(DeviceState::kConnected, data->bd_addr);
+          device->devAddConnection(gA2dpSinkService->srvUUID());
+        } else {
+          // In the very unlikely case where we get here, initiate disconnection as this device
+          // is already connected to a different profile
+          ADK_LOG_WARNING(LOGTAG "%s: Another profile was already connected!");
+          gA2dpSinkService->disconnect(&data->bd_addr);
+        }
         break;
       case BTAV_CONNECTION_STATE_DISCONNECTING:
-        gA2dpSinkService->setDeviceForService(DeviceState::kPending, data->bd_addr);
+        // Only one profile is supported per remote device. Only process disconnecting
+        // if this is the connected profile
+        if (transport && (transport->getUUID() == LOCAL_UUID)) {
+          gA2dpSinkService->setDeviceForService(DeviceState::kPending, data->bd_addr);
+        }
         break;
     }
   });
