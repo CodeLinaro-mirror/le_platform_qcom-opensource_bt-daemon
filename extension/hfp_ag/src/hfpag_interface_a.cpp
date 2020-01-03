@@ -455,6 +455,7 @@ static int bthf_cind_response (sd_bus_message *m, void *userdata, sd_bus_error *
           ALOGE(LOGTAG "::%s error: %d", __func__, status);
 	  }
 	}
+    return res;
 }
 static int bthf_formatted_at_response (sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
 {
