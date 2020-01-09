@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -84,6 +84,8 @@ class Adapter {
   // Adapter Propeties
   bt_bdaddr_t m_bdAddr;             // Address of Bluetooth Adapter device
   std::string m_bdName;             // Name currently in use for the Adapter
+  std::vector<uint8_t> m_leFeat;    // LE Features data
+
   uint32_t m_bdCOD;                 // Adapter's Class of Device
   std::set<std::string> m_bdUUIDs;  // UUID's supported by Adapter
 

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -141,11 +141,9 @@ Adapter::~Adapter() {
     m_btVendorInterface = nullptr;
   }
 
-#if 0
   if (m_gattLib) {
     delete m_gattLib;
   }
-#endif
 
   if (m_btIF) {
     m_btIF->cleanup();
@@ -316,11 +314,9 @@ void Adapter::adapterStateChangeCb(bt_state_t state) {
         pAdapter->m_mediaManager->updateAdapterServices(
                     nullptr, nullptr, nullptr, nullptr);
 
-#if 0
         // Remove BLE service
         delete pAdapter->m_gattLib;
         delete pAdapter->m_bleService;
-#endif
       } break;
     }
     sd_bus_emit_properties_changed(g_sdbus, sObjPath, ADAPTER_INTERFACE,
@@ -355,18 +351,15 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
                  property.value.size());
           sd_bus_emit_properties_changed(g_sdbus, sObjPath, ADAPTER_INTERFACE,
                                          "Address", nullptr);
-#if 0
             BtEvent *event = new BtEvent;
-            // CHECK_PARAM_VOID(event);
             event->event_id = GATT_EVENT_ADAPTER_PROPERTIES;
             event->gatt_adapter_property_event.len = property.value.size();
-            event->gatt_adapter_property_event.val = property.value.data();
+            event->gatt_adapter_property_event.val = &pAdapter->m_bdAddr;
             event->gatt_adapter_property_event.type = BT_PROPERTY_BDADDR;
             auto *sGattLibService = gatt::GattLibService::getGatt();
             if (sGattLibService) {
               sGattLibService->NativeEvent(event);
             }
-#endif
           }
           break;
         case BT_PROPERTY_BDNAME:
@@ -377,18 +370,15 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
                 property.value.size());
             sd_bus_emit_properties_changed(g_sdbus, sObjPath, ADAPTER_INTERFACE,
                                            "Name", "Alias", nullptr);
-#if 0
             BtEvent *event = new BtEvent;
-            // CHECK_PARAM_VOID(event);
             event->event_id = GATT_EVENT_ADAPTER_PROPERTIES;
             event->gatt_adapter_property_event.len = property.value.size();
-            event->gatt_adapter_property_event.val = property.value.data();
+            event->gatt_adapter_property_event.val = pAdapter->m_bdName.c_str();
             event->gatt_adapter_property_event.type = BT_PROPERTY_BDNAME;
             auto *sGattLibService = gatt::GattLibService::getGatt();
             if (sGattLibService) {
               sGattLibService->NativeEvent(event);
             }
-#endif
           }
           break;
         case BT_PROPERTY_CLASS_OF_DEVICE:
@@ -471,14 +461,14 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
             }
           }
           break;
-#if 0
         case BT_PROPERTY_LOCAL_LE_FEATURES: {
             ADK_LOG_DEBUG(LOGTAG "AdapterProperties::BT_PROPERTY_LOCAL_LE_FEATURES");
+            pAdapter->m_leFeat.assign(reinterpret_cast<const uint8_t*>(property.value.data()),
+                property.value.data()+property.value.size());
             BtEvent *event = new BtEvent;
-            // CHECK_PARAM_VOID(event);
             event->event_id = GATT_EVENT_ADAPTER_PROPERTIES;
             event->gatt_adapter_property_event.len = property.value.size();
-            event->gatt_adapter_property_event.val = property.value.data();
+            event->gatt_adapter_property_event.val = pAdapter->m_leFeat.data();
             event->gatt_adapter_property_event.type = BT_PROPERTY_LOCAL_LE_FEATURES;
             auto *sGattLibService = gatt::GattLibService::getGatt();
             if (sGattLibService) {
@@ -486,7 +476,6 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
             }
           }
           break;
-#endif
         default:
           ADK_LOG_NOTICE(LOGTAG "Unhandled property %d\n", property.type);
           break;
@@ -1486,13 +1475,11 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
       serviceIter.second->enableService();
     }
 
-#if 0
     // Add and Enable the Ble Service
     pAdapter->m_bleService = new BleService(pAdapter);
     pAdapter->m_bleService->enableService();
     // Instantiate GattService Library
     pAdapter->m_gattLib = gatt::GattLibService::getInstance(pAdapter->m_bleService);
-#endif
 
     if (pAdapter->m_btIF->enable(false) == BT_STATUS_SUCCESS) {
       int res = sd_event_add_time(g_eventLoop, &pAdapter->m_enableTimer,
@@ -1515,9 +1502,7 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
       serviceIter.second->disableService();
     }
 
-#if 0
     pAdapter->m_bleService->disableService();
-#endif
 
     // Disable bluetooth and wait for callback before cleaning up further
     if (pAdapter->m_btIF->disable() == BT_STATUS_SUCCESS) {
