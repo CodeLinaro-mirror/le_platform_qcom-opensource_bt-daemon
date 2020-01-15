@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -55,6 +55,8 @@ class A2dpSinkService : public A2dpProfileService {
 
  protected:
   explicit A2dpSinkService(Adapter *pAdapter);
+
+  void scmstCpCb(const RawAddress& bd_addr, uint8_t cpHeader);
 
    // Interfaces to Fluoride stack
   btav_sink_interface_t *m_btA2dpSinkIF;

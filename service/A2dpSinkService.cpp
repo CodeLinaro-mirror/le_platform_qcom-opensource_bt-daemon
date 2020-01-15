@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -235,6 +235,24 @@ bool A2dpSinkService::disconnect(bt_bdaddr_t *devAddr) {
     }
   }
   return false;
+}
+
+
+void A2dpSinkService::scmstCpCb(const RawAddress& bd_addr, uint8_t cpHeader) {
+
+    Device *device = getAdapter()->getDevice(bd_addr);
+    if (!device) {
+      ADK_LOG_ERROR(LOGTAG "- Unexpectedly remote device is not available! \n");
+      return;
+    }
+    else {
+      std::shared_ptr<MediaTransport> transport = device->getTransport();
+      if (!transport) {
+       ADK_LOG_ERROR(LOGTAG "- Unexpectedly remote device is not available! \n");
+       return;
+      }
+      transport->setCpScms(cpHeader);
+    }
 }
 
 void A2dpSinkService::updateSupportedCodecs() {

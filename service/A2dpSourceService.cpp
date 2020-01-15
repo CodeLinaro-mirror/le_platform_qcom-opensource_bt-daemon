@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -399,6 +399,18 @@ bool A2dpSourceService::removeSupportedCodec(const btav_codec_configuration_t &c
   return found;
 }
 
+bool A2dpSourceService::setCpScms(bt_bdaddr_t *bd_addr, uint8_t cpScms) {
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
+  if (m_btA2dpSourceVendorIF) {
+     m_btA2dpSourceVendorIF->update_cp(bd_addr, cpScms);
+     return true;
+  }
+  else {
+      ADK_LOG_ERROR(LOGTAG "  --> Fluoride interface not available");
+      return false;
+  }
+}
+
 void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
                                           btav_connection_state_t state) {
   ADK_LOG_NOTICE(LOGTAG "%s: state %d", __func__, state);
@@ -500,6 +512,21 @@ void A2dpSourceService::audioConfigCb(
     MediaTransport::convertCodecConfigTypes(data->a2dp_codec_config, &codec_config);
     gA2dpSourceService->createTransport(data->bd_addr,
                          data->a2dp_codec_config.codec_type, codec_config);
+  });
+}
+
+void A2dpSourceService::scmstCapabilitiesCb(bt_bdaddr_t *bd_addr,
+                         bool scmstEnabled) {
+  ADK_LOG_NOTICE(LOGTAG "%s DeviceAddress: %s SCMST %s: \n", __func__,
+                 bd_addr->ToString().c_str(), scmstEnabled? "true":"false");
+  struct CallbackData {
+    bt_bdaddr_t bd_addr;
+    bool scmstEnabled;
+  };
+  std::shared_ptr<CallbackData> data =
+      std::make_shared<CallbackData>(CallbackData{*bd_addr, scmstEnabled});
+  queueBtCallback([data](void) -> void {
+    gA2dpSourceService->setScmstCapabilities(data->bd_addr, data->scmstEnabled);
   });
 }
 

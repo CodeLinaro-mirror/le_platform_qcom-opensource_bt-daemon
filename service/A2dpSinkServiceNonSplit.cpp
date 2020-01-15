@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -47,7 +47,10 @@ static btav_sink_vendor_callbacks_t sBtA2dpSinkVendorCbs = {
     A2dpSinkServiceNonSplit::audioFocusRequestVendorCb,
     A2dpSinkServiceNonSplit::audioCodecConfigVendorCb,
     A2dpSinkServiceNonSplit::audioDataReadVendorCb,
-    A2dpSinkServiceNonSplit::registrationVendorCb
+    A2dpSinkServiceNonSplit::registrationVendorCb,
+    nullptr, nullptr, nullptr,
+    A2dpSinkServiceNonSplit::scmstCapabilitiesCb,
+    A2dpSinkServiceNonSplit::scmstCpCb
 };
 
 A2dpSinkServiceNonSplit *A2dpSinkServiceNonSplit::gA2dpSinkService = nullptr;
@@ -304,4 +307,34 @@ void A2dpSinkServiceNonSplit::audioDataReadVendorCb(bt_bdaddr_t *bd_addr) {
 
 void A2dpSinkServiceNonSplit::registrationVendorCb(bool state) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
+}
+
+void A2dpSinkServiceNonSplit::scmstCapabilitiesCb(bt_bdaddr_t *bd_addr,
+                                                  bool scmstEnabled) {
+  ADK_LOG_NOTICE(LOGTAG "%s DeviceAddress: %s SCMST %s: \n", __func__,
+                 bd_addr->ToString().c_str(), scmstEnabled? "true":"false");
+  struct CallbackData {
+    bt_bdaddr_t bd_addr;
+    bool scmstEnabled;
+  };
+  std::shared_ptr<CallbackData> data =
+      std::make_shared<CallbackData>(CallbackData{*bd_addr, scmstEnabled});
+  queueBtCallback([data](void) -> void {
+    gA2dpSinkService->setScmstCapabilities(data->bd_addr, data->scmstEnabled);
+  });
+}
+
+void A2dpSinkServiceNonSplit::scmstCpCb(const RawAddress& bd_addr,
+                                        uint8_t cpHeader) {
+  ADK_LOG_NOTICE(LOGTAG "%s DeviceAddress: %s cpHeader %d: \n", __func__,
+                 bd_addr.ToString().c_str(), cpHeader);
+  struct CallbackData {
+    bt_bdaddr_t bd_addr;
+    uint8_t cpHeader;
+  };
+  std::shared_ptr<CallbackData> data =
+      std::make_shared<CallbackData>(CallbackData{bd_addr, cpHeader});
+  queueBtCallback([data](void) -> void {
+    gA2dpSinkService->scmstCpCb(data->bd_addr, data->cpHeader);
+  });
 }

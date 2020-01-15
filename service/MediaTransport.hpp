@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -81,6 +81,8 @@ class MediaTransport {
   // Setter/Getter for 1/10ms delay associated to this transport
   uint16_t delay() const { return m_delay; }
   uint16_t& delay() { return m_delay; }
+  void setScmstCapabilities(bool scmst);
+  void setCpScms(uint8_t cpScms);
 
   // SD-bus static entries:
   // RPC methods
@@ -123,13 +125,22 @@ class MediaTransport {
   static int sd_get_muted(sd_bus *bus, const char *path, const char *interface,
                            const char *property, sd_bus_message *reply,
                            void *userdata, sd_bus_error *ret_error);
+  static int sd_get_scmst(sd_bus *bus, const char *path, const char *interface,
+                          const char *property, sd_bus_message *reply,
+                          void *userdata, sd_bus_error *ret_error);
+  static int sd_get_cpscms(sd_bus *bus, const char *path, const char *interface,
+                           const char *property, sd_bus_message *reply,
+                           void *userdata, sd_bus_error *ret_error);
+
   // RPC Property setters
   static int sd_set_volume(sd_bus *bus, const char *path, const char *interface,
                            const char *property, sd_bus_message *value,
                            void *userdata, sd_bus_error *ret_error);
-
   static int sd_set_muted(sd_bus *bus, const char *path, const char *interface,
-                           const char *property, sd_bus_message *value,
+                          const char *property, sd_bus_message *value,
+                          void *userdata, sd_bus_error *ret_error);
+  static int sd_set_cpscms(sd_bus *bus, const char *path, const char *interface,
+                           const char *property, sd_bus_message *reply,
                            void *userdata, sd_bus_error *ret_error);
 
   // Utilities
@@ -188,6 +199,10 @@ private:
 
   // Remote Device using the transport
   Device *m_device;
+
+  // Scms-t flags for content protection management
+  bool m_scmst;
+  uint8_t m_cpScms;
 
   // Service using the transport
   A2dpProfileService *m_service;

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -65,6 +65,10 @@ class A2dpSinkServiceNonSplit final: public A2dpSinkService,
   static void audioDataReadVendorCb(bt_bdaddr_t *bd_addr);
   static void registrationVendorCb(bool state);
 
+  static void scmstCapabilitiesCb(bt_bdaddr_t *bd_addr,
+                                  bool scmstEnabled);
+  static void scmstCpCb(const RawAddress& bd_addr,
+                        uint8_t cpHeader);
  private:
   // Service reference for Fluoride callbacks
   static A2dpSinkServiceNonSplit *gA2dpSinkService;

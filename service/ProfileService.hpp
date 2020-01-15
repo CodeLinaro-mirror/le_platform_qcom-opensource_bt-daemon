@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -147,11 +147,13 @@ public:
 
   virtual bool addSupportedCodec(const btav_codec_configuration_t &codec) = 0;
   virtual bool removeSupportedCodec(const btav_codec_configuration_t &codec) = 0;
+  virtual bool setCpScms(bt_bdaddr_t *d_addr, uint8_t cpScms);
 
   void clearTransportConfig();
 
 protected:
   void setTransportConfig(const std::shared_ptr<MediaTransport> &transport);
+  void setScmstCapabilities(const bt_bdaddr_t &bd_addr, bool scmstEnabled);
 
 private:
   DeviceState m_deviceState;

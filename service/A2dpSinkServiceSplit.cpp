@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -49,7 +49,10 @@ static btav_sink_vendor_callbacks_t sBtA2dpSinkVendorCbs = {
     nullptr,
     nullptr,
     A2dpSinkServiceSplit::startIndCb,
-    A2dpSinkServiceSplit::suspendIndCb
+    A2dpSinkServiceSplit::suspendIndCb,
+    nullptr,
+    A2dpSinkServiceSplit::scmstCapabilitiesCb,
+    A2dpSinkServiceSplit::scmstCpCb
 };
 
 A2dpSinkServiceSplit *A2dpSinkServiceSplit::gA2dpSinkService = nullptr;
@@ -265,6 +268,36 @@ void A2dpSinkServiceSplit::suspendIndCb(const RawAddress& bd_addr) {
     if (transport->getTransportState() != MediaTransport::State::kIdle)  {
       transport->stopMediaTransport();
     }
+  });
+}
+
+void A2dpSinkServiceSplit::scmstCapabilitiesCb(bt_bdaddr_t *bd_addr,
+                                               bool scmstEnabled) {
+  ADK_LOG_NOTICE(LOGTAG "%s DeviceAddress: %s SCMST %s: \n", __func__,
+                 bd_addr->ToString().c_str(), scmstEnabled? "true":"false");
+  struct CallbackData {
+    bt_bdaddr_t bd_addr;
+    bool scmstEnabled;
+  };
+  std::shared_ptr<CallbackData> data =
+      std::make_shared<CallbackData>(CallbackData{*bd_addr, scmstEnabled});
+  queueBtCallback([data](void) -> void {
+    gA2dpSinkService->setScmstCapabilities(data->bd_addr, data->scmstEnabled);
+  });
+}
+
+void A2dpSinkServiceSplit::scmstCpCb(const RawAddress& bd_addr,
+                                     uint8_t cpHeader) {
+  ADK_LOG_NOTICE(LOGTAG "%s DeviceAddress: %s cpHeader %d: \n", __func__,
+                 bd_addr.ToString().c_str(), cpHeader);
+  struct CallbackData {
+    bt_bdaddr_t bd_addr;
+    uint8_t cpHeader;
+  };
+  std::shared_ptr<CallbackData> data =
+      std::make_shared<CallbackData>(CallbackData{bd_addr, cpHeader});
+  queueBtCallback([data](void) -> void {
+    gA2dpSinkService->scmstCpCb(data->bd_addr, data->cpHeader);
   });
 }
 
