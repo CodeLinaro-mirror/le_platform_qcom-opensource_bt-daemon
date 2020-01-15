@@ -349,6 +349,7 @@ bool A2dpSourceService::disconnect(bt_bdaddr_t *devAddr) {
     setDeviceForService(DeviceState::kPending, *devAddr);
     return true;
   }
+  return false;
 }
 
 bool A2dpSourceService::addSupportedCodec(const btav_codec_configuration_t &codec) {

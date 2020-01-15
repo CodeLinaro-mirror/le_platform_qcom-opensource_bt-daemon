@@ -2234,6 +2234,7 @@ bool MediaManager::setHidAppContents(HidApp *hid_app, const PropertiesList &prop
   if (mtu_updated){
     g_MediaManager->m_hidService->setMtu(hid_app->device,hid_app->mtu);
   }
+  return true;
 }
 
 int MediaManager::parseMediaAppProperties(PropertiesList &properties_list,
@@ -2414,6 +2415,7 @@ int MediaManager::sd_outputReport(sd_bus_message *m, void *userdata, sd_bus_erro
         g_MediaManager->m_hidService->sendOutputReport(media_app->device,report_data,report_size);
     }
   }
+  return 1;
 }
 
 
