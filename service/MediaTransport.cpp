@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -60,7 +60,9 @@ MediaTransport::MediaTransport(Device *pDevice,
       m_omtu(0),
       m_delay(0),
       m_state(State::kIdle),
-      m_sdbusSlot(nullptr) {
+      m_sdbusSlot(nullptr),
+      m_scmst(false),
+      m_cpScms(BTAV_CP_SCMS_COPY_NEVER) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // Remap codecs where needed.
   // NOTE: When DUT is a2dpsink the btav_a2dp_codec_index_t type
@@ -154,6 +156,29 @@ uint16_t MediaTransport::getVendorCodec() const {
                      ? (m_configuration[4] | (m_configuration[5] << 8)) : 0);
 }
 
+void MediaTransport::setScmstCapabilities(bool scmst) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  m_scmst = scmst;
+  int res = sd_bus_emit_properties_changed(
+      g_sdbus, m_path.c_str(), MEDIA_TRANSPORT_INTERFACE, "Scmst", nullptr);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", m_path.c_str(), -res,
+                  strerror(-res));
+    return;
+  }
+}
+
+void MediaTransport::setCpScms(uint8_t cpScms) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  m_cpScms = cpScms;
+  int res = sd_bus_emit_properties_changed(
+      g_sdbus, m_path.c_str(), MEDIA_TRANSPORT_INTERFACE, "CpScms", nullptr);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", m_path.c_str(), -res,
+                  strerror(-res));
+    return;
+  }
+}
 
 int MediaTransport::sd_acquire(sd_bus_message *m, void *userdata,
                                sd_bus_error *ret_error) {
@@ -329,6 +354,50 @@ int MediaTransport::sd_set_muted(sd_bus *bus, const char *path,
   return 0;
 }
 
+int MediaTransport::sd_get_scmst(sd_bus *bus, const char *path,
+                                 const char *interface, const char *property,
+                                 sd_bus_message *reply, void *userdata,
+                                 sd_bus_error *ret_error) {
+  MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
+  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+                               pTransport->m_scmst);
+}
+
+int MediaTransport::sd_get_cpscms(sd_bus *bus, const char *path,
+                                 const char *interface, const char *property,
+                                 sd_bus_message *reply, void *userdata,
+                                 sd_bus_error *ret_error) {
+  MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
+  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BYTE),
+                               pTransport->m_cpScms);
+}
+
+int MediaTransport::sd_set_cpscms(sd_bus *bus, const char *path,
+                                  const char *interface, const char *property,
+                                  sd_bus_message *value, void *userdata,
+                                  sd_bus_error *ret_error) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+
+  MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
+  uint8_t cpScms;
+  int res = sd_bus_message_read_basic(value, SD_BUS_TYPE_BYTE, &cpScms);
+  if (res < 0) {
+    return bt_error_invalid_args(ret_error);
+  }
+  auto devAddr = pTransport->m_device->getDeviceAddr();
+  if (pTransport->m_service->setCpScms(&devAddr, cpScms)) {
+    pTransport->m_cpScms = cpScms;
+    res = sd_bus_emit_properties_changed(bus, path, interface, property, nullptr);
+    if (res < 0) {
+      ADK_LOG_ERROR(LOGTAG " Emit failed (%s - %s - %s): %d - %s\n", path,
+                    interface, property, -res, strerror(-res));
+    }
+    return 0;
+  }
+  else {
+    return bt_error_failed(ret_error);
+  }
+}
 
 bool MediaTransport::mediaTransportInit(const btav_codec_config_t &codec_config) {
   ADK_LOG_NOTICE(LOGTAG "%s Codec: %s\n", __func__,
@@ -371,6 +440,11 @@ bool MediaTransport::mediaTransportInit(const btav_codec_config_t &codec_config)
                                SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_WRITABLE_PROPERTY("Muted", "b", MediaTransport::sd_get_muted,
                                MediaTransport::sd_set_muted, 0,
+                               SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+      SD_BUS_PROPERTY("Scmst", "b", MediaTransport::sd_get_scmst, 0,
+                               SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+      SD_BUS_WRITABLE_PROPERTY("CpScms", "y", MediaTransport::sd_get_cpscms,
+                               MediaTransport::sd_set_cpscms, 0,
                                SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_VTABLE_END};
 

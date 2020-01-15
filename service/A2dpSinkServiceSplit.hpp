@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -58,7 +58,10 @@ class A2dpSinkServiceSplit final : public A2dpSinkService {
                                        btav_codec_config_t codec_config);
   static void startIndCb(const RawAddress& bd_addr);
   static void suspendIndCb(const RawAddress& bd_addr);
-
+  static void scmstCapabilitiesCb(bt_bdaddr_t *bd_addr,
+                                  bool scmstEnabled);
+  static void scmstCpCb(const RawAddress& bd_addr,
+                        uint8_t cpHeader);
  private:
   // Service reference for Fluoride callbacks
   static A2dpSinkServiceSplit *gA2dpSinkService;

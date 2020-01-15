@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -52,6 +52,7 @@ class A2dpSourceService : public A2dpProfileService {
   bool disconnect(bt_bdaddr_t *devAddr) final;
   bool addSupportedCodec(const btav_codec_configuration_t &codec) final;
   bool removeSupportedCodec(const btav_codec_configuration_t &codec) final;
+  bool setCpScms(bt_bdaddr_t *bd_addr, uint8_t cpScms) final;
 
   // Bt A2dpSource callbacks
   static void connectionStateCb(const RawAddress &bd_addr,
@@ -61,7 +62,9 @@ class A2dpSourceService : public A2dpProfileService {
   static void audioConfigCb(const RawAddress &bd_addr,
                             btav_a2dp_codec_config_t codec_config,
                 std::vector<btav_a2dp_codec_config_t> codecs_local_capabilities);
-
+  static void scmstCapabilitiesCb(bt_bdaddr_t *bd_addr,
+                                  bool scmstEnabled);
+ 
 protected:
   explicit A2dpSourceService(Adapter *pAdapter);
 

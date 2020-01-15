@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -34,6 +34,12 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #define LOGTAG "A2DPSOURCE_SERVICE_SPLIT "
 
+static btav_vendor_callbacks_t sBtA2dpSourceVendorCbs = {
+    sizeof(sBtA2dpSourceVendorCbs),
+    nullptr, nullptr, nullptr, nullptr,
+    nullptr, nullptr, nullptr, nullptr,
+    A2dpSourceService::scmstCapabilitiesCb
+  };
 
 A2dpSourceServiceSplit::A2dpSourceServiceSplit(Adapter *pAdapter)
     : A2dpSourceService(pAdapter) {
@@ -50,7 +56,7 @@ void A2dpSourceServiceSplit::enableService() {
 
   A2dpSourceService::enableService();
 
-  bt_status_t status = m_btA2dpSourceVendorIF->init_vendor(nullptr, 1, 0, 0);
+  bt_status_t status = m_btA2dpSourceVendorIF->init_vendor(&sBtA2dpSourceVendorCbs, 1, 0, 0);
 
   if (status != BT_STATUS_SUCCESS) {
     // Leaves state of this service as STOPPED to signal it is not ready!

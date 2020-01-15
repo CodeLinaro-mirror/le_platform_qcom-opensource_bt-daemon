@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -74,4 +74,28 @@ void A2dpProfileService::disableService() {
   serviceState() = State::kStopped;
   m_deviceState = DeviceState::kDisconnected;
   m_connectedDevAddr = {};
+}
+
+bool A2dpProfileService::setCpScms(bt_bdaddr_t *bd_addr, uint8_t cpScms) {
+  ADK_LOG_ERROR(LOGTAG "%s Invalid use of CpScms flag setting.\n", __func__);
+  return false;
+}
+
+void A2dpProfileService::setScmstCapabilities(const bt_bdaddr_t &bd_addr, bool scmstEnabled) {
+  ADK_LOG_NOTICE(LOGTAG "%s SCMST %s: \n", __func__,
+                 scmstEnabled? "true":"false");
+
+    Device *device = getAdapter()->getDevice(bd_addr);
+    if (!device) {
+      ADK_LOG_ERROR(LOGTAG "- Unexpectedly remote device is not available! \n");
+      return;
+    }
+    else {
+      std::shared_ptr<MediaTransport> transport = device->getTransport();
+      if (!transport) {
+       ADK_LOG_ERROR(LOGTAG "- Unexpectedly remote device is not available! \n");
+       return;
+      }
+      transport->setScmstCapabilities(scmstEnabled);
+    }
 }
