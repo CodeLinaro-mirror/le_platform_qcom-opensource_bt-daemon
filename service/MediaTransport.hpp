@@ -78,7 +78,7 @@ class MediaTransport {
   uint16_t getVendorCodec() const;
   // Getter for Service associated to this transport
   A2dpProfileService * getService() const { return m_service; }
-  // Setter/Getter for delay associated to this transport
+  // Setter/Getter for 1/10ms delay associated to this transport
   uint16_t delay() const { return m_delay; }
   uint16_t& delay() { return m_delay; }
 
@@ -180,7 +180,7 @@ private:
   uint16_t m_imtu;
   uint16_t m_omtu;
 
-  // Transport delay
+  // Transport delay in 1/10ms units to match the bluez media-api
   uint16_t m_delay;
 
   // Transport internal state
