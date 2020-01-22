@@ -52,7 +52,7 @@ class A2dpSourceService : public A2dpProfileService {
   bool disconnect(bt_bdaddr_t *devAddr) final;
   bool addSupportedCodec(const btav_codec_configuration_t &codec) final;
   bool removeSupportedCodec(const btav_codec_configuration_t &codec) final;
-  bool setCpScms(bt_bdaddr_t *bd_addr, uint8_t cpScms) final;
+  bt_status_t setCpScms(bt_bdaddr_t *bd_addr, uint8_t cpScms) final;
 
   // Bt A2dpSource callbacks
   static void connectionStateCb(const RawAddress &bd_addr,

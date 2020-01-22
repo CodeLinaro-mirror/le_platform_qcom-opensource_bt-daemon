@@ -385,7 +385,7 @@ int MediaTransport::sd_set_cpscms(sd_bus *bus, const char *path,
     return bt_error_invalid_args(ret_error);
   }
   auto devAddr = pTransport->m_device->getDeviceAddr();
-  if (pTransport->m_service->setCpScms(&devAddr, cpScms)) {
+  if (pTransport->m_service->setCpScms(&devAddr, cpScms) == BT_STATUS_SUCCESS) {
     pTransport->m_cpScms = cpScms;
     res = sd_bus_emit_properties_changed(bus, path, interface, property, nullptr);
     if (res < 0) {

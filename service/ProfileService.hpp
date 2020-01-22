@@ -147,7 +147,7 @@ public:
 
   virtual bool addSupportedCodec(const btav_codec_configuration_t &codec) = 0;
   virtual bool removeSupportedCodec(const btav_codec_configuration_t &codec) = 0;
-  virtual bool setCpScms(bt_bdaddr_t *d_addr, uint8_t cpScms);
+  virtual bt_status_t setCpScms(bt_bdaddr_t *d_addr, uint8_t cpScms);
 
   void clearTransportConfig();
 

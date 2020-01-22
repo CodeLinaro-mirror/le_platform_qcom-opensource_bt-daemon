@@ -398,15 +398,14 @@ bool A2dpSourceService::removeSupportedCodec(const btav_codec_configuration_t &c
   return found;
 }
 
-bool A2dpSourceService::setCpScms(bt_bdaddr_t *bd_addr, uint8_t cpScms) {
+bt_status_t A2dpSourceService::setCpScms(bt_bdaddr_t *bd_addr, uint8_t cpScms) {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   if (m_btA2dpSourceVendorIF) {
-     m_btA2dpSourceVendorIF->update_cp(bd_addr, cpScms);
-     return true;
+     return m_btA2dpSourceVendorIF->update_cp_header(bd_addr, cpScms);;
   }
   else {
       ADK_LOG_ERROR(LOGTAG "  --> Fluoride interface not available");
-      return false;
+      return BT_STATUS_NOT_READY;
   }
 }
 
