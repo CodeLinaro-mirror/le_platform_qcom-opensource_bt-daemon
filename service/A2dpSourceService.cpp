@@ -432,8 +432,8 @@ void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
         // Only one profile is supported per remote device. Only disconnect if this is the connected profile
         if (transport && (transport->getUUID() == LOCAL_UUID)) {
           gA2dpSourceService->clearTransportConfig();
-          gA2dpSourceService->setDeviceForService(DeviceState::kDisconnected, {});
         }
+        gA2dpSourceService->setDeviceForService(DeviceState::kDisconnected, {});
         break;
       case BTAV_CONNECTION_STATE_CONNECTING:
         // Only proceed if this device is not yet associated to any transport

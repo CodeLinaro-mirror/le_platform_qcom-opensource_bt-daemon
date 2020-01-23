@@ -135,9 +135,9 @@ void A2dpSinkServiceSplit::connectionStateCb(const RawAddress &bd_addr,
       case BTAV_CONNECTION_STATE_DISCONNECTED:
         // Only one profile is supported per remote device. Only disconnect if this is the connected profile
         if (transport && (transport->getUUID() == LOCAL_UUID)) {
-        gA2dpSinkService->clearTransportConfig();
-        gA2dpSinkService->setDeviceForService(DeviceState::kDisconnected, {});
+          gA2dpSinkService->clearTransportConfig();
         }
+        gA2dpSinkService->setDeviceForService(DeviceState::kDisconnected, {});
         break;
       case BTAV_CONNECTION_STATE_CONNECTING:
         // Only proceed if this device is not yet associated to any transport
@@ -153,7 +153,7 @@ void A2dpSinkServiceSplit::connectionStateCb(const RawAddress &bd_addr,
         } else {
           // In the very unlikely case where we get here, initiate disconnection as this device
           // is already connected to a different profile
-          ADK_LOG_WARNING(LOGTAG "%s: Another profile was already connected!");
+          ADK_LOG_WARNING(LOGTAG "Another profile was already connected!");
           gA2dpSinkService->disconnect(&data->bd_addr);
         }
         break;
