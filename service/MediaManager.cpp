@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -1147,9 +1147,14 @@ void MediaManager::mediaInterfacePathFree(void *user_data) {
 // Callback set configuration is executed by dbus
 void MediaManager::setConfigurationCallBack(MediaEndPoint *endpoint, int ret,
                                             void *user_data) {
-  // Place holder for any activitiy that follows set config
-  // empty as of now
   ADK_LOG_NOTICE(LOGTAG " --%s (Status: %d)\n", __func__, ret);
+  // Do not assume that transport is always present
+  if (endpoint->transport) {
+    endpoint->transport->setConfigurationCb();
+  }
+  else {
+    ADK_LOG_ERROR(LOGTAG " --> Transport object is not present!!\n");
+  }
 }
 
 // TRUE if processing of set configuration is successful, otherwise false

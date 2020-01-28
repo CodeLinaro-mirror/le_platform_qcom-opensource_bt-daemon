@@ -150,9 +150,9 @@ public:
   virtual bt_status_t setCpScms(bt_bdaddr_t *d_addr, uint8_t cpScms);
 
   void clearTransportConfig();
+  void setTransportConfig(const std::shared_ptr<MediaTransport> &transport);
 
 protected:
-  void setTransportConfig(const std::shared_ptr<MediaTransport> &transport);
   void setScmstCapabilities(const bt_bdaddr_t &bd_addr, bool scmstEnabled);
 
 private:
