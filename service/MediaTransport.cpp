@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -92,7 +92,6 @@ MediaTransport::~MediaTransport() {
 
 void MediaTransport::startMediaTransport() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  updateTransportStateOnInterface(State::kPending);
   doStartMediaTransport();
 }
 
@@ -164,6 +163,7 @@ int MediaTransport::sd_acquire(sd_bus_message *m, void *userdata,
                                sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
+  ADK_LOG_DEBUG(LOGTAG " --> state: %s\n", MediaTransport::to_string(pTransport->m_state));
   return pTransport->doAcquire(m, ret_error);
 }
 
@@ -339,6 +339,7 @@ bool MediaTransport::mediaTransportInit(const btav_codec_config_t &codec_config)
   ADK_LOG_NOTICE(LOGTAG "%s Codec: %s\n", __func__,
       MediaManager::getCodecInfoString(getCodec(), codec_config).c_str());
   updateConfigurationData(codec_config);
+  m_device->setTransport(shared_from_this());
 
   std::string devPath = m_device->getDeviceObjectPath();
   m_path = devPath + "/fd" + std::to_string(fdIndex++);

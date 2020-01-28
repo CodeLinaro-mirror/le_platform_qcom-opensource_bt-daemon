@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -52,6 +52,8 @@ class A2dpSourceService : public A2dpProfileService {
   bool disconnect(bt_bdaddr_t *devAddr) final;
   bool addSupportedCodec(const btav_codec_configuration_t &codec) final;
   bool removeSupportedCodec(const btav_codec_configuration_t &codec) final;
+  int startStream(bt_bdaddr_t *devAddr) const;
+  int suspendStream(bt_bdaddr_t *devAddr) const;
 
   // Bt A2dpSource callbacks
   static void connectionStateCb(const RawAddress &bd_addr,
@@ -75,6 +77,7 @@ protected:
   virtual void createTransport(const RawAddress &bd_addr,
                                uint16_t codec,
                                btav_codec_config_t codec_config) = 0;
+  virtual void connectedCb(const RawAddress &bd_addr) {}
   void updateSupportedCodecs();
 
   // List of codec configs supported by the endpoints associated to this service

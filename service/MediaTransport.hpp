@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -37,6 +37,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <systemdq/sd-event.h>
 #include <string>
 #include <vector>
+#include <memory>
 
 class Device;
 class A2dpProfileService;
@@ -45,7 +46,7 @@ class A2dpProfileService;
  * @file MediaTransport.hpp
  * @brief MediaTransport header file
  */
-class MediaTransport {
+class MediaTransport : public std::enable_shared_from_this<MediaTransport>{
  public:
   enum class State { kIdle, kPending, kActive };
 
@@ -81,6 +82,8 @@ class MediaTransport {
   // Setter/Getter for delay associated to this transport
   uint16_t delay() const { return m_delay; }
   uint16_t& delay() { return m_delay; }
+
+  virtual void setConfigurationCb() {};
 
   // SD-bus static entries:
   // RPC methods

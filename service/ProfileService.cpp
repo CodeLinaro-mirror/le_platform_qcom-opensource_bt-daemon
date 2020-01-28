@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -37,7 +37,6 @@ void A2dpProfileService::setTransportConfig(
 {
   Device *device = getAdapter()->getDevice(m_connectedDevAddr);
   if (device) {
-    device->setTransport(transport);
     // If device is not yet bonded, wait until a Bonded callback is received
     // before triggering setConfiguration on end points.
     if (device->getIsBonded()) {

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -431,10 +431,11 @@ void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
           gA2dpSourceService->setDeviceForService(DeviceState::kConnected, data->bd_addr);
           device->devAddConnection(gA2dpSourceService->srvUUID());
 
-          int ret = gA2dpSourceService->m_btA2dpSourceVendorIF->start_stream(
-            &data->bd_addr);
-          ADK_LOG_NOTICE(
-            LOGTAG " -BTAV_CONNECTION_STATE_CONNECTED start_stream %d\n", ret);
+          // Propagate down "Connected" state for any additional set up needed.
+          // Note: this is neeed at the moment to comply with the expected sequence of events for
+          // a2dpsrc split mode where audio-manager requires the transport state to be changed to Pending
+          // and it has to be synchronized with Fluoride requirement to call start_stream also.
+          gA2dpSourceService->connectedCb(data->bd_addr);
         } else {
           // In the very unlikely case where we get here, initiate disconnection as this device
           // is already connected to a different profile
@@ -474,10 +475,9 @@ void A2dpSourceService::audioStateCb(const RawAddress &bd_addr,
 
     switch (data->state) {
       case BTAV_AUDIO_STATE_STARTED:
-        if (transport->getTransportState() == MediaTransport::State::kIdle) {
+          // Notify transport that sink side is now ready
           transport->startMediaTransport();
           ADK_LOG_NOTICE(LOGTAG " Audio Started:%d\n", data->state);
-        }
         break;
       case BTAV_AUDIO_STATE_REMOTE_SUSPEND:
         ADK_LOG_NOTICE(LOGTAG " Audio Suspended\n");
@@ -513,6 +513,16 @@ void A2dpSourceService::audioConfigCb(
     gA2dpSourceService->createTransport(data->bd_addr,
                          data->a2dp_codec_config.codec_type, codec_config);
   });
+}
+
+int A2dpSourceService::startStream(bt_bdaddr_t *devAddr) const {
+  ADK_LOG_NOTICE(LOGTAG "%s %s\n", __func__, devAddr->ToString().c_str());
+  return m_btA2dpSourceVendorIF->start_stream(devAddr);
+}
+
+int A2dpSourceService::suspendStream(bt_bdaddr_t *devAddr) const {
+  ADK_LOG_NOTICE(LOGTAG "%s %s\n", __func__, devAddr->ToString().c_str());
+  return m_btA2dpSourceVendorIF->suspend_stream(devAddr);
 }
 
 void A2dpSourceService::updateSupportedCodecs() {

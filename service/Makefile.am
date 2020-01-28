@@ -46,6 +46,7 @@ cpp_sources = \
             MediaTransportNonSplitSource.cpp \
             MediaTransportSplit.cpp \
             MediaTransportSplitSink.cpp \
+            MediaTransportSplitSource.cpp \
             ProfileService.cpp
 
 
