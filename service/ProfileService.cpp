@@ -37,9 +37,10 @@ void A2dpProfileService::setTransportConfig(
 {
   Device *device = getAdapter()->getDevice(m_connectedDevAddr);
   if (device) {
-    // If device is not yet bonded, wait until a Bonded callback is received
+    // If device is not yet bonded, or is still missing its supported UUIDs update,
+    // wait until a Bonded callback  and BT_PROPERTY_UUIDS update is received
     // before triggering setConfiguration on end points.
-    if (device->getIsBonded()) {
+    if (device->getIsBonded() && !device->getSupportedUUIDs().empty()) {
       // Update the details to the end point
       if (!getAdapter()->m_mediaManager->setConfiguration(
             transport)) {
