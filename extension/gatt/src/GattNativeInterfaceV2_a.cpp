@@ -3083,20 +3083,15 @@ int GattNativeInterfaceV2a ::  gattServerRegisterAppNative(sd_bus_message *m, vo
   res = sd_bus_reply_method_return(m, nullptr);
   if( rtn < 0 ) {
     GATT_LOGE(LOGTAG "::%s Failed to read parameters: %d - %s\n", __func__, -rtn, strerror(-rtn));
-    rtn = sd_bus_reply_method_return(m, nullptr);
   }
   else  {
-    rtn = sd_bus_reply_method_return(m, nullptr);
-    GATT_LOGI(LOGTAG "::%s sd_bus_reply_method_return()", __func__);
-
     uuid = btapp::Uuid::FromString(p_uuid, &is_valid);
     if( is_valid )  {
       GATT_LOGI(LOGTAG "::%s uuid:%s", __func__, p_uuid);
       sGattIf->server->register_server(btAppUuid2bluetoothUuid(uuid));
     }
   }
-
-  return rtn;
+  return res;
 }
 
 int GattNativeInterfaceV2a :: gattServerUnregisterAppNative(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)  {
