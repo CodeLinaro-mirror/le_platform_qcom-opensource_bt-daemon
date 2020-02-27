@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -45,6 +45,7 @@ public:
 
 private:
   // From MediaTransport
+  void doStartMediaTransport() final;
   int doAcquire(sd_bus_message *m, sd_bus_error *ret_error) final;
   int doRelease(sd_bus_message *m, sd_bus_error *ret_error) final;
 };

@@ -37,6 +37,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <systemdq/sd-event.h>
 #include <string>
 #include <vector>
+#include <memory>
 
 class Device;
 class A2dpProfileService;
@@ -45,7 +46,7 @@ class A2dpProfileService;
  * @file MediaTransport.hpp
  * @brief MediaTransport header file
  */
-class MediaTransport {
+class MediaTransport : public std::enable_shared_from_this<MediaTransport>{
  public:
   enum class State { kIdle, kPending, kActive };
 
@@ -83,6 +84,7 @@ class MediaTransport {
   uint16_t& delay() { return m_delay; }
   void setScmstCapabilities(bool scmst);
   void setCpScms(uint8_t cpScms);
+  virtual void setConfigurationCb() {};
 
   // SD-bus static entries:
   // RPC methods

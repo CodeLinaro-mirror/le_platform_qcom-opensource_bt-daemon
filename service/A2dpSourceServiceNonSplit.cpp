@@ -115,7 +115,11 @@ void A2dpSourceServiceNonSplit::mtuPacketTypeVendorCb(uint16_t mtu, uint8_t pack
 
     std::shared_ptr<MediaTransport> transport = device->getTransport();
     if (transport) {
+      ADK_LOG_DEBUG(LOGTAG " --> Setting Mtus ");
       transport->setMTUs(data->mtu, data->mtu);
+      // Attempt to complete the Transport Configuration between
+      // remote device and the end point
+      gA2dpSourceService->setTransportConfig(transport);
     }
   });
 }
@@ -138,7 +142,4 @@ void A2dpSourceServiceNonSplit::createTransport(const RawAddress &bd_addr,
     ADK_LOG_ERROR(LOGTAG "- mediaTransportInit failed \n");
     transport->triggerTransportRelease();
   }
-  // Attempt to complete the Transport Configuration between
-  // remote device and the end point
-  setTransportConfig(transport);
 }
