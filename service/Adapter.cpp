@@ -1450,10 +1450,12 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
     pService = new AvrcpCTService(pAdapter);
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
-    if (!pAdapter->m_splitmode){  // Split Source is not supported
+    if (pAdapter->m_splitmode){
+      pService = new A2dpSourceServiceSplit(pAdapter);
+    } else {
       pService = new A2dpSourceServiceNonSplit(pAdapter);
-      pAdapter->m_services.insert({pService->remoteUUID(), pService});
     }
+    pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
     pService = new AvrcpTGService(pAdapter);
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
