@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -166,7 +166,7 @@ int MediaTransportNonSplit::doAcquire(sd_bus_message *m,
 
   updateTransportStateOnInterface(State::kActive);
 
-  return 0;
+  return res;
 }
 
 int MediaTransportNonSplit::doRelease(sd_bus_message *m,
