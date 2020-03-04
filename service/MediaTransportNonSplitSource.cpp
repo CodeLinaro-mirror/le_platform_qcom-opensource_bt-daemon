@@ -114,8 +114,8 @@ void MediaTransportNonSplitSource::processData() {
     ADK_LOG_ERROR(LOGTAG "  -->%s Waiting for processData to complete\n", __func__);
     return;
   }
-  // Controls the piggybacked read/write
-  uint32_t nBytesToWrite = 0;
+
+  auto mtuSize = iMtu();
 
   for (;;) {
     int rv = poll(m_pollFds, 2, 10);
@@ -154,13 +154,11 @@ void MediaTransportNonSplitSource::processData() {
 
     TransportBuffer transportBuffer;
     transportBuffer.buffer = dataBuffer().data();
-    transportBuffer.size = dataBuffer().size();
     transportBuffer.codec = getCodec();
 
     // Proceed to Read from FD
     uint32_t nBytesRead =
-        read(m_pollFds[kSocketServiceFd].fd, (void *)transportBuffer.buffer,
-             transportBuffer.size);
+        read(m_pollFds[kSocketServiceFd].fd, (void *)transportBuffer.buffer, mtuSize);
 
     // TODO: review line below
     // if (errno == EINTR) continue;
@@ -174,6 +172,7 @@ void MediaTransportNonSplitSource::processData() {
 
     // Feed Data to Service
     if (nBytesRead > 0) {
+      transportBuffer.size = nBytesRead;
       int ret = dataPathService_m->serviceProcessData(&transportBuffer);
       // ADK_LOG_DEBUG(
       //    LOGTAG " -- ret from  btav_send_encoded_data_vendor: %d\n", ret);
