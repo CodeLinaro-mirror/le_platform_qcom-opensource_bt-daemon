@@ -77,6 +77,9 @@ MediaTransport::MediaTransport(Device *pDevice,
       case BTAV_A2DP_CODEC_INDEX_SOURCE_APTX:
         m_codec = A2DP_SINK_AUDIO_CODEC_APTX;
       break;
+      case BTAV_A2DP_CODEC_INDEX_SOURCE_AAC:
+        m_codec = A2DP_SINK_AUDIO_CODEC_AAC;
+      break;
     }
   }
 }
