@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -41,6 +41,11 @@ MediaTransportSplitSink::MediaTransportSplitSink(Device *pDevice,
                                                  uint16_t codec)
     : MediaTransportSplit(pDevice, pService, codec){
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+}
+
+void MediaTransportSplitSink::doStartMediaTransport() {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  updateTransportStateOnInterface(State::kPending);
 }
 
 int MediaTransportSplitSink::doAcquire(sd_bus_message *m,

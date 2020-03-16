@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -45,5 +45,6 @@ class A2dpSourceServiceSplit final : public A2dpSourceService {
   void createTransport(const RawAddress &bd_addr,
                        uint16_t codec,
                        btav_codec_config_t codec_config) final;
+  void connectedCb(const RawAddress &bd_addr) final;
 };
 #endif  // A2DPSOURCESERVICESPLIT_HPP

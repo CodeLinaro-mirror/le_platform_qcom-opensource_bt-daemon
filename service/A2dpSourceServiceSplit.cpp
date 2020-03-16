@@ -28,7 +28,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "A2dpSourceServiceSplit.hpp"
-#include "MediaTransportSplit.hpp"
+#include "MediaTransportSplitSource.hpp"
 #include "Adapter.hpp"
 #include "Common.hpp"
 
@@ -83,13 +83,26 @@ void A2dpSourceServiceSplit::createTransport(const RawAddress &bd_addr,
   if (!device) {
     return;
   }
-  std::shared_ptr<MediaTransportSplit> transport =
-       std::make_shared<MediaTransportSplit>(device, this, codec_type);
+  std::shared_ptr<MediaTransportSplitSource> transport =
+       std::make_shared<MediaTransportSplitSource>(device, this, codec_type);
   if (!transport->mediaTransportInit(codec_config)) {
     ADK_LOG_ERROR(LOGTAG "- mediaTransportInit failed \n");
     transport->triggerTransportRelease();
   }
+}
+
+void A2dpSourceServiceSplit::connectedCb(const RawAddress &bd_addr) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  Device *device = getAdapter()->getDevice(bd_addr);
+  if (!device) {
+    return;
+  }
+
   // Attempt to complete the Transport Configuration between
   // remote device and the end point
-  setTransportConfig(transport);
+  setTransportConfig(device->getTransport());
+  bt_bdaddr_t devAddr = bd_addr;
+  if (startStream(&devAddr) != BT_STATUS_SUCCESS) {
+    ADK_LOG_ERROR(LOGTAG "  --> Error returned on startStream!\n");
+  }
 }

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -302,6 +302,11 @@ void Device::updateConnection(bt_acl_state_t state, uint8_t disconnnectReason) {
                                  "Connected", nullptr);
 }
 
+void Device::emitConnectedA2DPUUID() {
+  sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(),
+                                 DEVICE_INTERFACE, "ConnectedA2DPUUID", nullptr);
+}
+
 void Device::bondStateChanged(bt_bond_state_t new_state, bool *bRemove) {
   if (m_bondState == new_state) {
     *bRemove = false;
@@ -396,6 +401,7 @@ int Device::sd_cancelDevicePairing(sd_bus_message *m, void *userdata,
 void Device::devRemoveConnection(const std::string &uuid) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   m_connectedUUIDs.erase(uuid);
+  emitConnectedA2DPUUID();
   if (m_sd_disconnReq && (m_connectedUUIDs.empty() || (!m_disconnAll))) {
     sd_event_source_unref(m_disconnTimer);
     m_disconnTimer = nullptr;
@@ -427,6 +433,8 @@ void Device::devAddConnection(const std::string &uuid) {
     m_sd_connectReq = nullptr;
   }
   m_connectedUUIDs.insert(uuid);
+
+  emitConnectedA2DPUUID();
 }
 
 void Device::setDisconnectReqTimer(sd_bus_message *msg) {
@@ -676,6 +684,19 @@ int Device::sd_propertyGetUuids(sd_bus *bus, const char *path,
   return sd_bus_message_close_container(reply);
 }
 
+int Device::sd_propertyGetConnectedA2DPUUID(sd_bus *bus, const char *path,
+                                const char *interface, const char *property,
+                                sd_bus_message *reply, void *userdata,
+                                sd_bus_error *ret_error) {
+  Device *pDev = static_cast<Device *>(userdata);
+  ADK_LOG_NOTICE(LOGTAG " propertyGetConnectedA2dpUUID, return %s\n", (*(pDev->m_connectedUUIDs.begin())).c_str());
+
+  // Just return the first entry in the Connected Device list as
+  // we only support 1 connection at the moment.
+  return sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING,
+                               (*(pDev->m_connectedUUIDs.begin())).c_str());
+}
+
 int Device::sd_propertyGetAdapter(sd_bus *bus, const char *path,
                                   const char *interface, const char *property,
                                   sd_bus_message *reply, void *userdata,
@@ -841,6 +862,8 @@ void Device::createDbusDeviceObject() {
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_PROPERTY("DisconnectReason", "u", Device::sd_getDisconnectReason, 0,
                       SD_BUS_VTABLE_PROPERTY_EXPLICIT),
+      SD_BUS_PROPERTY("ConnectedA2DPUUID", "s", Device::sd_propertyGetConnectedA2DPUUID, 0,
+                      SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_VTABLE_END};
 
   int res =

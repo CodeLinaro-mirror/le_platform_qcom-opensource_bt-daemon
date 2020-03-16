@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -72,11 +72,18 @@ void MediaTransportNonSplitSource::doStopMediaTransport() {
 
 int MediaTransportNonSplitSource::doAcquire(sd_bus_message *m, sd_bus_error *ret_error) {
   int res = MediaTransportNonSplit::doAcquire(m, ret_error);
-  if (res >= 0){
+  if (res >= 0) {
     // A2dpSrc uses timer mechanism to feed data to Fluoride.
     // As transport is being acquired start the timer.
     if (getTransportState() == State::kActive) {
       startDataTimer();
+    }
+    A2dpSourceService *srcService = dynamic_cast<A2dpSourceService *>(getService());
+    if (srcService) {
+      auto devAddr = getDevice()->getDeviceAddr();
+      if (srcService->startStream(&devAddr) != BT_STATUS_SUCCESS) {
+        ADK_LOG_ERROR(LOGTAG "  --> Error returned on startStream!\n");
+      }
     }
   }
   return res;
@@ -86,6 +93,13 @@ int MediaTransportNonSplitSource::doRelease(sd_bus_message *m, sd_bus_error *ret
   // A2dpSrc in non split modeuses timer mechanism to feed data to Fluoride.
   // Therefore, stop the timer and then release transport.
   stopDataTimer();
+  A2dpSourceService *srcService = dynamic_cast<A2dpSourceService *>(getService());
+  if (srcService) {
+    auto devAddr = getDevice()->getDeviceAddr();
+    if (srcService->suspendStream(&devAddr) != BT_STATUS_SUCCESS) {
+      ADK_LOG_ERROR(LOGTAG "  --> Error returned on suspendStream!\n");
+    }
+  }
   return MediaTransportNonSplit::doRelease(m, ret_error);
 }
 
@@ -100,8 +114,8 @@ void MediaTransportNonSplitSource::processData() {
     ADK_LOG_ERROR(LOGTAG "  -->%s Waiting for processData to complete\n", __func__);
     return;
   }
-  // Controls the piggybacked read/write
-  uint32_t nBytesToWrite = 0;
+
+  auto mtuSize = iMtu();
 
   for (;;) {
     int rv = poll(m_pollFds, 2, 10);
@@ -140,13 +154,11 @@ void MediaTransportNonSplitSource::processData() {
 
     TransportBuffer transportBuffer;
     transportBuffer.buffer = dataBuffer().data();
-    transportBuffer.size = dataBuffer().size();
     transportBuffer.codec = getCodec();
 
     // Proceed to Read from FD
     uint32_t nBytesRead =
-        read(m_pollFds[kSocketServiceFd].fd, (void *)transportBuffer.buffer,
-             transportBuffer.size);
+        read(m_pollFds[kSocketServiceFd].fd, (void *)transportBuffer.buffer, mtuSize);
 
     // TODO: review line below
     // if (errno == EINTR) continue;
@@ -160,6 +172,7 @@ void MediaTransportNonSplitSource::processData() {
 
     // Feed Data to Service
     if (nBytesRead > 0) {
+      transportBuffer.size = nBytesRead;
       int ret = dataPathService_m->serviceProcessData(&transportBuffer);
       // ADK_LOG_DEBUG(
       //    LOGTAG " -- ret from  btav_send_encoded_data_vendor: %d\n", ret);

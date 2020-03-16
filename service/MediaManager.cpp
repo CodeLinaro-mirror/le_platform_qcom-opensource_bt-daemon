@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -1147,9 +1147,14 @@ void MediaManager::mediaInterfacePathFree(void *user_data) {
 // Callback set configuration is executed by dbus
 void MediaManager::setConfigurationCallBack(MediaEndPoint *endpoint, int ret,
                                             void *user_data) {
-  // Place holder for any activitiy that follows set config
-  // empty as of now
   ADK_LOG_NOTICE(LOGTAG " --%s (Status: %d)\n", __func__, ret);
+  // Do not assume that transport is always present
+  if (endpoint->transport) {
+    endpoint->transport->setConfigurationCb();
+  }
+  else {
+    ADK_LOG_ERROR(LOGTAG " --> Transport object is not present!!\n");
+  }
 }
 
 // TRUE if processing of set configuration is successful, otherwise false
@@ -2234,6 +2239,7 @@ bool MediaManager::setHidAppContents(HidApp *hid_app, const PropertiesList &prop
   if (mtu_updated){
     g_MediaManager->m_hidService->setMtu(hid_app->device,hid_app->mtu);
   }
+  return true;
 }
 
 int MediaManager::parseMediaAppProperties(PropertiesList &properties_list,
@@ -2414,6 +2420,7 @@ int MediaManager::sd_outputReport(sd_bus_message *m, void *userdata, sd_bus_erro
         g_MediaManager->m_hidService->sendOutputReport(media_app->device,report_data,report_size);
     }
   }
+  return 1;
 }
 
 

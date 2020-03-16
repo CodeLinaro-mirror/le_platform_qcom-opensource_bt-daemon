@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -256,6 +256,10 @@ class Device {
                                  const char *interface, const char *property,
                                  sd_bus_message *reply, void *userdata,
                                  sd_bus_error *ret_error);
+  static int sd_propertyGetConnectedA2DPUUID(sd_bus *bus, const char *path,
+                                 const char *interface, const char *property,
+                                 sd_bus_message *reply, void *userdata,
+                                 sd_bus_error *ret_error);
   static int sd_propertyGetAdapter(sd_bus *bus, const char *path,
                                    const char *interface, const char *property,
                                    sd_bus_message *reply, void *userdata,
@@ -349,6 +353,9 @@ class Device {
   void setScanFromBt(Scan mode);
   void setScanFromPlayer(Scan mode);
   Scan getScan() { return m_scanMode; }
+
+private:
+  void emitConnectedA2DPUUID();
 };
 
 #endif  // REM_DEVICE_HPP
