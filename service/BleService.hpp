@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -201,8 +201,8 @@ class BleService final : public gatt::IGattNativeV2 {
     static void ble_periodic_advertising_set_enable_Cb(uint8_t advertiser_id, bool enable, uint8_t status);
 
   private:
-    btgatt_interface_t *m_btGattIF;
     Adapter *m_adapter;
+    btgatt_interface_t *m_btGattIF;
 };
 
 #endif  // BLE_SERVICE_HPP

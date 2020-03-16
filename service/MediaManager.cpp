@@ -472,7 +472,7 @@ void MediaManager::clearEndpoint(MediaEndPoint *endpoint) {
   }
 }
 
-int MediaManager::endpointCleared(sd_bus_message *reply, void *userdata,
+int MediaManager::endpointCleared(sd_bus_message *reply, void *UNUSED(userdata),
                                   sd_bus_error *ret_error) {
   if (sd_bus_error_is_set(ret_error)) {
     ADK_LOG_NOTICE(LOGTAG "DBus error calling ClearConfiguration: %d - %s\n",
@@ -522,7 +522,7 @@ void MediaManager::releaseMediaEndPoint(MediaEndPoint *endpoint) {
   mediaEndPointDestroy(endpoint);
 }
 
-int MediaManager::endpointReleased(sd_bus_message *reply, void *userdata,
+int MediaManager::endpointReleased(sd_bus_message *reply, void *UNUSED(userdata),
                                    sd_bus_error *ret_error) {
   if (sd_bus_error_is_set(ret_error)) {
     ADK_LOG_NOTICE(LOGTAG "DBus error calling Release: %d - %s\n",
@@ -590,7 +590,7 @@ void MediaManager::mediaEndPointDestroy(MediaEndPoint *endpoint) {
 
 // Returns TRUE if end point is created otherwise FALSE
 bool MediaManager::mediaEndPointCreate(const char *sender, const char *path,
-                                       const char *uuid, bool delay_reporting,
+                                       const char *uuid, bool UNUSED(delay_reporting),
                                        uint8_t codec,
                                        const uint8_t *capabilities,
                                        size_t size) {
@@ -662,8 +662,7 @@ bool MediaManager::mediaEndPointCreate(const char *sender, const char *path,
 }
 
 MediaEndPoint *MediaManager::mediaFindEndPoint(const char *sender,
-                                               const char *path,
-                                               const char *uuid) {
+                                               const char *path) {
   MediaManager *pMediaManagerObj = g_MediaManager;
 
   for (const auto &endpoint : pMediaManagerObj->m_EndPointsList) {
@@ -728,7 +727,7 @@ int MediaManager::sd_parseEndPointProperties(
 
     if (strcasecmp(key, "uuid") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_STRING));
+                                           TYPE_TO_STR<SD_BUS_TYPE_STRING>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -745,7 +744,7 @@ int MediaManager::sd_parseEndPointProperties(
       }
     } else if (strcasecmp(key, "codec") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_BYTE));
+                                           TYPE_TO_STR<SD_BUS_TYPE_BYTE>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
         return -1;
@@ -763,7 +762,7 @@ int MediaManager::sd_parseEndPointProperties(
       }
     } else if (strcasecmp(key, "delayreporting") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+                                           TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -780,7 +779,7 @@ int MediaManager::sd_parseEndPointProperties(
     } else if (strcasecmp(key, "capabilities") == 0) {
       res = sd_bus_message_enter_container(
           m, SD_BUS_TYPE_VARIANT,
-          TYPE_TO_STR(SD_BUS_TYPE_ARRAY, SD_BUS_TYPE_BYTE));
+          TYPE_TO_STR<SD_BUS_TYPE_ARRAY, SD_BUS_TYPE_BYTE>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -797,7 +796,7 @@ int MediaManager::sd_parseEndPointProperties(
         return bt_error_failed(ret_error);
       }
     } else {
-      res = sd_bus_message_skip(m, TYPE_TO_STR(SD_BUS_TYPE_VARIANT));
+      res = sd_bus_message_skip(m, TYPE_TO_STR<SD_BUS_TYPE_VARIANT>::value);
       if (res < 0) {
         return bt_error_failed(ret_error);
       }
@@ -965,7 +964,7 @@ done:
   return res;
 }
 
-int MediaManager::sendSetConfiguration_2(sd_bus_message *m, void *userdata,
+int MediaManager::sendSetConfiguration_2(sd_bus_message *UNUSED(m), void *userdata,
                                          sd_bus_error *ret_error) {
   MediaEndPointRequest *request = static_cast<MediaEndPointRequest *>(userdata);
   MediaEndPoint *endpoint = request->endpoint;
@@ -1103,7 +1102,7 @@ MediaManager::~MediaManager() {
 }
 
 // Member Functions
-int MediaManager::sd_mediaEndPointExit(sd_bus_track *track, void *userdata) {
+int MediaManager::sd_mediaEndPointExit(sd_bus_track *UNUSED(track), void *userdata) {
   MediaEndPoint *endpoint = static_cast<MediaEndPoint *>(userdata);
   MediaManager *pMediaManager = g_MediaManager;
 
@@ -1137,7 +1136,7 @@ int MediaManager::sd_mediaEndPointExit(sd_bus_track *track, void *userdata) {
   return 0;
 }
 
-void MediaManager::mediaInterfacePathFree(void *user_data) {
+void MediaManager::mediaInterfacePathFree() {
   MediaManager *pMediaManager = g_MediaManager;
   // release all the endpoints created
   while (!pMediaManager->m_EndPointsList.empty()) {
@@ -1148,7 +1147,7 @@ void MediaManager::mediaInterfacePathFree(void *user_data) {
 
 // Callback set configuration is executed by dbus
 void MediaManager::setConfigurationCallBack(MediaEndPoint *endpoint, int ret,
-                                            void *user_data) {
+                                            void *UNUSED(user_data)) {
   ADK_LOG_NOTICE(LOGTAG " --%s (Status: %d)\n", __func__, ret);
   // Do not assume that transport is always present
   if (endpoint->transport) {
@@ -1287,13 +1286,12 @@ void MediaManager::updateMediaInterfaceLists() {
 }
 
 // DBUS interface method calls
-int MediaManager::sd_registerEndpoint(sd_bus_message *m, void *userdata,
+int MediaManager::sd_registerEndpoint(sd_bus_message *m, void *UNUSED(userdata),
                                       sd_bus_error *ret_error) {
   const char *sender, *path, *uuid;
   bool delay_reporting = false;
   uint8_t codec;
   const uint8_t *capabilities;
-  MediaManager *pMediaManagerObj = g_MediaManager;
   size_t size = 0;
   ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
 
@@ -1305,7 +1303,7 @@ int MediaManager::sd_registerEndpoint(sd_bus_message *m, void *userdata,
     return bt_error_invalid_args(ret_error);
   }
 
-  if (mediaFindEndPoint(sender, path, nullptr)) {
+  if (mediaFindEndPoint(sender, path)) {
     ADK_LOG_NOTICE(LOGTAG "Endpoint for %s (%s) already exists\n", path,
                    sender);
     return bt_error_already_exists(ret_error);
@@ -1332,11 +1330,10 @@ int MediaManager::sd_registerEndpoint(sd_bus_message *m, void *userdata,
   return sd_bus_reply_method_return(m, nullptr);
 }
 
-int MediaManager::sd_unregisterEndpoint(sd_bus_message *m, void *userdata,
+int MediaManager::sd_unregisterEndpoint(sd_bus_message *m, void *UNUSED(userdata),
                                         sd_bus_error *ret_error) {
   MediaEndPoint *endpoint = nullptr;
   const char *sender, *path;
-  MediaManager *pMediaManagerObj = g_MediaManager;
   ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
 
   int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
@@ -1345,7 +1342,7 @@ int MediaManager::sd_unregisterEndpoint(sd_bus_message *m, void *userdata,
   }
 
   sender = sd_bus_message_get_sender(m);
-  endpoint = mediaFindEndPoint(sender, path, nullptr);
+  endpoint = mediaFindEndPoint(sender, path);
   if (!endpoint) {
     return bt_error_does_not_exist(ret_error);
   }
@@ -1355,12 +1352,11 @@ int MediaManager::sd_unregisterEndpoint(sd_bus_message *m, void *userdata,
   return sd_bus_reply_method_return(m, nullptr);
 }
 
-int MediaManager::sd_registerPlayer(sd_bus_message *m, void *userdata,
+int MediaManager::sd_registerPlayer(sd_bus_message *m, void *UNUSED(userdata),
                                     sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
-  MediaManager *pMediaManagerObj = g_MediaManager;
-  const char *sender, *path, *uuid;
+  const char *sender, *path;
 
   sender = sd_bus_message_get_sender(m);
 
@@ -1389,12 +1385,11 @@ int MediaManager::sd_registerPlayer(sd_bus_message *m, void *userdata,
   return sd_bus_reply_method_return(m, nullptr);
 }
 
-int MediaManager::sd_unregisterPlayer(sd_bus_message *m, void *userdata,
+int MediaManager::sd_unregisterPlayer(sd_bus_message *m, void *UNUSED(userdata),
                                       sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   MediaMPRISPlayer *player = nullptr;
   const char *sender, *path;
-  MediaManager *pMediaManagerObj = g_MediaManager;
 
   int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
   if (res < 0) {
@@ -1413,11 +1408,10 @@ int MediaManager::sd_unregisterPlayer(sd_bus_message *m, void *userdata,
   return sd_bus_reply_method_return(m, nullptr);
 }
 
-int MediaManager::sd_registerMediaApp(sd_bus_message *m, void *userdata,
+int MediaManager::sd_registerMediaApp(sd_bus_message *m, void *UNUSED(userdata),
                                       sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
-  MediaManager *pMediaManagerObj = g_MediaManager;
   const char *sender, *path;
 
   sender = sd_bus_message_get_sender(m);
@@ -1457,12 +1451,11 @@ int MediaManager::sd_registerMediaApp(sd_bus_message *m, void *userdata,
   return sd_bus_reply_method_return(m, nullptr);
 }
 
-int MediaManager::sd_unregisterMediaApp(sd_bus_message *m, void *userdata,
+int MediaManager::sd_unregisterMediaApp(sd_bus_message *m, void *UNUSED(userdata),
                                         sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   MediaApp *app = nullptr;
   const char *sender, *path;
-  MediaManager *pMediaManagerObj = g_MediaManager;
 
   int res = sd_bus_message_read_basic(m, SD_BUS_TYPE_OBJECT_PATH, &path);
   if (res < 0) {
@@ -1482,16 +1475,15 @@ int MediaManager::sd_unregisterMediaApp(sd_bus_message *m, void *userdata,
   return sd_bus_reply_method_return(m, nullptr);
 }
 
-int MediaManager::sd_propertyGetEndpoints(sd_bus *bus, const char *path,
-                                          const char *interface,
-                                          const char *property,
-                                          sd_bus_message *reply, void *userdata,
-                                          sd_bus_error *ret_error) {
+int MediaManager::sd_propertyGetEndpoints(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                          const char *UNUSED(interface),
+                                          const char *UNUSED(property),
+                                          sd_bus_message *reply, void *UNUSED(userdata),
+                                          sd_bus_error *UNUSED(ret_error)) {
     ADK_LOG_DEBUG(LOGTAG "%s\n", __func__);
-    MediaManager *pMediaManagerObj = g_MediaManager;
 
     int res = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY,
-                                            TYPE_TO_STR(SD_BUS_TYPE_STRING));
+                                            TYPE_TO_STR<SD_BUS_TYPE_STRING>::value);
     if (res < 0) {
         return res;
     }
@@ -1658,7 +1650,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
     // TODO: extract common block
     if (strcasecmp(key, "PlaybackStatus") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_STRING));
+                                           TYPE_TO_STR<SD_BUS_TYPE_STRING>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -1689,7 +1681,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
 
     } else if (strcasecmp(key, "CanPlay") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+                                           TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -1707,7 +1699,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       }
     } else if (strcasecmp(key, "CanPause") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+                                           TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -1725,7 +1717,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       }
     } else if (strcasecmp(key, "CanGoNext") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+                                           TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -1743,7 +1735,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       }
     } else if (strcasecmp(key, "CanGoPrevious") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+                                           TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -1761,7 +1753,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       }
     } else if (strcasecmp(key, "CanControl") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
+                                           TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -1779,7 +1771,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       }
     } else if (strcasecmp(key, "Volume") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_DOUBLE));
+                                           TYPE_TO_STR<SD_BUS_TYPE_DOUBLE>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -1798,7 +1790,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       }
     } else if (strcasecmp(key, "Rate") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_DOUBLE));
+                                           TYPE_TO_STR<SD_BUS_TYPE_DOUBLE>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -1817,7 +1809,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       }
     } else if (strcasecmp(key, "MinimumRate") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_DOUBLE));
+                                           TYPE_TO_STR<SD_BUS_TYPE_DOUBLE>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -1836,7 +1828,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       }
     } else if (strcasecmp(key, "MaximumRate") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
-                                           TYPE_TO_STR(SD_BUS_TYPE_DOUBLE));
+                                           TYPE_TO_STR<SD_BUS_TYPE_DOUBLE>::value);
       if (res < 0) {
         return bt_error_invalid_args(ret_error);
       }
@@ -1961,7 +1953,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
             }
           }
           else {
-            res = sd_bus_message_skip(m, TYPE_TO_STR(SD_BUS_TYPE_VARIANT));
+            res = sd_bus_message_skip(m, TYPE_TO_STR<SD_BUS_TYPE_VARIANT>::value);
             if (res < 0) {
               return bt_error_failed(ret_error);
             }
@@ -1995,7 +1987,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
       }
     }
     else {
-      res = sd_bus_message_skip(m, TYPE_TO_STR(SD_BUS_TYPE_VARIANT));
+      res = sd_bus_message_skip(m, TYPE_TO_STR<SD_BUS_TYPE_VARIANT>::value);
       if (res < 0) {
         return bt_error_failed(ret_error);
       }
@@ -2030,7 +2022,7 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
   return 0;
 }
 
-int MediaManager::sd_playerRequestCompleted(sd_bus_message *reply, void *userdata,
+int MediaManager::sd_playerRequestCompleted(sd_bus_message *reply, void *UNUSED(userdata),
                                             sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
@@ -2052,7 +2044,7 @@ int MediaManager::sd_playerRequestCompleted(sd_bus_message *reply, void *userdat
   return 0;
 }
 
-int MediaManager::sd_playerPropertiesChanged(sd_bus_message *m, void *userdata,
+int MediaManager::sd_playerPropertiesChanged(sd_bus_message *m, void *UNUSED(userdata),
                                    sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
@@ -2088,7 +2080,7 @@ int MediaManager::sd_playerPropertiesChanged(sd_bus_message *m, void *userdata,
   return 1;
 }
 
-int MediaManager::sd_playerSeekedSignal(sd_bus_message *m, void *userdata,
+int MediaManager::sd_playerSeekedSignal(sd_bus_message *m, void *UNUSED(userdata),
                                    sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
@@ -2135,7 +2127,7 @@ void MediaManager::removeMediaPlayer(MediaMPRISPlayer *player) {
   delete player;
 }
 
-int MediaManager::sd_mediaPlayerExit(sd_bus_track *track, void *userdata) {
+int MediaManager::sd_mediaPlayerExit(sd_bus_track *UNUSED(track), void *userdata) {
   ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   MediaMPRISPlayer *player = static_cast<MediaMPRISPlayer *>(userdata);
   ADK_LOG_DEBUG(LOGTAG " -- sender=%s path=%s", player->sender.c_str(),
@@ -2291,9 +2283,6 @@ int MediaManager::parseMediaAppProperties(PropertiesList &properties_list,
   char type;
   const char *contents;
   bool has_properties = false;
-  const char *string_property;
-  bool boolproperty;
-  double doubleproperty;
 
   int res = sd_bus_message_peek_type(m, &type, &contents);
   if (res < 0) {
@@ -2350,7 +2339,7 @@ int MediaManager::parseMediaAppProperties(PropertiesList &properties_list,
       return bt_error_failed(ret_error);
     }
 
-    res = sd_bus_message_read(m, TYPE_TO_STR(SD_BUS_TYPE_VARIANT), contents, &variant.value);
+    res = sd_bus_message_read(m, TYPE_TO_STR<SD_BUS_TYPE_VARIANT>::value, contents, &variant.value);
     if (res < 0) {
       ADK_LOG_DEBUG(LOGTAG "Could not read variant contents '%s'\n", contents);
       return bt_error_invalid_args(ret_error);
@@ -2371,7 +2360,7 @@ int MediaManager::parseMediaAppProperties(PropertiesList &properties_list,
 }
 
 int MediaManager::sd_mediaAppRequestCompleted(sd_bus_message *reply,
-                                              void *userdata,
+                                              void *UNUSED(userdata),
                                               sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
@@ -2394,7 +2383,7 @@ int MediaManager::sd_mediaAppRequestCompleted(sd_bus_message *reply,
 }
 
 int MediaManager::sd_mediaAppPropertiesChanged(sd_bus_message *m,
-                                               void *userdata,
+                                               void *UNUSED(userdata),
                                                sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
@@ -2431,7 +2420,7 @@ int MediaManager::sd_mediaAppPropertiesChanged(sd_bus_message *m,
   return 1;
 }
 
-int MediaManager::sd_outputReport(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+int MediaManager::sd_outputReport(sd_bus_message *m, void *UNUSED(userdata), sd_bus_error *ret_error)
 {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
@@ -2578,7 +2567,7 @@ void MediaManager::UpdateConnectionParameters(const std::string &device_object_p
   }
 }
 
-int MediaManager::sd_mediaAppExit(sd_bus_track *track, void *userdata) {
+int MediaManager::sd_mediaAppExit(sd_bus_track *UNUSED(track), void *userdata) {
   ADK_LOG_NOTICE(LOGTAG " --%s\n", __func__);
   MediaApp *app = static_cast<MediaApp *>(userdata);
   ADK_LOG_DEBUG(LOGTAG " -- sender=%s path=%s", app->sender.c_str(),
@@ -3046,7 +3035,7 @@ bool MediaManager::getStringFromMessage(sd_bus_message *sd_bus_message_ptr,std::
   const char * string_property;
   int res;
   res = sd_bus_message_enter_container(sd_bus_message_ptr, SD_BUS_TYPE_VARIANT,
-                                       TYPE_TO_STR(SD_BUS_TYPE_STRING));
+                                       TYPE_TO_STR<SD_BUS_TYPE_STRING>::value);
   if (res < 0) {
     return false;
   }
@@ -3071,7 +3060,7 @@ bool MediaManager::getObjectStringFromMessage(sd_bus_message *sd_bus_message_ptr
   const char * string_property;
   int res;
   res = sd_bus_message_enter_container(sd_bus_message_ptr, SD_BUS_TYPE_VARIANT,
-                                       TYPE_TO_STR(SD_BUS_TYPE_OBJECT_PATH));
+                                       TYPE_TO_STR<SD_BUS_TYPE_OBJECT_PATH>::value);
   if (res < 0) {
     return false;
   }
@@ -3095,7 +3084,7 @@ bool MediaManager::getObjectStringFromMessage(sd_bus_message *sd_bus_message_ptr
 bool MediaManager::getInt64FromMessage(sd_bus_message *sd_bus_message_ptr,int64_t *return_int){
   int res;
   res = sd_bus_message_enter_container(sd_bus_message_ptr, SD_BUS_TYPE_VARIANT,
-                                       TYPE_TO_STR(SD_BUS_TYPE_INT64));
+                                       TYPE_TO_STR<SD_BUS_TYPE_INT64>::value);
   if (res < 0) {
     return false;
   }
@@ -3113,7 +3102,7 @@ bool MediaManager::getInt64FromMessage(sd_bus_message *sd_bus_message_ptr,int64_
 bool MediaManager::getInt32FromMessage(sd_bus_message *sd_bus_message_ptr,int32_t *return_int){
   int res;
   res = sd_bus_message_enter_container(sd_bus_message_ptr, SD_BUS_TYPE_VARIANT,
-                                       TYPE_TO_STR(SD_BUS_TYPE_INT32));
+                                       TYPE_TO_STR<SD_BUS_TYPE_INT32>::value);
   if (res < 0) {
     return false;
   }

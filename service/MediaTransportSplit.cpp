@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -50,7 +50,7 @@ int MediaTransportSplit::doAcquire(sd_bus_message *m,
     return bt_error_not_available(ret_error);
   }
   int res = sd_bus_reply_method_return(m,
-      TYPE_TO_STR(SD_BUS_TYPE_UNIX_FD, SD_BUS_TYPE_UINT16, SD_BUS_TYPE_UINT16),
+      TYPE_TO_STR<SD_BUS_TYPE_UNIX_FD, SD_BUS_TYPE_UINT16, SD_BUS_TYPE_UINT16>::value,
       0, 0, 0);
   if (!res) {
     ADK_LOG_ERROR(LOGTAG "%s Reply failed: %d - %s\n",__func__, -res, strerror(-res));
@@ -62,7 +62,7 @@ int MediaTransportSplit::doAcquire(sd_bus_message *m,
 }
 
 int MediaTransportSplit::doRelease(sd_bus_message *m,
-                                   sd_bus_error *ret_error) {
+                                   sd_bus_error *UNUSED(ret_error)) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   updateTransportStateOnInterface(State::kIdle);
   return sd_bus_reply_method_return(m, nullptr);

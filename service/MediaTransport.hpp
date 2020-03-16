@@ -180,11 +180,24 @@ private:
   // DBUS private data
   // Transport DBUS object path name
   std::string m_path;
-  // Transport Service SD BUS slot
-  sd_bus_slot *m_sdbusSlot;
+
+  // Transport delay in 1/10ms units to match the bluez media-api
+  uint16_t m_delay;
+
+  // Remote Device using the transport
+  Device *m_device;
+
+  // Service using the transport
+  A2dpProfileService *m_service;
 
   // Fluoride codec_type id for the transport
   uint16_t m_codec;
+
+  // Transport internal state
+  State m_state;
+
+  // Transport Service SD BUS slot
+  sd_bus_slot *m_sdbusSlot;
 
   // Transport codec configuration
   std::vector<uint8_t> m_configuration;
@@ -193,20 +206,8 @@ private:
   uint16_t m_imtu;
   uint16_t m_omtu;
 
-  // Transport delay in 1/10ms units to match the bluez media-api
-  uint16_t m_delay;
-
-  // Transport internal state
-  State m_state;
-
-  // Remote Device using the transport
-  Device *m_device;
-
   // Scms-t flags for content protection management
   bool m_scmst;
   uint8_t m_cpScms;
-
-  // Service using the transport
-  A2dpProfileService *m_service;
 };
 #endif  // MEDIATRANSPORT_HPP

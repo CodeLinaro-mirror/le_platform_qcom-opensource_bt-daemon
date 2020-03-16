@@ -274,7 +274,7 @@ void Device::cancelAuthRequest(bool aborted) {
   freeAuthReq();
 }
 
-int Device::sd_createBondReqExit(sd_bus_track *track, void *userdata) {
+int Device::sd_createBondReqExit(sd_bus_track *UNUSED(track), void *userdata) {
   Device *pDevice = static_cast<Device *>(userdata);
 
   if (pDevice->m_authReq) {
@@ -455,7 +455,7 @@ void Device::devRemoveConnection(const std::string &uuid) {
   }
 }
 
-uint32_t Device::removeBonding(sd_bus_message *m) {
+uint32_t Device::removeBonding(sd_bus_message *UNUSED(m)) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   return m_adapter->removeBond(&m_addr);
 }
@@ -535,7 +535,7 @@ void Device::removeDeviceReqComplete() {
   }
 }
 
-int Device::disconnTimerExpired(sd_event_source *s, uint64_t usec,
+int Device::disconnTimerExpired(sd_event_source *UNUSED(s), uint64_t UNUSED(usec),
                                 void *userdata) {
   Device *pDev = static_cast<Device *>(userdata);
   if (pDev->m_sd_disconnReq) {
@@ -550,7 +550,7 @@ int Device::disconnTimerExpired(sd_event_source *s, uint64_t usec,
   return 0;
 }
 
-int Device::connectTimerExpired(sd_event_source *s, uint64_t usec,
+int Device::connectTimerExpired(sd_event_source *UNUSED(s), uint64_t UNUSED(usec),
                                 void *userdata) {
   Device *pDev = static_cast<Device *>(userdata);
   if (pDev->m_sd_connectReq) {
@@ -566,7 +566,7 @@ int Device::connectTimerExpired(sd_event_source *s, uint64_t usec,
   return 0;
 }
 
-int Device::removeDeviceTimerExpired(sd_event_source *s, uint64_t usec,
+int Device::removeDeviceTimerExpired(sd_event_source *UNUSED(s), uint64_t UNUSED(usec),
                                      void *userdata) {
   ADK_LOG_NOTICE(LOGTAG "removeDeviceTimerExpired\n");
   Device *pDev = static_cast<Device *>(userdata);
@@ -644,73 +644,71 @@ int Device::sd_disconnectProfile(sd_bus_message *m, void *userdata,
   return pDev->m_adapter->disconnectProfiles(pDev, m, uuid, ret_error);
 }
 
-int Device::sd_propertyGetAddress(sd_bus *bus, const char *path,
-                                  const char *interface, const char *property,
+int Device::sd_propertyGetAddress(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                  const char *UNUSED(interface), const char *UNUSED(property),
                                   sd_bus_message *reply, void *userdata,
-                                  sd_bus_error *ret_error) {
+                                  sd_bus_error *UNUSED(ret_error)) {
   Device *pDev = static_cast<Device *>(userdata);
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING,
                                      pDev->m_addr.ToString().c_str());
 }
 
-int Device::sd_propertyGetName(sd_bus *bus, const char *path,
-                               const char *interface, const char *property,
+int Device::sd_propertyGetName(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                               const char *UNUSED(interface), const char *UNUSED(property),
                                sd_bus_message *reply, void *userdata,
-                               sd_bus_error *ret_error) {
+                               sd_bus_error *UNUSED(ret_error)) {
   Device *pDev = static_cast<Device *>(userdata);
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING,
                                      pDev->m_name.c_str());
 }
 
-int Device::sd_propertyGetAlias(sd_bus *bus, const char *path,
-                                const char *interface, const char *property,
+int Device::sd_propertyGetAlias(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                const char *UNUSED(interface), const char *UNUSED(property),
                                 sd_bus_message *reply, void *userdata,
-                                sd_bus_error *ret_error) {
+                                sd_bus_error *UNUSED(ret_error)) {
   Device *pDev = static_cast<Device *>(userdata);
   std::string &alias =
       pDev->m_aliasName.empty() ? pDev->m_name : pDev->m_aliasName;
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING, alias.c_str());
 }
 
-int Device::sd_propertySetAlias(sd_bus *bus, const char *path,
-                                const char *interface, const char *property,
-                                sd_bus_message *value, void *userdata,
+int Device::sd_propertySetAlias(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                const char *UNUSED(interface), const char *UNUSED(property),
+                                sd_bus_message *UNUSED(value), void *UNUSED(userdata),
                                 sd_bus_error *ret_error) {
-  Device *pDev = static_cast<Device *>(userdata);
-
   // Set the Alias for the device using the bt interface available with Apater
   // object associated with the device
   // TODO
   return bt_error_not_implemented(ret_error);
 }
 
-int Device::sd_propertyGetClass(sd_bus *bus, const char *path,
-                                const char *interface, const char *property,
+int Device::sd_propertyGetClass(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                const char *UNUSED(interface), const char *UNUSED(property),
                                 sd_bus_message *reply, void *userdata,
-                                sd_bus_error *ret_error) {
+                                sd_bus_error *UNUSED(ret_error)) {
   Device *pDev = static_cast<Device *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_UINT32),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_UINT32>::value,
                                pDev->m_cod);
 }
 
-int Device::sd_propertyGetPaired(sd_bus *bus, const char *path,
-                                 const char *interface, const char *property,
+int Device::sd_propertyGetPaired(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                 const char *UNUSED(interface), const char *UNUSED(property),
                                  sd_bus_message *reply, void *userdata,
-                                 sd_bus_error *ret_error) {
+                                 sd_bus_error *UNUSED(ret_error)) {
   Device *pDev = static_cast<Device *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value,
                                pDev->getIsBonded());
 }
 
-int Device::sd_propertyGetUuids(sd_bus *bus, const char *path,
-                                const char *interface, const char *property,
+int Device::sd_propertyGetUuids(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                const char *UNUSED(interface), const char *UNUSED(property),
                                 sd_bus_message *reply, void *userdata,
-                                sd_bus_error *ret_error) {
+                                sd_bus_error *UNUSED(ret_error)) {
   Device *pDev = static_cast<Device *>(userdata);
   ADK_LOG_NOTICE(LOGTAG " propertyGetUuids\n");
 
   int res = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY,
-                                          TYPE_TO_STR(SD_BUS_TYPE_STRING));
+                                          TYPE_TO_STR<SD_BUS_TYPE_STRING>::value);
   if (res < 0) {
     return res;
   }
@@ -725,10 +723,10 @@ int Device::sd_propertyGetUuids(sd_bus *bus, const char *path,
   return sd_bus_message_close_container(reply);
 }
 
-int Device::sd_propertyGetConnectedA2DPUUID(sd_bus *bus, const char *path,
-                                const char *interface, const char *property,
+int Device::sd_propertyGetConnectedA2DPUUID(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                const char *UNUSED(interface), const char *UNUSED(property),
                                 sd_bus_message *reply, void *userdata,
-                                sd_bus_error *ret_error) {
+                                sd_bus_error *UNUSED(ret_error)) {
   Device *pDev = static_cast<Device *>(userdata);
   ADK_LOG_NOTICE(LOGTAG " propertyGetConnectedA2dpUUID, return %s\n", (*(pDev->m_connectedUUIDs.begin())).c_str());
 
@@ -738,30 +736,30 @@ int Device::sd_propertyGetConnectedA2DPUUID(sd_bus *bus, const char *path,
                                (*(pDev->m_connectedUUIDs.begin())).c_str());
 }
 
-int Device::sd_propertyGetAdapter(sd_bus *bus, const char *path,
-                                  const char *interface, const char *property,
+int Device::sd_propertyGetAdapter(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                  const char *UNUSED(interface), const char *UNUSED(property),
                                   sd_bus_message *reply, void *userdata,
-                                  sd_bus_error *ret_error) {
+                                  sd_bus_error *UNUSED(ret_error)) {
   Device *pDev = static_cast<Device *>(userdata);
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_OBJECT_PATH,
                                      pDev->m_adapter->getAdapterObjectPath());
 }
 
-int Device::sd_propertyGetConnected(sd_bus *bus, const char *path,
-                                    const char *interface, const char *property,
+int Device::sd_propertyGetConnected(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                    const char *UNUSED(interface), const char *UNUSED(property),
                                     sd_bus_message *reply, void *userdata,
-                                    sd_bus_error *ret_error) {
+                                    sd_bus_error *UNUSED(ret_error)) {
   Device *pDev = static_cast<Device *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value,
                                pDev->m_connected);
 }
 
-int Device::sd_getDisconnectReason(sd_bus *bus, const char *path,
-                             const char *interface, const char *property,
+int Device::sd_getDisconnectReason(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                             const char *UNUSED(interface), const char *UNUSED(property),
                              sd_bus_message *reply, void *userdata,
-                             sd_bus_error *ret_error) {
+                             sd_bus_error *UNUSED(ret_error)) {
   Device *pDev = static_cast<Device *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_UINT32),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_UINT32>::value,
                                      pDev->m_disconnectReason);
 }
 
@@ -792,9 +790,6 @@ Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
       m_disconnectReason(0),
       m_bondReq(nullptr),
       m_authReq(nullptr),
-      m_sd_connectReq(nullptr),
-      m_sd_disconnReq(nullptr),
-      m_sd_removeDeviceReq(nullptr),
       m_connectTimer(nullptr),
       m_disconnTimer(nullptr),
       m_removeDeviceTimer(nullptr),
@@ -812,7 +807,10 @@ Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
       m_equalizerMode(Equalizer::OFF),
       m_repeatMode(Repeat::OFF),
       m_shuffleMode(Shuffle::OFF),
-      m_scanMode(Scan::OFF) {
+      m_scanMode(Scan::OFF),
+      m_sd_connectReq(nullptr),
+      m_sd_disconnReq(nullptr),
+      m_sd_removeDeviceReq(nullptr) {
   createDbusDeviceObject();
 }
 
@@ -949,7 +947,6 @@ void Device::createDbusMediaPlayerObject() {
 void Device::updateDeviceProperties(const std::vector<BtProperty> &properties) {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
 
-  int index;
   for (const BtProperty &property : properties) {
     switch (property.type) {
       case BT_PROPERTY_BDNAME:
@@ -987,7 +984,7 @@ void Device::updateDeviceProperties(const std::vector<BtProperty> &properties) {
       case BT_PROPERTY_UUIDS: {
         ADK_LOG_INFO(LOGTAG " -- BT_PROPERTY_UUIDS\n");
         m_uuids.clear();
-        for (int i = 0; i < property.value.size() / 16; i++) {
+        for (size_t i = 0; i < property.value.size() / 16; i++) {
           bluetooth::Uuid::UUID128Bit uuid;
           memcpy((uint8_t *)&uuid[0], property.value.data() + (i * 16), 16);
           m_uuids.insert(bluetooth::Uuid::From128BitBE(uuid).ToString());

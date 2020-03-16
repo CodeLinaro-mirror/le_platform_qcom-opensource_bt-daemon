@@ -53,14 +53,14 @@ int MediaTransport::fdIndex = 0;
 MediaTransport::MediaTransport(Device *pDevice,
                                A2dpProfileService *pService,
                                uint16_t codec)
-    : m_device(pDevice),
+    : m_delay(0),
+      m_device(pDevice),
       m_service(pService),
       m_codec(codec),
-      m_imtu(0),
-      m_omtu(0),
-      m_delay(0),
       m_state(State::kIdle),
       m_sdbusSlot(nullptr),
+      m_imtu(0),
+      m_omtu(0),
       m_scmst(false),
       m_cpScms(BTAV_CP_SCMS_COPY_NEVER) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
@@ -217,28 +217,28 @@ int MediaTransport::sd_set_delay(sd_bus *bus, const char *path, const char *inte
   return pTransport->doSetDelay(bus, path, interface, property, value, ret_error);
 }
 
-int MediaTransport::sd_get_device(sd_bus *bus, const char *path,
-                                  const char *interface, const char *property,
-                                  sd_bus_message *reply, void *userdata,
-                                  sd_bus_error *ret_error) {
+int MediaTransport::sd_get_device(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                 const char *UNUSED(interface), const char *UNUSED(property),
+                                 sd_bus_message *reply, void *userdata,
+                                 sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_OBJECT_PATH,
       pTransport->m_device->getDeviceObjectPath().c_str());
 }
 
-int MediaTransport::sd_get_uuid(sd_bus *bus, const char *path,
-                                const char *interface, const char *property,
-                                sd_bus_message *reply, void *userdata,
-                                sd_bus_error *ret_error) {
+int MediaTransport::sd_get_uuid(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                 const char *UNUSED(interface), const char *UNUSED(property),
+                                 sd_bus_message *reply, void *userdata,
+                                 sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING,
                                      pTransport->getUUID().c_str());
 }
 
-int MediaTransport::sd_get_codec(sd_bus *bus, const char *path,
-                                 const char *interface, const char *property,
+int MediaTransport::sd_get_codec(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                 const char *UNUSED(interface), const char *UNUSED(property),
                                  sd_bus_message *reply, void *userdata,
-                                 sd_bus_error *ret_error) {
+                                 sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
   uint8_t codec = pTransport->m_codec;
   if (codec == A2DP_SINK_AUDIO_CODEC_APTX || codec == A2DP_SINK_AUDIO_CODEC_APTX_AD) {
@@ -250,11 +250,10 @@ int MediaTransport::sd_get_codec(sd_bus *bus, const char *path,
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_BYTE, &codec);
 }
 
-int MediaTransport::sd_get_configuration(sd_bus *bus, const char *path,
-                                         const char *interface,
-                                         const char *property,
-                                         sd_bus_message *reply, void *userdata,
-                                         sd_bus_error *ret_error) {
+int MediaTransport::sd_get_configuration(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                 const char *UNUSED(interface), const char *UNUSED(property),
+                                 sd_bus_message *reply, void *userdata,
+                                 sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
 
   std::ostringstream log;
@@ -271,39 +270,39 @@ int MediaTransport::sd_get_configuration(sd_bus *bus, const char *path,
           sizeof(decltype(pTransport->m_configuration)::value_type));
 }
 
-int MediaTransport::sd_get_state(sd_bus *bus, const char *path,
-                                 const char *interface, const char *property,
+int MediaTransport::sd_get_state(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                 const char *UNUSED(interface), const char *UNUSED(property),
                                  sd_bus_message *reply, void *userdata,
-                                 sd_bus_error *ret_error) {
+                                 sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
   const char *state = MediaTransport::to_string(pTransport->m_state);
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING, state);
 }
 
-int MediaTransport::sd_get_AbsVolumeSupport(sd_bus *bus, const char *path,
-                                 const char *interface, const char *property,
+int MediaTransport::sd_get_AbsVolumeSupport(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                 const char *UNUSED(interface), const char *UNUSED(property),
                                  sd_bus_message *reply, void *userdata,
-                                 sd_bus_error *ret_error) {
+                                 sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value,
                                pTransport->m_device->getIsAbsVolumeSupported());
 }
 
-int MediaTransport::sd_get_delay(sd_bus *bus, const char *path,
-                                 const char *interface, const char *property,
+int MediaTransport::sd_get_delay(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                 const char *UNUSED(interface), const char *UNUSED(property),
                                  sd_bus_message *reply, void *userdata,
-                                 sd_bus_error *ret_error) {
+                                 sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_UINT16),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_UINT16>::value,
                                pTransport->m_delay);
 }
 
-int MediaTransport::sd_get_volume(sd_bus *bus, const char *path,
-                                  const char *interface, const char *property,
+int MediaTransport::sd_get_volume(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                  const char *UNUSED(interface), const char *UNUSED(property),
                                   sd_bus_message *reply, void *userdata,
-                                  sd_bus_error *ret_error) {
+                                  sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_UINT16),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_UINT16>::value,
                                pTransport->m_device->getVolume());
 }
 
@@ -334,12 +333,12 @@ int MediaTransport::sd_set_volume(sd_bus *bus, const char *path,
 }
 
 
-int MediaTransport::sd_get_muted(sd_bus *bus, const char *path,
-                                  const char *interface, const char *property,
+int MediaTransport::sd_get_muted(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                  const char *UNUSED(interface), const char *UNUSED(property),
                                   sd_bus_message *reply, void *userdata,
-                                  sd_bus_error *ret_error) {
+                                  sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value,
                                pTransport->m_device->getMuted());
 }
 
@@ -363,21 +362,21 @@ int MediaTransport::sd_set_muted(sd_bus *bus, const char *path,
   return 0;
 }
 
-int MediaTransport::sd_get_scmst(sd_bus *bus, const char *path,
-                                 const char *interface, const char *property,
+int MediaTransport::sd_get_scmst(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                 const char *UNUSED(interface), const char *UNUSED(property),
                                  sd_bus_message *reply, void *userdata,
-                                 sd_bus_error *ret_error) {
+                                 sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value,
                                pTransport->m_scmst);
 }
 
-int MediaTransport::sd_get_cpscms(sd_bus *bus, const char *path,
-                                 const char *interface, const char *property,
+int MediaTransport::sd_get_cpscms(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                 const char *UNUSED(interface), const char *UNUSED(property),
                                  sd_bus_message *reply, void *userdata,
-                                 sd_bus_error *ret_error) {
+                                 sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BYTE),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_BYTE>::value,
                                pTransport->m_cpScms);
 }
 
@@ -616,8 +615,8 @@ void MediaTransport::updateConfigurationData(const btav_codec_config_t &codec_co
   }
 }
 
-int MediaTransport::doSetDelay(sd_bus *bus, const char *path, const char *interface,
-                               const char *property, sd_bus_message *value,
+int MediaTransport::doSetDelay(sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
+                               const char *UNUSED(property), sd_bus_message *UNUSED(value),
                                sd_bus_error *ret_error) {
   return bt_error_not_supported(ret_error);
 }

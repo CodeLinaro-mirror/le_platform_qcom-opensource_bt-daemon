@@ -199,8 +199,7 @@ class MediaManager {
   static void mediaEndPointDestroy(MediaEndPoint *);
   static bool mediaEndPointCreate(const char *, const char *, const char *,
                                   bool, uint8_t, const uint8_t *, size_t);
-  static MediaEndPoint *mediaFindEndPoint(const char *, const char *,
-                                          const char *);
+  static MediaEndPoint *mediaFindEndPoint(const char *, const char *);
   static int sd_parseEndPointProperties(sd_bus_message *,
                                         sd_bus_error *ret_error, const char **,
                                         bool *, uint8_t *, const uint8_t **,
@@ -249,7 +248,7 @@ class MediaManager {
   void unRegisterMediaInterface();
 
   // Cleanup callbacks
-  static void mediaInterfacePathFree(void *);
+  static void mediaInterfacePathFree();
   static void setConfigurationCallBack(MediaEndPoint *, int, void *);
   static int sd_mediaEndPointExit(sd_bus_track *track, void *userdata);
   static int sd_mediaPlayerExit(sd_bus_track *, void *);

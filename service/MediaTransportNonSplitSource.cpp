@@ -149,7 +149,7 @@ void MediaTransportNonSplitSource::processData() {
     // Feed Data to Service
     if (nBytesRead > 0) {
       transportBuffer.size = nBytesRead;
-      int ret = dataPathService_m->serviceProcessData(&transportBuffer);
+      dataPathService_m->serviceProcessData(&transportBuffer);
       // ADK_LOG_DEBUG(
       //    LOGTAG " -- ret from  btav_send_encoded_data_vendor: %d\n", ret);
     }

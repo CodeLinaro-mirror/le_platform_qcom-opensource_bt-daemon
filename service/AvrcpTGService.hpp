@@ -65,7 +65,7 @@ class AvrcpTGService final : public AvrcpProfileService {
   bool setPlaybackStatus(const std::string &playback_status);
 
   void registerMPRISPlayer(MediaMPRISPlayer *player) { m_mprisPlayer = player; }
-  void unregisterMPRISPlayer(MediaMPRISPlayer *player) { m_mprisPlayer = nullptr; }
+  void unregisterMPRISPlayer(MediaMPRISPlayer *UNUSED(player)) { m_mprisPlayer = nullptr; }
 
   // Fluoride avrcp TG callbacks
   static void avrcpTgRcfeaturesCb(bt_bdaddr_t *bd_addr,

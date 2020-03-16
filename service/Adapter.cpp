@@ -64,14 +64,14 @@ static char const *sObjPath = "/org/bluez/hci0";
 
 Adapter *g_Adapter = nullptr;
 
-static bool SetWakeAlarm(uint64_t delay_millis, bool should_wake, alarm_cb cb,
-                         void *data) {
+static bool SetWakeAlarm(uint64_t UNUSED(delay_millis), bool UNUSED(should_wake), alarm_cb UNUSED(cb),
+                         void *UNUSED(data)) {
   return BT_STATUS_SUCCESS;
 }
 
-static int AcquireWakeLock(const char *lock_name) { return BT_STATUS_SUCCESS; }
+static int AcquireWakeLock(const char *UNUSED(lock_name)) { return BT_STATUS_SUCCESS; }
 
-static int ReleaseWakeLock(const char *lock_name) { return BT_STATUS_SUCCESS; }
+static int ReleaseWakeLock(const char *UNUSED(lock_name)) { return BT_STATUS_SUCCESS; }
 
 static bt_os_callouts_t callouts = {
     sizeof(bt_os_callouts_t),
@@ -390,7 +390,7 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
         case BT_PROPERTY_UUIDS: {
           bluetooth::Uuid::UUID128Bit m_uuid;
           pAdapter->m_bdUUIDs.clear();
-          for (int iter = 0; iter < property.value.size() / 16; iter++) {
+          for (size_t iter = 0; iter < property.value.size() / 16; iter++) {
             memcpy((uint8_t *)&m_uuid[0], property.value.data() + (iter * 16),
                    16);
             pAdapter->m_bdUUIDs.insert(
@@ -506,7 +506,6 @@ void Adapter::remoteDevicePropertiesCb(bt_status_t status, bt_bdaddr_t *pBdAddr,
   queueBtCallback([data](void) -> void {
     Adapter *pAdapter = g_Adapter;
     Device *pRemoteDev = nullptr;
-    int index;
     const auto &iter = pAdapter->m_devices.find(data->bdAddr);
     if (iter != pAdapter->m_devices.end()) {
       pRemoteDev = iter->second;
@@ -789,24 +788,24 @@ void Adapter::sspRequestCb(bt_bdaddr_t *bdAddr, bt_bdname_t *bdName,
   });
 }
 
-void Adapter::threadEventCb(bt_cb_thread_evt event) {
+void Adapter::threadEventCb(bt_cb_thread_evt UNUSED(event)) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
-void Adapter::dutModeRecvCb(uint16_t opcode, uint8_t *buf, uint8_t len) {
+void Adapter::dutModeRecvCb(uint16_t UNUSED(opcode), uint8_t *UNUSED(buf), uint8_t UNUSED(len)) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
-void Adapter::leTestModeRecvCb(bt_status_t status, uint16_t pktCount) {
+void Adapter::leTestModeRecvCb(bt_status_t UNUSED(status), uint16_t UNUSED(pktCount)) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
-void Adapter::energyInfoCb(bt_activity_energy_info *energy_info,
-                           bt_uid_traffic_t *uid_data) {
+void Adapter::energyInfoCb(bt_activity_energy_info *UNUSED(energy_info),
+                           bt_uid_traffic_t *UNUSED(uid_data)) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
-void Adapter::bredrCleanupCb(bool status) {
+void Adapter::bredrCleanupCb(bool UNUSED(status)) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
@@ -830,11 +829,11 @@ void Adapter::vendor_hci_event_recv_cb(uint8_t event_code, uint8_t *buf, uint8_t
    }
 }
 
-void Adapter::updateSnooplogStatusCb(bool status) {
+void Adapter::updateSnooplogStatusCb(bool UNUSED(status)) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
-int Adapter::enableTimerExpired(sd_event_source *s, uint64_t usec,
+int Adapter::enableTimerExpired(sd_event_source *UNUSED(s), uint64_t UNUSED(usec),
                                 void *userdata) {
   ADK_LOG_NOTICE(LOGTAG "Adapter::enableTimerExpired\n");
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
@@ -844,7 +843,7 @@ int Adapter::enableTimerExpired(sd_event_source *s, uint64_t usec,
   return 0;
 }
 
-int Adapter::disableTimerExpired(sd_event_source *s, uint64_t usec,
+int Adapter::disableTimerExpired(sd_event_source *UNUSED(s), uint64_t UNUSED(usec),
                                  void *userdata) {
   ADK_LOG_NOTICE(LOGTAG "Adapter::disableTimerExpired\n");
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
@@ -854,7 +853,7 @@ int Adapter::disableTimerExpired(sd_event_source *s, uint64_t usec,
   return 0;
 }
 
-int Adapter::discoverableTimerExpired(sd_event_source *s, uint64_t usec,
+int Adapter::discoverableTimerExpired(sd_event_source *UNUSED(s), uint64_t UNUSED(usec),
                                       void *userdata) {
   ADK_LOG_NOTICE(LOGTAG "Adapter::discoverableTimerExpired\n");
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
@@ -1254,31 +1253,31 @@ int Adapter::sd_removeDevice(sd_bus_message *m, void *userdata,
   return sd_bus_reply_method_return(m, nullptr);
 }
 
-int Adapter::sd_setDiscoveryFilter(sd_bus_message *m, void *userdata,
+int Adapter::sd_setDiscoveryFilter(sd_bus_message *UNUSED(m), void *UNUSED(userdata),
                                    sd_bus_error *ret_error) {
   return bt_error_not_implemented(ret_error);
 }
 
-int Adapter::sd_getBtAddress(sd_bus *bus, const char *path,
-                             const char *interface, const char *property,
+int Adapter::sd_getBtAddress(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                             const char *UNUSED(interface), const char *UNUSED(property),
                              sd_bus_message *reply, void *userdata,
-                             sd_bus_error *ret_error) {
+                             sd_bus_error *UNUSED(ret_error)) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING,
                                      pAdapter->m_bdAddr.ToString().c_str());
 }
 
-int Adapter::sd_getBtName(sd_bus *bus, const char *path, const char *interface,
-                          const char *property, sd_bus_message *reply,
-                          void *userdata, sd_bus_error *ret_error) {
+int Adapter::sd_getBtName(sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
+                          const char *UNUSED(property), sd_bus_message *reply,
+                          void *userdata, sd_bus_error *UNUSED(ret_error)) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING,
                                      pAdapter->m_bdName.c_str());
 }
 
-int Adapter::sd_setBtName(sd_bus *bus, const char *path, const char *interface,
-                          const char *property, sd_bus_message *value,
-                          void *userdata, sd_bus_error *ret_error) {
+int Adapter::sd_setBtName(sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
+                          const char *UNUSED(property), sd_bus_message *value,
+                          void *userdata, sd_bus_error *UNUSED(ret_error)) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
   const char *name;
 
@@ -1300,74 +1299,74 @@ int Adapter::sd_setBtName(sd_bus *bus, const char *path, const char *interface,
   return 0;
 }
 
-int Adapter::sd_getBtDevClass(sd_bus *bus, const char *path,
-                              const char *interface, const char *property,
+int Adapter::sd_getBtDevClass(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                              const char *UNUSED(interface), const char *UNUSED(property),
                               sd_bus_message *reply, void *userdata,
-                              sd_bus_error *ret_error) {
+                              sd_bus_error *UNUSED(ret_error)) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_UINT32),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_UINT32>::value,
                                pAdapter->m_powered ? pAdapter->m_bdCOD : 0);
 }
 
-int Adapter::sd_getBtPowered(sd_bus *bus, const char *path,
-                             const char *interface, const char *property,
+int Adapter::sd_getBtPowered(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                             const char *UNUSED(interface), const char *UNUSED(property),
                              sd_bus_message *reply, void *userdata,
-                             sd_bus_error *ret_error) {
+                             sd_bus_error *UNUSED(ret_error)) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value,
                                pAdapter->m_powered);
 }
 
-int Adapter::sd_getBtSplitMode(sd_bus *bus, const char *path,
-                               const char *interface, const char *property,
+int Adapter::sd_getBtSplitMode(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                               const char *UNUSED(interface), const char *UNUSED(property),
                                sd_bus_message *reply, void *userdata,
-                               sd_bus_error *ret_error) {
+                               sd_bus_error *UNUSED(ret_error)) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value,
                                pAdapter->m_splitmode);
 }
 
-int Adapter::sd_getBtDiscoverable(sd_bus *bus, const char *path,
-                                  const char *interface, const char *property,
+int Adapter::sd_getBtDiscoverable(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                  const char *UNUSED(interface), const char *UNUSED(property),
                                   sd_bus_message *reply, void *userdata,
-                                  sd_bus_error *ret_error) {
+                                  sd_bus_error *UNUSED(ret_error)) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value,
                                pAdapter->m_discoverable);
 }
 
-int Adapter::sd_getBtDiscoverableTimeout(sd_bus *bus, const char *path,
-                                         const char *interface,
-                                         const char *property,
+int Adapter::sd_getBtDiscoverableTimeout(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                         const char *UNUSED(interface),
+                                         const char *UNUSED(property),
                                          sd_bus_message *reply, void *userdata,
-                                         sd_bus_error *ret_error) {
+                                         sd_bus_error *UNUSED(ret_error)) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_UINT32),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_UINT32>::value,
                                pAdapter->m_discoverableTimeout);
 }
 
-int Adapter::sd_getBtDiscovering(sd_bus *bus, const char *path,
-                                 const char *interface, const char *property,
+int Adapter::sd_getBtDiscovering(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                 const char *UNUSED(interface), const char *UNUSED(property),
                                  sd_bus_message *reply, void *userdata,
-                                 sd_bus_error *ret_error) {
+                                 sd_bus_error *UNUSED(ret_error)) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value,
                                pAdapter->m_discovering);
 }
 
-int Adapter::sd_getModalias(sd_bus *bus, const char *path,
-                            const char *interface, const char *property,
-                            sd_bus_message *reply, void *userdata,
+int Adapter::sd_getModalias(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                            const char *UNUSED(interface), const char *UNUSED(property),
+                            sd_bus_message *UNUSED(reply), void *UNUSED(userdata),
                             sd_bus_error *ret_error) {
   return bt_error_not_implemented(ret_error);
 }
 
-int Adapter::sd_getBtUUIDs(sd_bus *bus, const char *path, const char *interface,
-                           const char *property, sd_bus_message *reply,
-                           void *userdata, sd_bus_error *ret_error) {
+int Adapter::sd_getBtUUIDs(sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
+                           const char *UNUSED(property), sd_bus_message *reply,
+                           void *userdata, sd_bus_error *UNUSED(ret_error)) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
   int res = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY,
-                                          TYPE_TO_STR(SD_BUS_TYPE_STRING));
+                                          TYPE_TO_STR<SD_BUS_TYPE_STRING>::value);
   if (res < 0) {
     return res;
   }
@@ -1386,8 +1385,8 @@ int Adapter::sd_getBtUUIDs(sd_bus *bus, const char *path, const char *interface,
   return 0;
 }
 
-int Adapter::sd_setBtSplitMode(sd_bus *bus, const char *path,
-                               const char *interface, const char *property,
+int Adapter::sd_setBtSplitMode(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                               const char *UNUSED(interface), const char *UNUSED(property),
                                sd_bus_message *value, void *userdata,
                                sd_bus_error *ret_error) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
@@ -1411,8 +1410,8 @@ int Adapter::sd_setBtSplitMode(sd_bus *bus, const char *path,
   }
 }
 
-int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
-                             const char *interface, const char *property,
+int Adapter::sd_setBtPowered(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                             const char *UNUSED(interface), const char *UNUSED(property),
                              sd_bus_message *value, void *userdata,
                              sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
@@ -1527,8 +1526,8 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
   return 0;
 }
 
-int Adapter::sd_setBtDiscoverable(sd_bus *bus, const char *path,
-                                  const char *interface, const char *property,
+int Adapter::sd_setBtDiscoverable(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                  const char *UNUSED(interface), const char *UNUSED(property),
                                   sd_bus_message *value, void *userdata,
                                   sd_bus_error *ret_error) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
@@ -1559,9 +1558,9 @@ int Adapter::sd_setBtDiscoverable(sd_bus *bus, const char *path,
   return 0;
 }
 
-int Adapter::sd_setBtDiscoverableTimeout(sd_bus *bus, const char *path,
-                                         const char *interface,
-                                         const char *property,
+int Adapter::sd_setBtDiscoverableTimeout(sd_bus *UNUSED(bus), const char *UNUSED(path),
+                                         const char *UNUSED(interface),
+                                         const char *UNUSED(property),
                                          sd_bus_message *value, void *userdata,
                                          sd_bus_error *ret_error) {
   Adapter *pAdapter = static_cast<Adapter *>(userdata);

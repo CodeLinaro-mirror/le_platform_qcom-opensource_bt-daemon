@@ -8,9 +8,9 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} \
   -Wall \
   -Wextra \
   -Wundef \
-  -Wstrict-prototypes \
   -Wno-trigraphs \
   -Wl,--no-as-needed \
+  -Wno-missing-field-initializers \
   -lpthread \
   -lrt \
   -pthread \

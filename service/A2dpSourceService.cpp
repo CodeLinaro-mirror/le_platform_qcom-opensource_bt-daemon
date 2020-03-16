@@ -43,21 +43,6 @@ static btav_source_callbacks_t sBtA2dpSourceCbs = {
     A2dpSourceService::audioStateCb,
     A2dpSourceService::audioConfigCb};
 
-static btav_a2dp_codec_index_t getA2dpCodecIndex(uint8_t a2dp_codec) {
-  switch (a2dp_codec) {
-    case A2DP_SINK_AUDIO_CODEC_SBC:
-      return BTAV_A2DP_CODEC_INDEX_SOURCE_SBC;
-    case A2DP_SINK_AUDIO_CODEC_AAC:
-      return BTAV_A2DP_CODEC_INDEX_SOURCE_AAC;
-    case A2DP_SINK_AUDIO_CODEC_APTX:
-      return BTAV_A2DP_CODEC_INDEX_SOURCE_APTX;
-    default:
-      ADK_LOG_WARNING(LOGTAG "%s: Unsupported A2DP codec (%d)", __func__,
-                      a2dp_codec);
-      return BTAV_A2DP_CODEC_INDEX_MAX;
-  }
-}
-
 static btav_a2dp_codec_sample_rate_t getA2dpCodecSampleRate(
     btav_sbc_codec_config_t sbc_config) {
   btav_a2dp_codec_sample_rate_t rate = BTAV_A2DP_CODEC_SAMPLE_RATE_NONE;

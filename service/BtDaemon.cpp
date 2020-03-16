@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -83,8 +83,8 @@ void queueBtCallback(std::function<void(void)> &&handler) {
   }
 }
 
-static int callbackEventHandler(sd_event_source *s, int fd, uint32_t revents,
-                                void *userdata) {
+static int callbackEventHandler(sd_event_source *UNUSED(s), int UNUSED(fd), uint32_t UNUSED(revents),
+                                void *UNUSED(userdata)) {
   system_wake_lock_toggle(true, btdaemon::kWakelockMain, 0);
   eventfd_t u;
   ssize_t res = read(callbackFd, &u, sizeof(u));
@@ -141,7 +141,7 @@ static sd_bus *connect_dbus(void) {
   return sdbus;
 }
 
-int main(int argc, char *argv[]) {
+int main() {
   system_wake_lock_toggle(true, btdaemon::kWakelockMain, 0);
   int res;
   // initialize signal handler
@@ -321,7 +321,7 @@ bool BtDaemon::init(void) {
   // Create the Adapter Object for handling BT functionlaity
   m_adapter = new Adapter(m_btIF, m_mediaManager);
 
-  if (m_adapter->init() < 0) {
+  if (!m_adapter->init()) {
     ADK_LOG_ERROR(LOGTAG " Adapter handling initialization failed");
     delete m_adapter;
     m_adapter = nullptr;

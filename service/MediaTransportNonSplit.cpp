@@ -41,7 +41,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #define DATA_TIMER_PRECISION (2 * 1000ull)  // 2ms
 
-
 MediaTransportNonSplit::MediaTransportNonSplit(Device *pDevice,
                                                A2dpProfileService *pService,
                                                uint16_t codec,
@@ -93,7 +92,7 @@ bool MediaTransportNonSplit::mediaTransportInit(const btav_codec_config_t &codec
   fail:
   mediaTransportDeInit();
   return false;
-};
+}
 
 void MediaTransportNonSplit::mediaTransportDeInit() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
@@ -130,7 +129,7 @@ int MediaTransportNonSplit::doAcquire(sd_bus_message *m,
                  iMtu(), oMtu());
   int res = sd_bus_reply_method_return(
       m,
-      TYPE_TO_STR(SD_BUS_TYPE_UNIX_FD, SD_BUS_TYPE_UINT16, SD_BUS_TYPE_UINT16),
+      TYPE_TO_STR<SD_BUS_TYPE_UNIX_FD, SD_BUS_TYPE_UINT16, SD_BUS_TYPE_UINT16>::value,
       m_transportFd[kApplicationFd], iMtu(), oMtu());
   if (!res) {
     ADK_LOG_ERROR(LOGTAG " Reply failed: %d - %s\n", -res, strerror(-res));
@@ -143,7 +142,7 @@ int MediaTransportNonSplit::doAcquire(sd_bus_message *m,
 }
 
 int MediaTransportNonSplit::doRelease(sd_bus_message *m,
-                                      sd_bus_error *ret_error) {
+                                      sd_bus_error *UNUSED(ret_error)) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   updateTransportStateOnInterface(State::kIdle);
   return sd_bus_reply_method_return(m, nullptr);

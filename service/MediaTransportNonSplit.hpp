@@ -79,14 +79,17 @@ class MediaTransportNonSplit : public MediaTransport{
   void startDataTimer();
   void stopDataTimer();
 
-  // Fds polled by the specialized implementations of this transport
-  struct pollfd m_pollFds[kMaxFds];
-
   // Interface to A2dp datapath
   IA2dpDataPathProcessing *dataPathService_m;
 
+  // Fds polled by the specialized implementations of this transport
+  struct pollfd m_pollFds[kMaxFds];
+
 private:
   virtual void processData() = 0;
+
+    // Fd to poll if this transport is stopped.
+  int m_stopFd;
 
   // Pair of socket descriptors for this transport
   int m_transportFd[kSocketPairOfFds];

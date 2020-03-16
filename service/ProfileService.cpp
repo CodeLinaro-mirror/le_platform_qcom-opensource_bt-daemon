@@ -76,7 +76,7 @@ void A2dpProfileService::disableService() {
   m_connectedDevAddr = {};
 }
 
-bt_status_t A2dpProfileService::setCpScms(bt_bdaddr_t *bd_addr, uint8_t cpScms) {
+bt_status_t A2dpProfileService::setCpScms(bt_bdaddr_t *UNUSED(bd_addr), uint8_t UNUSED(cpScms)) {
   ADK_LOG_ERROR(LOGTAG "%s Invalid use of CpScms flag setting.\n", __func__);
   return BT_STATUS_UNSUPPORTED;
 }

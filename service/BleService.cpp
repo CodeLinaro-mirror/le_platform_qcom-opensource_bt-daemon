@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -1292,7 +1292,7 @@ void BleService::gattClientDisconnectNative(int clientIf, string address,
   m_btGattIF->client->disconnect(clientIf, str2addr(address), conn_id);
 }
 
-void BleService::gattClientSetPreferredPhyNative(int clientIf, string address,
+void BleService::gattClientSetPreferredPhyNative(int UNUSED(clientIf), string address,
                                             int tx_phy, int rx_phy,
                                             int phy_options) {
   if (!m_btGattIF) return;
@@ -1462,7 +1462,7 @@ void BleService::gattClientScanFilterAddNative(int client_if,int filter_index,
     std::vector<gatt::apcf_command_t> filters) {
   if (!m_btGattIF) return;
 
-  int numFilters = filters.size();
+  size_t numFilters = filters.size();
   std::vector<ApcfCommand> apcf_filters;
 
   for(size_t i = 0; i < numFilters; i++)
@@ -1507,11 +1507,11 @@ void BleService::gattClientConfigureMTUNative(int conn_id, int mtu) {
 }
 
 void BleService::gattConnectionParameterUpdateNative(
-                                                int client_if, string address,
+                                                int UNUSED(client_if), string address,
                                                 int min_interval,
                                                 int max_interval, int latency,
-                                                int timeout, int min_ce_len,
-                                                int max_ce_len) {
+                                                int timeout, int UNUSED(min_ce_len),
+                                                int UNUSED(max_ce_len)) {
   if (!m_btGattIF) return;
 
   m_btGattIF->client->conn_parameter_update(
@@ -1584,7 +1584,7 @@ void BleService::gattServerDisconnectNative(int serverIf, string address,
   m_btGattIF->server->disconnect(serverIf, str2addr(address), conn_id);
 }
 
-void BleService::gattServerSetPreferredPhyNative(int serverIf, string address,
+void BleService::gattServerSetPreferredPhyNative(int UNUSED(serverIf), string address,
                                             int tx_phy, int rx_phy,
                                             int phy_options) {
   if (!m_btGattIF) return;
@@ -1655,7 +1655,7 @@ void BleService::gattServerSendNotificationNative(
 }
 
 void BleService::gattServerSendResponseNative(
-                                         int server_if, int conn_id,
+                                         int UNUSED(server_if), int conn_id,
                                          int trans_id, int status,
                                          int handle, int offset,
                                          std::vector<uint8_t> vect_val, int auth_req) {

@@ -126,7 +126,6 @@ void AvrcpTGService::disableService(void) {
   }
 
   while (!m_AvrcpDevices.empty()) {
-    Device *dev = m_AvrcpDevices.begin()->second;
     m_AvrcpDevices.erase(
         m_AvrcpDevices
             .begin());  // TODO: check that we are not leaking a Device
@@ -201,27 +200,27 @@ void AvrcpTGService::avrcpTgRcfeaturesCb(bt_bdaddr_t *bd_addr,
   });
 }
 
-void AvrcpTGService::avrcpTgGetplaystatusCb(bt_bdaddr_t *bd_addr) {
+void AvrcpTGService::avrcpTgGetplaystatusCb(bt_bdaddr_t *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpTGService::avrcpTgListplayerappAttrCb(bt_bdaddr_t *bd_addr) {
+void AvrcpTGService::avrcpTgListplayerappAttrCb(bt_bdaddr_t *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpTGService::avrcpTgListplayerappValuesCb(btrc_player_attr_t attr_id,
-                                                  bt_bdaddr_t *bd_addr) {
+void AvrcpTGService::avrcpTgListplayerappValuesCb(btrc_player_attr_t UNUSED(attr_id),
+                                                  bt_bdaddr_t *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpTGService::avrcpTgGetplayerappValueCb(uint8_t num_attr,
-                                                btrc_player_attr_t *p_attrs,
-                                                bt_bdaddr_t *bd_addr) {
+void AvrcpTGService::avrcpTgGetplayerappValueCb(uint8_t UNUSED(num_attr),
+                                                btrc_player_attr_t *UNUSED(p_attrs),
+                                                bt_bdaddr_t *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpTGService::avrcpTgSetplayerappValueCb(btrc_player_settings_t *p_vals,
-                                                bt_bdaddr_t *bd_addr) {
+void AvrcpTGService::avrcpTgSetplayerappValueCb(btrc_player_settings_t *UNUSED(p_vals),
+                                                bt_bdaddr_t *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
@@ -473,44 +472,44 @@ void AvrcpTGService::avrcpTgPassthroughCmdCb(int id, int keyState,
   });
 }
 
-void AvrcpTGService::avrcpTgSetaddrplayerCmdCb(uint16_t player_id,
-                                               bt_bdaddr_t *bd_addr) {
+void AvrcpTGService::avrcpTgSetaddrplayerCmdCb(uint16_t UNUSED(player_id),
+                                               bt_bdaddr_t *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpTGService::avrcpTgSetbrowsedplayerCmdCb(uint16_t player_id,
-                                                  bt_bdaddr_t *bd_addr) {
+void AvrcpTGService::avrcpTgSetbrowsedplayerCmdCb(uint16_t UNUSED(player_id),
+                                                  bt_bdaddr_t *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
 void AvrcpTGService::avrcpTgGetfolderitemsCmdCb(
-    uint8_t scope, uint32_t start_item, uint32_t end_item, uint8_t num_attr,
-    uint32_t *p_attr_ids, uint16_t size, RawAddress *bd_addr) {
+    uint8_t UNUSED(scope), uint32_t UNUSED(start_item), uint32_t UNUSED(end_item), uint8_t UNUSED(num_attr),
+    uint32_t *UNUSED(p_attr_ids), uint16_t UNUSED(size), RawAddress *UNUSED(bd_addr)) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
-void AvrcpTGService::avrcpTgChangePathCb(uint8_t direction, uint8_t *folder_uid,
-                                         RawAddress *bd_addr) {
+void AvrcpTGService::avrcpTgChangePathCb(uint8_t UNUSED(direction), uint8_t *UNUSED(folder_uid),
+                                         RawAddress *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
   ;
 }
 
-void AvrcpTGService::avrcpTgGetItemAttrCb(uint8_t scope, uint8_t *uid,
-                                          uint16_t uid_counter,
-                                          uint8_t num_attr,
-                                          btrc_media_attr_t *p_attrs,
-                                          RawAddress *bd_addr) {
+void AvrcpTGService::avrcpTgGetItemAttrCb(uint8_t UNUSED(scope), uint8_t *UNUSED(uid),
+                                          uint16_t UNUSED(uid_counter),
+                                          uint8_t UNUSED(num_attr),
+                                          btrc_media_attr_t *UNUSED(p_attrs),
+                                          RawAddress *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpTGService::avrcpTgPlayItemCb(uint8_t scope, uint16_t uid_counter,
-                                       uint8_t *uid, RawAddress *bd_addr) {
+void AvrcpTGService::avrcpTgPlayItemCb(uint8_t UNUSED(scope), uint16_t UNUSED(uid_counter),
+                                       uint8_t *UNUSED(uid), RawAddress *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpTGService::avrcpTgAddToNowPlayingCb(uint8_t scope, uint8_t *uid,
-                                              uint16_t uid_counter,
-                                              RawAddress *bd_addr) {
+void AvrcpTGService::avrcpTgAddToNowPlayingCb(uint8_t UNUSED(scope), uint8_t *UNUSED(uid),
+                                              uint16_t UNUSED(uid_counter),
+                                              RawAddress *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 

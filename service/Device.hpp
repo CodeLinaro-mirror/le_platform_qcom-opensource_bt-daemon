@@ -154,9 +154,9 @@ class Device {
                        // <MAX_NAME_LENGTH)
   std::string m_aliasName;
 
-  uint32_t m_cod;                 // Adapter's Class of Device
   std::set<std::string> m_uuids;  // UUID's supported by Device
   int8_t m_rssi;
+  uint32_t m_cod;                 // Adapter's Class of Device
   bt_device_type_t m_deviceType;
 
   bt_bond_state_t m_bondState;

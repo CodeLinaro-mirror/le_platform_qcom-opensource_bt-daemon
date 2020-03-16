@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -316,12 +316,12 @@ bool AvrcpCTService::setScan(Device *dev, Scan mode) {
   return true;
 }
 
-void AvrcpCTService::avrcpPassthroughRspCb(RawAddress *bd_addr, int id,
-                                           int key_state) {
+void AvrcpCTService::avrcpPassthroughRspCb(RawAddress *UNUSED(bd_addr), int UNUSED(id),
+                                           int UNUSED(key_state)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpCTService::avrcpGroupnavigationRspCb(int id, int key_state) {
+void AvrcpCTService::avrcpGroupnavigationRspCb(int UNUSED(id), int UNUSED(key_state)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
@@ -357,19 +357,19 @@ void AvrcpCTService::avrcpGetRcFeaturesCb(RawAddress *bd_addr, int features) {
   });
 }
 
-void AvrcpCTService::avrcpSetPlayerAppSettingRspCb(RawAddress *bd_addr,
-                                                   uint8_t accepted) {
+void AvrcpCTService::avrcpSetPlayerAppSettingRspCb(RawAddress *UNUSED(bd_addr),
+                                                   uint8_t UNUSED(accepted)) {
   ADK_LOG_NOTICE(LOGTAG "%s -- Unsupported", __func__);
 }
 
 void AvrcpCTService::avrcpPlayerAppSettingCb(
-    RawAddress *bd_addr, uint8_t num_attr, btrc_player_app_attr_t *app_attrs,
-    uint8_t num_ext_attr, btrc_player_app_ext_attr_t *ext_attrs) {
+    RawAddress *UNUSED(bd_addr), uint8_t UNUSED(num_attr), btrc_player_app_attr_t *UNUSED(app_attrs),
+    uint8_t UNUSED(num_ext_attr), btrc_player_app_ext_attr_t *UNUSED(ext_attrs)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
 void AvrcpCTService::avrcpPlayerAppSettingChangedCb(
-    RawAddress *bd_addr, btrc_player_settings_t *p_vals) {
+    RawAddress *UNUSED(bd_addr), btrc_player_settings_t *UNUSED(p_vals)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
@@ -415,8 +415,8 @@ void AvrcpCTService::avrcpRegisterNotificationAbsVolCb(RawAddress *bd_addr,
   });
 }
 
-void AvrcpCTService::avrcpTrackChangedCb(RawAddress *bd_addr, uint8_t num_attr,
-                                         btrc_element_attr_val_t *p_attrs) {
+void AvrcpCTService::avrcpTrackChangedCb(RawAddress *bd_addr, uint8_t UNUSED(num_attr),
+                                         btrc_element_attr_val_t *UNUSED(p_attrs)) {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
 
   struct CallbackData {
@@ -433,59 +433,59 @@ void AvrcpCTService::avrcpTrackChangedCb(RawAddress *bd_addr, uint8_t num_attr,
   });
 }
 
-void AvrcpCTService::avrcpPlayPositionChangedCb(RawAddress *bd_addr,
-                                                uint32_t song_len,
-                                                uint32_t song_pos) {
+void AvrcpCTService::avrcpPlayPositionChangedCb(RawAddress *UNUSED(bd_addr),
+                                                uint32_t UNUSED(song_len),
+                                                uint32_t UNUSED(song_pos)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpCTService::avrcpPlayStatusChangedCb(RawAddress *bd_addr,
-                                              btrc_play_status_t play_status) {
+void AvrcpCTService::avrcpPlayStatusChangedCb(RawAddress *UNUSED(bd_addr),
+                                              btrc_play_status_t UNUSED(play_status)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
 void AvrcpCTService::avrcpGetFolderItemsCb(
-    RawAddress *bd_addr, btrc_status_t status,
-    const btrc_folder_items_t *folder_items, uint8_t count) {
+    RawAddress *UNUSED(bd_addr), btrc_status_t UNUSED(status),
+    const btrc_folder_items_t *UNUSED(folder_items), uint8_t UNUSED(count)) {
   ADK_LOG_NOTICE(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpCTService::avrcpChangePathCb(RawAddress *bd_addr, uint8_t count) {
+void AvrcpCTService::avrcpChangePathCb(RawAddress *UNUSED(bd_addr), uint8_t UNUSED(count)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpCTService::avrcpSetBrowsedPlayerCb(RawAddress *bd_addr,
-                                             uint8_t num_items, uint8_t depth) {
+void AvrcpCTService::avrcpSetBrowsedPlayerCb(RawAddress *UNUSED(bd_addr),
+                                             uint8_t UNUSED(num_items), uint8_t UNUSED(depth)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpCTService::avrcpSetAddressedPlayerCb(RawAddress *bd_addr,
-                                               uint8_t status) {
+void AvrcpCTService::avrcpSetAddressedPlayerCb(RawAddress *UNUSED(bd_addr),
+                                               uint8_t UNUSED(status)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void AvrcpCTService::avrcpVendorGetCapRspCb(bt_bdaddr_t *bd_addr, int cap_id,
-                                            uint32_t *supported_values,
-                                            int num_supported,
-                                            uint8_t rsp_type) {
+void AvrcpCTService::avrcpVendorGetCapRspCb(bt_bdaddr_t *UNUSED(bd_addr), int UNUSED(cap_id),
+                                            uint32_t *UNUSED(supported_values),
+                                            int UNUSED(num_supported),
+                                            uint8_t UNUSED(rsp_type)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
 void AvrcpCTService::avrcpVendorListPlayerAppSettingAttribRspCb(
-    bt_bdaddr_t *bd_addr, uint8_t *supported_attribs, int num_attrib,
-    uint8_t rsp_type) {
+    bt_bdaddr_t *UNUSED(bd_addr), uint8_t *UNUSED(supported_attribs), int UNUSED(num_attrib),
+    uint8_t UNUSED(rsp_type)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
 void AvrcpCTService::avrcpVendorListPlayerAppSettingValueRspCb(
-    bt_bdaddr_t *bd_addr, uint8_t *supported_val, uint8_t num_supported,
-    uint8_t rsp_type) {
+    bt_bdaddr_t *UNUSED(bd_addr), uint8_t *UNUSED(supported_val), uint8_t UNUSED(num_supported),
+    uint8_t UNUSED(rsp_type)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
 void AvrcpCTService::avrcpVendorCurrentPlayerAppSettingRspCb(
-    bt_bdaddr_t *bd_addr, uint8_t *supported_ids, uint8_t *supported_val,
-    uint8_t num_attrib, uint8_t rsp_type) {
+    bt_bdaddr_t *UNUSED(bd_addr), uint8_t *UNUSED(supported_ids), uint8_t *UNUSED(supported_val),
+    uint8_t UNUSED(num_attrib), uint8_t UNUSED(rsp_type)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
@@ -595,151 +595,151 @@ void AvrcpCTService::avrcpVendorGetElementAttribRspCb(
 }
 
 bt_status_t AvrcpCTService::avrcpVendorGetPlayStatusRspCb(
-    bt_bdaddr_t *bd_addr, btrc_play_status_t play_status, uint32_t song_len,
-    uint32_t song_pos) {
+    bt_bdaddr_t *UNUSED(bd_addr), btrc_play_status_t UNUSED(play_status), uint32_t UNUSED(song_len),
+    uint32_t UNUSED(song_pos)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
   return BT_STATUS_SUCCESS;
 }
 
-void AvrcpCTService::avrcpVendorPassthroughRspCb(int id, int key_state,
-                                                 bt_bdaddr_t *bd_addr) {
+void AvrcpCTService::avrcpVendorPassthroughRspCb(int UNUSED(id), int UNUSED(key_state),
+                                                 bt_bdaddr_t *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
 bt_status_t AvrcpCTService::avrcpVendorBrowseConnectionStateCb(
-    bool state, bt_bdaddr_t *bd_addr) {
+    bool UNUSED(state), bt_bdaddr_t *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
   return BT_STATUS_SUCCESS;
 }
 
 bt_status_t AvrcpCTService::avrcpVendorSetAddressedPlayerCb(
-    bt_bdaddr_t *bd_addr, btrc_status_t rsp_status) {
+    bt_bdaddr_t *UNUSED(bd_addr), btrc_status_t UNUSED(rsp_status)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
   return BT_STATUS_SUCCESS;
 }
 
 bt_status_t AvrcpCTService::avrcpVendorSetBrowsedPlayerCb(
-    bt_bdaddr_t *bd_addr, btrc_status_t rsp_status, uint32_t num_items,
-    uint16_t charset_id, uint8_t folder_depth,
-    btrc_br_folder_name_t *p_folders) {
+    bt_bdaddr_t *UNUSED(bd_addr), btrc_status_t UNUSED(rsp_status), uint32_t UNUSED(num_items),
+    uint16_t UNUSED(charset_id), uint8_t UNUSED(folder_depth),
+    btrc_br_folder_name_t *UNUSED(p_folders)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
   return BT_STATUS_SUCCESS;
 }
 
-bt_status_t AvrcpCTService::avrcpVendorChangePathCb(bt_bdaddr_t *bd_addr,
-                                                    btrc_status_t rsp_status,
-                                                    uint32_t num_items) {
+bt_status_t AvrcpCTService::avrcpVendorChangePathCb(bt_bdaddr_t *UNUSED(bd_addr),
+                                                    btrc_status_t UNUSED(rsp_status),
+                                                    uint32_t UNUSED(num_items)) {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   return BT_STATUS_SUCCESS;
 }
 
 bt_status_t AvrcpCTService::avrcpVendorGetFolderItemsCb(
-    bt_bdaddr_t *bd_addr, uint32_t start_item, uint32_t end_item,
-    btrc_status_t rsp_status, uint16_t num_items,
-    btrc_folder_items_t *p_items) {
+    bt_bdaddr_t *UNUSED(bd_addr), uint32_t UNUSED(start_item), uint32_t UNUSED(end_item),
+    btrc_status_t UNUSED(rsp_status), uint16_t UNUSED(num_items),
+    btrc_folder_items_t *UNUSED(p_items)) {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   return BT_STATUS_SUCCESS;
 }
 
 bt_status_t AvrcpCTService::avrcpVendorGetItemAttributesCb(
-    bt_bdaddr_t *bd_addr, btrc_status_t rsp_status, uint8_t num_attr,
-    btrc_element_attr_val_t *p_attrs) {
+    bt_bdaddr_t *UNUSED(bd_addr), btrc_status_t UNUSED(rsp_status), uint8_t UNUSED(num_attr),
+    btrc_element_attr_val_t *UNUSED(p_attrs)) {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   return BT_STATUS_SUCCESS;
 }
 
-bt_status_t AvrcpCTService::avrcpVendorPlayItemCb(bt_bdaddr_t *bd_addr,
-                                                  btrc_status_t rsp_status) {
+bt_status_t AvrcpCTService::avrcpVendorPlayItemCb(bt_bdaddr_t *UNUSED(bd_addr),
+                                                  btrc_status_t UNUSED(rsp_status)) {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   return BT_STATUS_SUCCESS;
 }
 
 bt_status_t AvrcpCTService::avrcpVendorAddToNowPlayingCb(
-    bt_bdaddr_t *bd_addr, btrc_status_t rsp_status) {
+    bt_bdaddr_t *UNUSED(bd_addr), btrc_status_t UNUSED(rsp_status)) {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   return BT_STATUS_SUCCESS;
 }
 
-bt_status_t AvrcpCTService::avrcpVendorSearchCb(bt_bdaddr_t *bd_addr,
-                                                btrc_status_t rsp_status,
-                                                uint16_t uid_counter,
-                                                uint32_t num_item) {
+bt_status_t AvrcpCTService::avrcpVendorSearchCb(bt_bdaddr_t *UNUSED(bd_addr),
+                                                btrc_status_t UNUSED(rsp_status),
+                                                uint16_t UNUSED(uid_counter),
+                                                uint32_t UNUSED(num_item)) {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   return BT_STATUS_SUCCESS;
 }
 
 int AvrcpCTService::sd_controlPlay(sd_bus_message *m, void *userdata,
-                                   sd_bus_error *ret_error) {
+                                   sd_bus_error *UNUSED(ret_error)) {
   gAvrcpCTService->handlePassThroughCmdReq(CMD_ID_PLAY,
                                            static_cast<Device *>(userdata));
   return sd_bus_reply_method_return(m, nullptr);
 }
 
 int AvrcpCTService::sd_controlPause(sd_bus_message *m, void *userdata,
-                                    sd_bus_error *ret_error) {
+                                    sd_bus_error *UNUSED(ret_error)) {
   gAvrcpCTService->handlePassThroughCmdReq(CMD_ID_PAUSE,
                                            static_cast<Device *>(userdata));
   return sd_bus_reply_method_return(m, nullptr);
 }
 
 int AvrcpCTService::sd_controlStop(sd_bus_message *m, void *userdata,
-                                   sd_bus_error *ret_error) {
+                                   sd_bus_error *UNUSED(ret_error)) {
   gAvrcpCTService->handlePassThroughCmdReq(CMD_ID_STOP,
                                            static_cast<Device *>(userdata));
   return sd_bus_reply_method_return(m, nullptr);
 }
 
 int AvrcpCTService::sd_controlNext(sd_bus_message *m, void *userdata,
-                                   sd_bus_error *ret_error) {
+                                   sd_bus_error *UNUSED(ret_error)) {
   gAvrcpCTService->handlePassThroughCmdReq(CMD_ID_FORWARD,
                                            static_cast<Device *>(userdata));
   return sd_bus_reply_method_return(m, nullptr);
 }
 
 int AvrcpCTService::sd_controlPrevious(sd_bus_message *m, void *userdata,
-                                       sd_bus_error *ret_error) {
+                                       sd_bus_error *UNUSED(ret_error)) {
   gAvrcpCTService->handlePassThroughCmdReq(CMD_ID_BACKWARD,
                                            static_cast<Device *>(userdata));
   return sd_bus_reply_method_return(m, nullptr);
 }
 
 int AvrcpCTService::sd_controlVolumeUp(sd_bus_message *m, void *userdata,
-                                       sd_bus_error *ret_error) {
+                                       sd_bus_error *UNUSED(ret_error)) {
   gAvrcpCTService->handlePassThroughCmdReq(CMD_ID_VOL_UP,
                                            static_cast<Device *>(userdata));
   return sd_bus_reply_method_return(m, nullptr);
 }
 
 int AvrcpCTService::sd_controlVolumeDown(sd_bus_message *m, void *userdata,
-                                         sd_bus_error *ret_error) {
+                                         sd_bus_error *UNUSED(ret_error)) {
   gAvrcpCTService->handlePassThroughCmdReq(CMD_ID_VOL_DOWN,
                                            static_cast<Device *>(userdata));
   return sd_bus_reply_method_return(m, nullptr);
 }
 
 int AvrcpCTService::sd_controlFastForward(sd_bus_message *m, void *userdata,
-                                          sd_bus_error *ret_error) {
+                                          sd_bus_error *UNUSED(ret_error)) {
   gAvrcpCTService->handlePassThroughCmdReq(CMD_ID_FF,
                                            static_cast<Device *>(userdata));
   return sd_bus_reply_method_return(m, nullptr);
 }
 
 int AvrcpCTService::sd_controlRewind(sd_bus_message *m, void *userdata,
-                                     sd_bus_error *ret_error) {
+                                     sd_bus_error *UNUSED(ret_error)) {
   gAvrcpCTService->handlePassThroughCmdReq(CMD_ID_REWIND,
                                            static_cast<Device *>(userdata));
   return sd_bus_reply_method_return(m, nullptr);
 }
 
 int AvrcpCTService::sd_controlPropertyGetConnected(
-    sd_bus *bus, const char *path, const char *interface, const char *property,
-    sd_bus_message *reply, void *userdata, sd_bus_error *ret_error) {
+    sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface), const char *UNUSED(property),
+    sd_bus_message *reply, void *userdata, sd_bus_error *UNUSED(ret_error)) {
   Device *pAvrcpDev = static_cast<Device *>(userdata);
 
   bool connected =
       (gAvrcpCTService->m_AvrcpDevices.find(pAvrcpDev->getDeviceAddr()) !=
        gAvrcpCTService->m_AvrcpDevices.end());
-  return sd_bus_message_append(reply, TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN),
+  return sd_bus_message_append(reply, TYPE_TO_STR<SD_BUS_TYPE_BOOLEAN>::value,
                                connected);
 }
 

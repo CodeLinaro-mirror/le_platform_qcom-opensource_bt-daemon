@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -37,9 +37,14 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 extern sd_bus *g_sdbus;
 extern sd_event *g_eventLoop;
 
-#define TYPE_TO_STR(...) ((const char[]){__VA_ARGS__, 0})
+template <char... Args>
+ struct TYPE_TO_STR {
+     static constexpr const char value[] = {Args..., '\0'};
+ };
+ template <char... Args>
+ constexpr const char TYPE_TO_STR<Args...>::value[];
 
-static uint64_t get_timer_delay(uint64_t delay_us) {
+static inline uint64_t get_timer_delay(uint64_t delay_us) {
   uint64_t usec;
   int res = sd_event_now(g_eventLoop, CLOCK_MONOTONIC, &usec);
   if (res < 0) {
@@ -50,5 +55,6 @@ static uint64_t get_timer_delay(uint64_t delay_us) {
   usec += delay_us;
   return usec;
 }
+
 
 #endif /* SERVICE_SDBUS_HPP_ */

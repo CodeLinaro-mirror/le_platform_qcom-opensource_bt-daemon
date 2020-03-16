@@ -97,7 +97,7 @@ int A2dpSourceServiceNonSplit::serviceProcessData(void *data) {
   return -1;
 }
 
-void A2dpSourceServiceNonSplit::mtuPacketTypeVendorCb(uint16_t mtu, uint8_t packettype,
+void A2dpSourceServiceNonSplit::mtuPacketTypeVendorCb(uint16_t mtu, uint8_t UNUSED(packettype),
                                               bt_bdaddr_t *bd_addr) {
   ADK_LOG_NOTICE(LOGTAG "%s src_mtu: %d", __func__, mtu);
   struct CallbackData {

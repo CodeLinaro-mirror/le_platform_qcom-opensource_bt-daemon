@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -103,7 +103,7 @@ AgentCapability from_string<AgentCapability>(const std::string &str) {
   }
 }
 
-static int sd_agentDisconnect(sd_bus_track *track, void *userdata) {
+static int sd_agentDisconnect(sd_bus_track *UNUSED(track), void *userdata) {
   std::shared_ptr<Agent> agent =
       AgentManager::getAgent(static_cast<Agent *>(userdata));
   if (!agent) {
@@ -126,7 +126,7 @@ static int sd_agentDisconnect(sd_bus_track *track, void *userdata) {
 AgentRequest::~AgentRequest() {
   if (slot) {
     sd_bus_slot_unref(slot);
-    slot == nullptr;
+    slot = nullptr;
   }
 
   if (cb) {
@@ -214,7 +214,7 @@ void Agent::agentRelease() {
 }
 
 int sd_pincodeReply(sd_bus_message *m, void *userdata,
-                    sd_bus_error *ret_error) {
+                    sd_bus_error *UNUSED(ret_error)) {
   struct AgentRequest *req = (struct AgentRequest *)userdata;
   std::shared_ptr<Agent> agent = req->agent.lock();
   if (!agent) {
@@ -267,7 +267,7 @@ done:
 }
 
 int sd_passphraseSimpleAgentReply(sd_bus_message *m, void *userdata,
-                                  sd_bus_error *ret_error) {
+                                  sd_bus_error *UNUSED(ret_error)) {
   struct AgentRequest *req = (struct AgentRequest *)userdata;
   std::shared_ptr<Agent> agent = req->agent.lock();
   if (!agent) {
@@ -340,7 +340,7 @@ static int confirmationRequestNew(const std::shared_ptr<AgentRequest> &req,
 }
 
 static int authorizationRequestNew(const std::shared_ptr<AgentRequest> &req,
-                                   const char *device_path) {
+                                   const char *UNUSED(device_path)) {
   std::shared_ptr<Agent> agent = req->agent.lock();
   if (!agent) {
     return -1;
@@ -507,7 +507,7 @@ int AgentManager::sd_registerAgent(sd_bus_message *m, void *userdata,
   }
 
   int res = sd_bus_message_read(
-      m, TYPE_TO_STR(SD_BUS_TYPE_OBJECT_PATH, SD_BUS_TYPE_STRING), &path,
+      m, TYPE_TO_STR<SD_BUS_TYPE_OBJECT_PATH, SD_BUS_TYPE_STRING>::value, &path,
       &capability);
   if (res < 0) {
     return bt_error_invalid_args(ret_error);

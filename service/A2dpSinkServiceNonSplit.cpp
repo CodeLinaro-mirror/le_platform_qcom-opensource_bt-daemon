@@ -264,13 +264,13 @@ void A2dpSinkServiceNonSplit::audioStateCb(const RawAddress &bd_addr,
   });
 }
 
-void A2dpSinkServiceNonSplit::audioConfigCb(const RawAddress &bd_addr,
-                                    uint32_t sample_rate,
-                                    uint8_t channel_count) {
+void A2dpSinkServiceNonSplit::audioConfigCb(const RawAddress &UNUSED(bd_addr),
+                                    uint32_t UNUSED(sample_rate),
+                                    uint8_t UNUSED(channel_count)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
-void A2dpSinkServiceNonSplit::audioFocusRequestVendorCb(bt_bdaddr_t *bd_addr) {
+void A2dpSinkServiceNonSplit::audioFocusRequestVendorCb(bt_bdaddr_t *UNUSED(bd_addr)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 
@@ -328,7 +328,7 @@ void A2dpSinkServiceNonSplit::audioDataReadVendorCb(bt_bdaddr_t *bd_addr) {
   });
 }
 
-void A2dpSinkServiceNonSplit::registrationVendorCb(bool state) {
+void A2dpSinkServiceNonSplit::registrationVendorCb(bool UNUSED(state)) {
   ADK_LOG_INFO(LOGTAG "%s -- Unsupported", __func__);
 }
 

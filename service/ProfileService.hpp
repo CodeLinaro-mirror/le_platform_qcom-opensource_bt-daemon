@@ -37,6 +37,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 
 #include "MediaTransport.hpp"
+#include "Common.hpp"
 
 class Adapter;
 
@@ -108,8 +109,8 @@ public:
   // From ProfileService
   void enableService() override = 0;
   void disableService() override = 0;
-  bool connect(bt_bdaddr_t *devAddr) final { return false; }
-  bool disconnect(bt_bdaddr_t *devAddr) final { return false; }
+  bool connect(bt_bdaddr_t *UNUSED(devAddr)) final { return false; }
+  bool disconnect(bt_bdaddr_t *UNUSED(devAddr)) final { return false; }
   bool isConnectable() final { return true; }
 };
 

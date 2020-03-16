@@ -80,7 +80,7 @@ protected:
   virtual void createTransport(const RawAddress &bd_addr,
                                uint16_t codec,
                                btav_codec_config_t codec_config) = 0;
-  virtual void connectedCb(const RawAddress &bd_addr) {}
+  virtual void connectedCb(const RawAddress &UNUSED(bd_addr)) {}
   void updateSupportedCodecs();
 
   // List of codec configs supported by the endpoints associated to this service
