@@ -1645,7 +1645,38 @@ int MediaManager::parsePlayerProperties(MediaMPRISPlayer *mpris,
     }
 
     // TODO: extract common block
-    if (strcasecmp(key, "CanPlay") == 0) {
+    if (strcasecmp(key, "PlaybackStatus") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR(SD_BUS_TYPE_STRING));
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+      char *playback_status;
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &playback_status);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      mpris->playbackStatus = playback_status;
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+
+      if (g_MediaManager != nullptr){
+        if (g_MediaManager->m_avrcpTgService != nullptr){
+          if (!g_MediaManager->m_avrcpTgService->setPlaybackStatus(mpris->playbackStatus)){
+            ADK_LOG_ERROR(LOGTAG "Failed to set PlaybackState");
+          }
+        } else {
+          ADK_LOG_ERROR(LOGTAG "No AvrcpTG object registered");
+        }
+      } else {
+        ADK_LOG_ERROR(LOGTAG "No MediaManager object");
+      }
+
+    } else if (strcasecmp(key, "CanPlay") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
                                            TYPE_TO_STR(SD_BUS_TYPE_BOOLEAN));
       if (res < 0) {
