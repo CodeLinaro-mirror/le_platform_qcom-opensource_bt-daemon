@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -62,6 +62,8 @@ class AvrcpTGService final : public AvrcpProfileService {
   long getCurrentTrackId() const { return mCurrentTrackID;}
   btrc_notification_type_t getTrackChangeNotiType() const { return mTrackChangeNotiType;}
 
+  bool setPlaybackStatus(const std::string &playback_status);
+
   void registerMPRISPlayer(MediaMPRISPlayer *player) { m_mprisPlayer = player; }
   void unregisterMPRISPlayer(MediaMPRISPlayer *player) { m_mprisPlayer = nullptr; }
 
@@ -116,9 +118,11 @@ private:
                                 btrc_remote_features_t features);
   static bool CopyAttribute(uint8_t* attribute_value_array, const std::string &attribute);
   bool sendTrackChangedNotification(long track_id);
-
+  bool sendPlayStatusNotification(btrc_play_status_t play_status);
 private:
   static AvrcpTGService *gAvrcpTGService;
+
+  btrc_play_status_t m_playStatus;
 
   long mCurrentTrackID;
   btrc_notification_type_t mTrackChangeNotiType;
@@ -129,6 +133,10 @@ private:
   std::map<bt_bdaddr_t, Device *> m_AvrcpDevices;
   // TODO:  could there be a list of players?
   MediaMPRISPlayer *m_mprisPlayer;
+
+  void registerEvent(btrc_event_id_t event, bool registered);
+  bool isEventRegistered(btrc_event_id_t event);
+  std::map<int, bool> m_RegisteredEvents;
 };
 
 #endif  // AVRCPTGSERVICE_HPP
