@@ -367,9 +367,8 @@ int Device::sd_pairDevice(sd_bus_message *m, void *userdata,
     pDevice->m_bondReq = nullptr;
     return bt_error_failed(ret_error);
   }
-  // sd_bus seems to expect 1 to indicate success,
-  // (note that 0 causes org.freedesktop.DBus.Error.UnknownMethod)
-  return 1;
+
+  return sd_bus_reply_method_return(m, nullptr);
 }
 
 int Device::sd_cancelDevicePairing(sd_bus_message *m, void *userdata,

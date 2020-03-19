@@ -241,8 +241,7 @@ int MediaPlayer::sd_playerAction(sd_bus_message *m, void *userdata,
       player->m_device->getAdapter()->findConnectableService<AvrcpCTService>();
   avrcp->handlePassThroughCmdReq(key, player->m_device);
 
-  sd_bus_reply_method_return(m, nullptr);
-  return 0;
+  return sd_bus_reply_method_return(m, nullptr);
 }
 
 int MediaPlayer::sd_getEqualizer(sd_bus *bus, const char *path,
