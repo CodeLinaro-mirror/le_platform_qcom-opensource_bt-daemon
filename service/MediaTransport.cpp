@@ -241,6 +241,12 @@ int MediaTransport::sd_get_codec(sd_bus *bus, const char *path,
                                  sd_bus_error *ret_error) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
   uint8_t codec = pTransport->m_codec;
+  if (codec == A2DP_SINK_AUDIO_CODEC_APTX_AD) {
+    // For NON_A2DP_CODEC, i.e. not standard A2dp codecs) the actual vendor codec id
+    // will be extracted from the capabilities blob
+    codec = NON_A2DP_CODEC;
+  }
+  ADK_LOG_NOTICE(LOGTAG "%s codec: %d \n", __func__, codec);
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_BYTE, &codec);
 }
 
