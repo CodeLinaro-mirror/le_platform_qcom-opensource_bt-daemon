@@ -404,8 +404,11 @@ void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
   queueBtCallback([data](void) -> void {
     Device *device = gA2dpSourceService->getAdapter()->getDevice(data->bd_addr);
     if (!device) {
+      if (gA2dpSourceService->getConnectedDevice() == data->bd_addr) {
+        gA2dpSourceService->setDeviceForService(DeviceState::kDisconnected, {});}
       return;
     }
+
 
     auto transport = device->getTransport();
 
