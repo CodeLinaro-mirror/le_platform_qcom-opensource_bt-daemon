@@ -823,7 +823,7 @@ void Adapter::flushDeviceList(bool bAll) {
   auto iter = m_devices.begin();
   while (iter != m_devices.end()) {
     Device *dev = iter->second;
-    if (bAll || !dev->getIsBonded()) {
+    if (bAll || !(dev->isACLConnected() || dev->getIsBonded())) {
       iter = m_devices.erase(iter);
       delete dev;
     } else {
