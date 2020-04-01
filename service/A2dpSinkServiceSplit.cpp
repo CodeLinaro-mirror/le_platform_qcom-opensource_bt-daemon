@@ -126,6 +126,8 @@ void A2dpSinkServiceSplit::connectionStateCb(const RawAddress &bd_addr,
   queueBtCallback([data](void) -> void {
     Device *device = gA2dpSinkService->getAdapter()->getDevice(data->bd_addr);
     if (!device) {
+      if (gA2dpSinkService->getConnectedDevice() == data->bd_addr) {
+        gA2dpSinkService->setDeviceForService(DeviceState::kDisconnected, {});}
       return;
     }
 
