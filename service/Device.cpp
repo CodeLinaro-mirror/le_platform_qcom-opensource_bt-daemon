@@ -765,13 +765,21 @@ int Device::sd_getDisconnectReason(sd_bus *bus, const char *path,
                                      pDev->m_disconnectReason);
 }
 
-
+int Device::sd_getRSSI(sd_bus *bus, const char *path,
+                       const char *interface, const char *property,
+                       sd_bus_message *reply, void *userdata,
+                       sd_bus_error *ret_error) {
+  ADK_LOG_NOTICE(LOGTAG " %s", __func__);
+  Device *pDev = static_cast<Device *>(userdata);
+  // Units in dBm (as specified in the core spec)
+  return sd_bus_message_append(reply, "n", pDev->m_rssi);
+}
 
 bool Device::getIsBonded() { return (m_bondState > BT_BOND_STATE_BONDING); }
 
 Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
                const std::string &name, const std::string &friendlyName,
-               int32_t rssi, uint32_t cod, bt_device_type_t device_type, bt_bond_state_t bond_state)
+               int8_t rssi, uint32_t cod, bt_device_type_t device_type, bt_bond_state_t bond_state)
     : m_adapter(adapter),
       m_addr(address),
       m_name(name),
@@ -904,6 +912,8 @@ void Device::createDbusDeviceObject() {
       SD_BUS_PROPERTY("DisconnectReason", "u", Device::sd_getDisconnectReason, 0,
                       SD_BUS_VTABLE_PROPERTY_EXPLICIT),
       SD_BUS_PROPERTY("ConnectedA2DPUUID", "s", Device::sd_propertyGetConnectedA2DPUUID, 0,
+                      SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+      SD_BUS_PROPERTY("RSSI", "n", Device::sd_getRSSI, 0,
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_VTABLE_END};
 

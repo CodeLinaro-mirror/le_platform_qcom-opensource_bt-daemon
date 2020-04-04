@@ -560,7 +560,7 @@ void Adapter::deviceFoundCb(int numProperties, bt_property_t *properties) {
     std::string bdName;
     std::string bdFriendlyName;
     uint32_t nCOD;
-    int rssi;
+    int8_t rssi;
     bt_device_type_t bdType;
 
     for (const BtProperty &property : data->properties) {
@@ -579,6 +579,7 @@ void Adapter::deviceFoundCb(int numProperties, bt_property_t *properties) {
           break;
         case BT_PROPERTY_REMOTE_RSSI:
           memcpy(&rssi, property.value.data(), property.value.size());
+          ADK_LOG_INFO(LOGTAG " -- BT_PROPERTY_REMOTE_RSSI: %d\n", rssi);
           break;
         case BT_PROPERTY_REMOTE_FRIENDLY_NAME:
           bdFriendlyName =
