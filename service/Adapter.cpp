@@ -963,9 +963,8 @@ int Adapter::disconnectProfiles(Device *dev, sd_bus_message *m,
   // Add a reference to the msg, so it can be returned upon disconnection
   // completion along with timeout handler setup
   dev->setDisconnectReqTimer(m);
-  // sd_bus seems to expect 1 to indicate success,
-  // (note that 0 causes org.freedesktop.DBus.Error.UnknownMethod)
-  return 1;
+
+  return sd_bus_reply_method_return(m, nullptr);
 }
 
 int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
@@ -1039,9 +1038,8 @@ int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
         return bt_error_failed(ret_error);
       }
     }
-    // sd_bus seems to expect 1 to indicate success,
-    // (note that 0 causes org.freedesktop.DBus.Error.UnknownMethod)
-    return 1;
+
+    return sd_bus_reply_method_return(m, nullptr);
   }
 }
 
