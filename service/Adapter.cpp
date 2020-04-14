@@ -964,7 +964,7 @@ int Adapter::disconnectProfiles(Device *dev, sd_bus_message *m,
   // completion along with timeout handler setup
   dev->setDisconnectReqTimer(m);
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return 1;  // sd_bus reply will come later
 }
 
 int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
@@ -973,7 +973,7 @@ int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
     ADK_LOG_NOTICE(LOGTAG "connectProfiles not ready \n");
     return bt_error_not_ready(ret_error);
   }
-  ADK_LOG_DEBUG(LOGTAG "%s\n", __func__);
+  ADK_LOG_DEBUG(LOGTAG "%s connectProfiles(%s)\n", __func__, uuid.c_str());
   if (!uuid.empty()) {
     // check if the connect request is for specific uuid and the service
     // availabilty before connection initiation
@@ -1039,7 +1039,7 @@ int Adapter::connectProfiles(Device *dev, sd_bus_message *m,
       }
     }
 
-    return sd_bus_reply_method_return(m, nullptr);
+    return 1;  // sd_bus reply will come later
   }
 }
 

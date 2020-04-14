@@ -368,7 +368,7 @@ int Device::sd_pairDevice(sd_bus_message *m, void *userdata,
     return bt_error_failed(ret_error);
   }
 
-  return sd_bus_reply_method_return(m, nullptr);
+  return 1;  // sd_bus reply will come later
 }
 
 int Device::sd_cancelDevicePairing(sd_bus_message *m, void *userdata,
@@ -500,6 +500,7 @@ void Device::removeDeviceReqComplete() {
 int Device::disconnTimerExpired(sd_event_source *s, uint64_t usec,
                                 void *userdata) {
   Device *pDev = static_cast<Device *>(userdata);
+  ADK_LOG_NOTICE(LOGTAG "disconnTimerExpired\n");
   if (pDev->m_sd_disconnReq) {
     sd_event_source_unref(pDev->m_disconnTimer);
     pDev->m_disconnTimer = nullptr;
@@ -515,6 +516,7 @@ int Device::disconnTimerExpired(sd_event_source *s, uint64_t usec,
 int Device::connectTimerExpired(sd_event_source *s, uint64_t usec,
                                 void *userdata) {
   Device *pDev = static_cast<Device *>(userdata);
+  ADK_LOG_NOTICE(LOGTAG "connTimerExpired\n");
   if (pDev->m_sd_connectReq) {
     sd_event_source_unref(pDev->m_connectTimer);
     pDev->m_connectTimer = nullptr;
@@ -546,7 +548,7 @@ int Device::removeDeviceTimerExpired(sd_event_source *s, uint64_t usec,
 int Device::sd_connect(sd_bus_message *m, void *userdata,
                        sd_bus_error *ret_error) {
   Device *pDev = static_cast<Device *>(userdata);
-  ADK_LOG_NOTICE(LOGTAG " Connect request\n");
+  ADK_LOG_NOTICE(LOGTAG " sd_connect() Connect request\n");
 
   if (pDev->m_sd_connectReq) {
     // Connection is in progress
@@ -584,7 +586,7 @@ int Device::sd_connectProfile(sd_bus_message *m, void *userdata,
     return bt_error_invalid_args(ret_error);
   }
 
-  ADK_LOG_NOTICE(LOGTAG " Got Connect request for profile %s\n", uuid);
+  ADK_LOG_NOTICE(LOGTAG "sd_connectProfile() Got Connect request for profile %s\n", uuid);
   return pDev->m_adapter->connectProfiles(pDev, m, uuid, ret_error);
 }
 
