@@ -296,7 +296,7 @@ class Device {
   void cancelAuthRequest(bool bAbort);
   void callCancelAuthAgent();
 
-  void bondStateChanged(bt_bond_state_t new_state, bool *bRemove);
+  void bondStateChanged(bt_status_t status, bt_bond_state_t new_state, bool *bRemove);
   void updateConnection(bt_acl_state_t state);
 
   void devAddConnection(const std::string &uuid);

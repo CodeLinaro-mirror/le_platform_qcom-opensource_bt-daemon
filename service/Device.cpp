@@ -50,7 +50,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 struct BondingReq {
   sd_bus_message *sd_msg;
-
   sd_bus_track *sd_listener;
   std::weak_ptr<Agent> agent;
   Device *pDev;
@@ -301,7 +300,11 @@ void Device::emitConnectedA2DPUUID() {
                                  DEVICE_INTERFACE, "ConnectedA2DPUUID", nullptr);
 }
 
-void Device::bondStateChanged(bt_bond_state_t new_state, bool *bRemove) {
+void Device::bondStateChanged(bt_status_t status, bt_bond_state_t new_state, bool *bRemove) {
+const sd_bus_error *berror = nullptr;
+
+  ADK_LOG_DEBUG(LOGTAG "bondStateChanged : status %d state %d\n", status, new_state);
+
   if (m_bondState == new_state) {
     *bRemove = false;
     return;
@@ -309,20 +312,58 @@ void Device::bondStateChanged(bt_bond_state_t new_state, bool *bRemove) {
 
   m_bondState = new_state;
 
-  // Update the State change to the listeners
-  sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(), DEVICE_INTERFACE,
-                                 "Paired", nullptr);
-
   if (m_bondState == BT_BOND_STATE_BONDING) {
     *bRemove = false;
     return;
   }
 
+  switch (status) {
+  case BT_STATUS_SUCCESS:
+  case BT_STATUS_DONE: // request already completed
+    // do nothing
+    break;
+  case BT_STATUS_FAIL: // (org.bluez.Error.Failed or org.bluez.Error.AuthenticationFailed?)
+    berror = bt_error_failed();
+    break;
+  case BT_STATUS_PARM_INVALID: // (org.bluez.Error.InvalidArguments)
+    berror = bt_error_invalid_args();
+    break;
+  case BT_STATUS_RMT_DEV_DOWN:  // (org.bluez.Error.ConnectionAttemptFailed)
+    berror = bt_error_connection_attempt_failed();
+    break;
+  case BT_STATUS_AUTH_REJECTED: // (org.bluez.Error.AuthenticationRejected)
+  case BT_STATUS_AUTH_FAILURE:  // This status happens when I reject the pair request from a OnePlus 7 phone
+    berror = bt_error_authentication_rejected();
+    break;
+   default: /* (org.bluez.Error.Failed or org.bluez.Error.AuthenticationFailed?) */
+    /*
+      BT_STATUS_NOT_READY,
+      BT_STATUS_NOMEM,
+      BT_STATUS_BUSY,
+      BT_STATUS_UNSUPPORTED,
+      BT_STATUS_UNHANDLED,
+      BT_STATUS_JNI_ENVIRONMENT_ERROR,
+      BT_STATUS_JNI_THREAD_ATTACH_ERROR,
+      BT_STATUS_WAKELOCK_ERROR */
+    berror = bt_error_failed();
+  break;
+  }
+
+  // Update the State change to the listeners
+  sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(), DEVICE_INTERFACE,
+                                 "Paired", nullptr);
+
   freeAuthReq();
 
   if (m_bondReq) {
+    ADK_LOG_NOTICE(LOGTAG "m_bondReq exists...");
     if (m_bondReq->sd_msg) {
-      sd_bus_reply_method_return(m_bondReq->sd_msg, nullptr);
+      ADK_LOG_NOTICE(LOGTAG "and send sd_bus reply.");  // ALERT set error here?
+       if (berror != nullptr) {
+         sd_bus_reply_method_error(m_bondReq->sd_msg, berror);
+       } else {
+         sd_bus_reply_method_return(m_bondReq->sd_msg, nullptr);
+       }
     }
     freeBondingRequest(m_bondReq);
     m_bondReq = nullptr;
