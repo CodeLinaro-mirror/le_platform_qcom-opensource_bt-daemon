@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -64,6 +64,9 @@ static const bt_error bt_error_not_connected(ERROR_INTERFACE ".NotConnected",
 static const bt_error bt_error_already_connected(ERROR_INTERFACE
                                                  ".AlreadyConnected",
                                                  "Already Connected");
+static const bt_error bt_error_connection_attempt_failed(ERROR_INTERFACE
+                                                 ".ConnectionAttemptFailed",
+                                                 "Connection Attempt Failed");
 static const bt_error bt_error_in_progress(ERROR_INTERFACE ".InProgress",
                                            "In Progress");
 static const bt_error bt_error_not_available(
@@ -82,6 +85,9 @@ static const bt_error bt_error_not_ready(ERROR_INTERFACE ".NotReady",
 static const bt_error bt_error_auth_cancelled(ERROR_INTERFACE
                                               ".AuthenticationCanceled",
                                               "Authentication Canceled");
+static const bt_error bt_error_authentication_rejected(ERROR_INTERFACE
+                                              ".AuthenticationRejected",
+                                              "Authentication Rejected");
 static const bt_error bt_error_not_implemented(ERROR_INTERFACE
                                                ".NotImplemented",
                                                "Not implemented");

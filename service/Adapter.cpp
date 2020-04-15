@@ -313,7 +313,7 @@ void Adapter::adapterStateChangeCb(bt_state_t state) {
         }
         pAdapter->m_mediaManager->updateAdapterServices(
                     nullptr, nullptr, nullptr, nullptr);
-
+        ADK_LOG_NOTICE(LOGTAG "%s: Updated m_state, now %d, will emit Props changed\n", __func__, state);
         // Remove BLE service
         delete pAdapter->m_gattLib;
         delete pAdapter->m_bleService;
@@ -607,7 +607,7 @@ void Adapter::deviceFoundCb(int numProperties, bt_property_t *properties) {
 
 void Adapter::bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
                                  bt_bond_state_t state) {
-  ADK_LOG_NOTICE(LOGTAG "%s: state %d\n", __func__, state);
+  ADK_LOG_NOTICE(LOGTAG "%s: bt_status %d bond state %d\n", __func__, status, state);
   struct CallbackData {
     bt_status_t status;
     bt_bdaddr_t bdAddr;
@@ -633,7 +633,7 @@ void Adapter::bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
       pAdapter->m_devices.insert({data->bdAddr, pRemoteDev});
     }
 
-    pRemoteDev->bondStateChanged(data->state, &bRemove);
+    pRemoteDev->bondStateChanged(data->status, data->state, &bRemove);
 
     if (bRemove) {
       // the device is unpaired and needs to be removed from device's list
@@ -891,6 +891,7 @@ int32_t Adapter::createBonding(bt_bdaddr_t *bdAddr, bt_device_type_t transport) 
     return BT_STATUS_BUSY;
   }
   int ret = m_btIF->create_bond(bdAddr, transport);
+  ADK_LOG_NOTICE(LOGTAG "btIF->create_bond() = %d", ret);
   return ret;
 }
 
@@ -1413,7 +1414,7 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
                              const char *interface, const char *property,
                              sd_bus_message *value, void *userdata,
                              sd_bus_error *ret_error) {
-  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   Adapter *pAdapter = static_cast<Adapter *>(userdata);
   int enable;
 
@@ -1421,6 +1422,7 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
   if (res < 0) {
     return res;
   }
+  ADK_LOG_NOTICE(LOGTAG "state(enable) arg = %d", enable);
 
   if (enable == pAdapter->m_powered) {
     return 0;
@@ -1456,7 +1458,6 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
       pService = new A2dpSourceServiceNonSplit(pAdapter);
     }
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
-
     pService = new AvrcpTGService(pAdapter);
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
