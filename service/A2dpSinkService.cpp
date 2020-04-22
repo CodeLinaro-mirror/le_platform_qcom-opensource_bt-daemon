@@ -124,16 +124,16 @@ bool A2dpSinkService::addSupportedCodec(const btav_codec_configuration_t &codec)
       }
     } break;
 
-    // case A2DP_SINK_AUDIO_CODEC_APTX: {
-    //   std::vector<uint8_t> rates = {APTX_SAMPLERATE_48000,
-    //                                 APTX_SAMPLERATE_44100};
-    //   for (auto &rate : rates) {
-    //     if (codec.codec_config.aptx_config.sampling_freq & rate) {
-    //       codec_item.codec_config.aptx_config.sampling_freq = rate;
-    //       m_codecList.push_back(codec_item);
-    //     }
-    //   }
-    // } break;
+    case A2DP_SINK_AUDIO_CODEC_APTX: {
+      std::vector<uint8_t> rates = {APTX_SAMPLERATE_48000,
+                                    APTX_SAMPLERATE_44100};
+      for (auto &rate : rates) {
+        if (codec.codec_config.aptx_config.sampling_freq & rate) {
+          codec_item.codec_config.aptx_config.sampling_freq = rate;
+          m_codecList.push_back(codec_item);
+        }
+      }
+    } break;
 
     case A2DP_SINK_AUDIO_CODEC_APTX_AD: {
       std::vector<uint8_t> rates = {APTX_AD_SAMPLERATE_48000,

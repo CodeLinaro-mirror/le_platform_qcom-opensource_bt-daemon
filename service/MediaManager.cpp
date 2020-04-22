@@ -399,38 +399,41 @@ bool MediaManager::getCodecConfigFromCapabilities(
       uint32_t vendor_id = capabilities[0] | (capabilities[1] << 8) |
                            (capabilities[2] << 16) | (capabilities[3] << 24);
       uint16_t codec_id = capabilities[4] | (capabilities[5] << 8);
-      if (vendor_id == QTI_VENDOR_ID) {
-        if(codec_id == A2DP_SINK_AUDIO_CODEC_APTX) { // Fluoride codec id for now...
-          ADK_LOG_DEBUG(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x %02x %02x %02x]\n",
-                  __func__, capabilities[0], capabilities[1], capabilities[2],
-                  capabilities[3], capabilities[4], capabilities[5], capabilities[6]);
-          config.codec_config.aptx_config.vendor_id = vendor_id;
-          config.codec_config.aptx_config.codec_id = codec_id;
-          config.codec_config.aptx_config.sampling_freq = capabilities[6] & 0xf0;
-          config.codec_config.aptx_config.channel_count = capabilities[6] & 0x0f;
-          config.codec_type = A2DP_SINK_AUDIO_CODEC_APTX; // Fluoride codec id
+      if ((vendor_id == APT_VENDOR_ID) &&
+          (codec_id == APTX_CODEC_ID_CLASSIC)) {
+        if (size != 17 * sizeof(uint8_t)) {
+          ADK_LOG_ERROR(LOGTAG "%s: Invalid AptX capabilities length", __func__);
+          return false;
         }
-        else if (codec_id == APTX_CODEC_ID_ADAPTIVE) { // Audio Manager APTX_AD codec id
-          if (size != 40 * sizeof(uint8_t)) {
-            ADK_LOG_ERROR(LOGTAG "%s: Invalid AptX_AD capabilities length", __func__);
-            return false;
-          }
-          ADK_LOG_DEBUG(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x %02x %02x %02x]\n",
+        ADK_LOG_DEBUG(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x %02x %02x %02x]\n",
                     __func__, capabilities[0], capabilities[1], capabilities[2],
                     capabilities[3], capabilities[4], capabilities[5],
                     capabilities[6], capabilities[7], capabilities[8]);
-          config.codec_config.aptx_ad_config.vendor_id = vendor_id;
-          config.codec_config.aptx_ad_config.codec_id = codec_id;
-          config.codec_config.aptx_ad_config.sampling_freq = capabilities[6];
-          config.codec_config.aptx_ad_config.channel_count = capabilities[7];
-          config.codec_type = A2DP_SINK_AUDIO_CODEC_APTX_AD; // Fluoride codec id
+        config.codec_config.aptx_config.vendor_id = vendor_id;
+        config.codec_config.aptx_config.codec_id = codec_id; // vendor codec id
+        config.codec_config.aptx_config.sampling_freq = capabilities[6] & 0xf0;
+        config.codec_config.aptx_config.channel_count = capabilities[6] & 0x0f;
+        config.codec_type = A2DP_SINK_AUDIO_CODEC_APTX; // Fluoride codec id
+      }
+      else if ((vendor_id == QTI_VENDOR_ID) &&
+        (codec_id == APTX_CODEC_ID_ADAPTIVE)) {
+        if (size != 40 * sizeof(uint8_t)) {
+          ADK_LOG_ERROR(LOGTAG "%s: Invalid AptX_AD capabilities length", __func__);
+          return false;
         }
-        else {
-          ADK_LOG_ERROR(LOGTAG "%s: Unsupported vendor codec id (%u)", __func__, codec_id);
-        }
+        ADK_LOG_DEBUG(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x %02x %02x %02x]\n",
+                    __func__, capabilities[0], capabilities[1], capabilities[2],
+                    capabilities[3], capabilities[4], capabilities[5],
+                    capabilities[6], capabilities[7], capabilities[8]);
+        config.codec_config.aptx_ad_config.vendor_id = vendor_id; // vendor codec id
+        config.codec_config.aptx_ad_config.codec_id = codec_id;
+        config.codec_config.aptx_ad_config.sampling_freq = capabilities[6];
+        config.codec_config.aptx_ad_config.channel_count = capabilities[7];
+        config.codec_type = A2DP_SINK_AUDIO_CODEC_APTX_AD; // Fluoride codec id
       }
       else {
-        ADK_LOG_ERROR(LOGTAG "%s: Unsupported vendor (%u)", __func__, vendor_id);
+        ADK_LOG_ERROR(LOGTAG "%s: Unsupported vendor codec id (%u)", __func__, codec_id);
+        return false;
       }
       break;
     }
@@ -645,7 +648,6 @@ bool MediaManager::mediaEndPointCreate(const char *sender, const char *path,
     pMediaManagerObj->m_ad2pSinkService->addSupportedCodec(endpoint->codec_config);
   } else if (pMediaManagerObj->m_ad2pSourceService &&
              endpoint->uuid.compare(A2dpSourceService::LOCAL_UUID) == 0) {
-
     pMediaManagerObj->m_ad2pSourceService->addSupportedCodec(endpoint->codec_config);
   }
 
@@ -1168,23 +1170,32 @@ bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
                   " -- endpoint uuid %s, service uuid %s \n",
                   iter->uuid.c_str(), (transport->getUUID()).c_str());
     if (iter->uuid.compare(transport->getUUID()) == 0) {
-      if (iter->codec == NON_A2DP_CODEC) {
-        // Currently the only supported vendor codec is A2DP_SINK_AUDIO_CODEC_APTX_AD
-        if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX_AD) {
+      if (iter->codec == transport->getCodec()) {
+        ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for codecType %d (%s)\n",
+                    transport->getCodec(), getCodecName(transport->getCodec()));
+        endpoint = iter;
+        break;
+      }
+      else if (iter->codec == NON_A2DP_CODEC) {
+        // Currently the only supported NON A2DP CODECs are:
+        // A2DP_SINK_AUDIO_CODEC_APTX and A2DP_SINK_AUDIO_CODEC_APTX_AD
+        // Verify the vendor codec id matches the endpoint
+        if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX) {
           if (transport->getVendorCodec() ==
-		      iter->codec_config.codec_config.aptx_ad_config.codec_id) {
-            ADK_LOG_DEBUG(LOGTAG " -->%s Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX_AD)\n");
+              iter->codec_config.codec_config.aptx_config.codec_id) {
+            ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX)\n");
             endpoint = iter;
             break;
           }
         }
-      }
-      else if (iter->codec == transport->getCodec()) {
-        ADK_LOG_DEBUG(LOGTAG " -->%s Found endpoint for codecType %d (%s)\n",
-                    __func__, transport->getCodec(),
-                    getCodecName(transport->getCodec()));
-        endpoint = iter;
-        break;
+        else if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX_AD) {
+          if (transport->getVendorCodec() ==
+              iter->codec_config.codec_config.aptx_ad_config.codec_id) {
+            ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX_AD)\n");
+            endpoint = iter;
+            break;
+          }
+        }
       }
     }
   }
