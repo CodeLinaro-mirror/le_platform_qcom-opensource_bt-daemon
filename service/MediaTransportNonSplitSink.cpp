@@ -29,8 +29,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "MediaTransportNonSplitSink.hpp"
 
-#include <sys/eventfd.h>
-
 #include "Device.hpp"
 #include "A2dpSinkServiceNonSplit.hpp"
 #include "Error.hpp"
@@ -132,49 +130,22 @@ void MediaTransportNonSplitSink::processData() {
   }
   // Controls the piggybacked read/write
   uint32_t nBytesToWrite = 0;
+  TransportBuffer transportBuffer;
 
   for (;;) {
-    int rv = poll(m_pollFds, 2, 10);
+    int rv = poll(m_pollFds, kMaxFds, 10);
     if (rv < 0) {
       ADK_LOG_NOTICE(LOGTAG "  %s: Error Occured in Poll: %d - %s\n", __func__,
                      -rv, strerror(-rv));
       break;
     }
 
-    // Process poll events
-    // Case 1: Check if Transport Stop is signalled
-    if (m_pollFds[kStopFd].revents & POLLIN) {
-      ADK_LOG_NOTICE(LOGTAG
-                     "  %s: Sink Transport Stop signalled, abort write\n",
-                     __func__);
-      // Make sure eventfd is reset (read from it) so this event doesn't
-      // re-trigger next time the loop starts up
-      eventfd_t event;
-      if (eventfd_read(transportStopFd(), &event) < 0) {
-        ADK_LOG_WARNING(LOGTAG "  %s: Unable to read from eventfd: %s\n",
-                        __func__, strerror(errno));
-      }
-      break;
-    } else if (m_pollFds[kStopFd].revents) {
-      // Some poll error occurred, exit cleanly in any case
-      ADK_LOG_WARNING("  %s: Poll error on eventfd: %d",
-                      m_pollFds[kStopFd].revents);
-      break;
-    }
-
-    // Case 2: Check if the poll is signalled
-    // case for Writing (Sink)
+    // Process poll events, check if App endpoint is ready for writing
     if (!(m_pollFds[kSocketServiceFd].revents & POLLOUT)) {
       ADK_LOG_INFO(LOGTAG "  %s: App endpoint not ready for writing\n", __func__);
       // exit loop, application socket is not ready for writing\n",
       break;
     }
-
-    TransportBuffer transportBuffer;
-    // TODO: There is something not quite right here with a new
-    // TransportBuffer being created but still calculating nBytesToWrite -=
-    // nBytesWritten at the end of this block to write into socket until
-    // transportBuffer is empty...
 
     // Get Data from Service
     if (nBytesToWrite == 0) {
@@ -188,33 +159,34 @@ void MediaTransportNonSplitSink::processData() {
 
       if (nBytesToWrite == 0) {
         // Buffer now empty, exit the loop
+        //ADK_LOG_DEBUG(LOGTAG "  %s: No more data from service\n", __func__);
         break;
       }
-
-      // Proceed Write
-      uint32_t nBytesWritten =
-          write(m_pollFds[kSocketServiceFd].fd, (void *)transportBuffer.buffer,
-                nBytesToWrite);
-      if (nBytesWritten < 0) {
-        ADK_LOG_NOTICE(LOGTAG "  %s: Error Writing to FD %d Bytes\n", __func__,
-                       nBytesWritten);
-        // Disconnect A2DP as the endpoint is unable to consume
-        triggerTransportRelease();
-        break;
-      }
-      // ADK_LOG_NOTICE(LOGTAG "  -- Writing to FD %d Bytes\n", nBytesWritten);
-
-      // Continuing write
-      transportBuffer.buffer += nBytesWritten;
-      nBytesToWrite -= nBytesWritten;
     }
+
+    // Proceed Write
+    uint32_t nBytesWritten =
+        write(m_pollFds[kSocketServiceFd].fd, (void *)transportBuffer.buffer,
+              nBytesToWrite);
+    if (nBytesWritten < 0) {
+      ADK_LOG_NOTICE(LOGTAG "  %s: Error Writing to FD %d Bytes\n", __func__,
+                     nBytesWritten);
+      // Disconnect A2DP as the endpoint is unable to consume
+      triggerTransportRelease();
+      break;
+    }
+    //ADK_LOG_DEBUG(LOGTAG "  %s:  -- Writing to FD %d Bytes\n", __func__, nBytesWritten);
+
+    // Continuing write
+    transportBuffer.buffer += nBytesWritten;
+    nBytesToWrite -= nBytesWritten;
   }
 
   pthread_mutex_unlock(&processDataMutex());
 }
 
 uint32_t MediaTransportNonSplitSink::calculateBufferSize() {
-  uint32_t bufferSize;
+  uint32_t bufferSize = 0;
   switch (getCodec()) {
     case A2DP_SINK_AUDIO_CODEC_SBC:
       // Max bit rate = 345 kbps @ 48kHz stereo, high quality

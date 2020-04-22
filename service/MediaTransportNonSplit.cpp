@@ -30,7 +30,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "MediaTransportNonSplit.hpp"
 
 #include <sys/socket.h>
-#include <sys/eventfd.h>
 
 #include "Device.hpp"
 #include "MediaManager.hpp"
@@ -50,7 +49,6 @@ MediaTransportNonSplit::MediaTransportNonSplit(Device *pDevice,
     : MediaTransport(pDevice, pService, codec),
       dataPathService_m(pPath),
       m_pollFds{-1, -1},
-      m_stopFd(-1),
       m_transportFd{-1, -1},
       m_dataTimer(nullptr),
       m_timerDuration(0) {
@@ -90,11 +88,6 @@ bool MediaTransportNonSplit::mediaTransportInit(const btav_codec_config_t &codec
     goto fail;
   }
 
-  transportStopFd() = eventfd(0, EFD_NONBLOCK);
-  if (transportStopFd() == -1) {
-    ADK_LOG_ERROR(LOGTAG "transportStopFd() creation failed\n", __func__);
-    goto fail;
-  }
   return MediaTransport::mediaTransportInit(codec_config);
 
   fail:
@@ -115,10 +108,6 @@ void MediaTransportNonSplit::mediaTransportDeInit() {
     close(m_transportFd[kApplicationFd]);
     m_transportFd[kApplicationFd] = -1;
   }
-  if (transportStopFd() != -1) {
-    close(transportStopFd());
-    transportStopFd() = -1;
-  }
 }
 
 void MediaTransportNonSplit::doStartMediaTransport(short event) {
@@ -126,22 +115,6 @@ void MediaTransportNonSplit::doStartMediaTransport(short event) {
   // Prepare the pollfd events to be monitored
   m_pollFds[kSocketServiceFd].fd = m_transportFd[kServiceFd];
   m_pollFds[kSocketServiceFd].events = event;
-
-  // FD to detect intermittent transport stop
-  m_pollFds[kStopFd].fd = transportStopFd();
-  m_pollFds[kStopFd].events = POLLIN;
-
-}
-
-void MediaTransportNonSplit::doStopMediaTransport() {
-  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-
-  if (getTransportState() != State::kIdle) {
-    if (eventfd_write(transportStopFd(), 1ULL) == -1) {
-      ADK_LOG_ERROR("%s unable to write to eventFd: %s", __func__,
-                  strerror(errno));
-    }
-  }
 }
 
 int MediaTransportNonSplit::doAcquire(sd_bus_message *m,
