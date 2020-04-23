@@ -64,7 +64,7 @@ void A2dpProfileService::clearTransportConfig()
            transport->getCodec(), srvUUID());
       device->setTransport({});
     }
-    device->devRemoveConnection(srvUUID());
+    device->devRemoveConnection(srvUUID(), remoteUUID());
   }
 }
 

@@ -447,9 +447,22 @@ int Device::sd_cancelDevicePairing(sd_bus_message *m, void *userdata,
   return sd_bus_reply_method_return(m, nullptr);
 }
 
-void Device::devRemoveConnection(const std::string &uuid) {
-  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  m_connectedUUIDs.erase(uuid);
+void Device::devRemoveConnection(const std::string &src_uuid, const std::string &remote_uuid) {
+  ADK_LOG_NOTICE(LOGTAG "%s - removed uuid %s\n", __func__, src_uuid.c_str());
+  m_connectedUUIDs.erase(src_uuid);
+
+  // It is possible to receive an incoming connection request from a remote device that
+  // has not advertised an appropriate role in its SDP record to avoid outgoing connection
+  // requests from DUT so removing remote's UUID here from list of supported UUIDs list
+  if(!m_tempUUIDs.empty() && !remote_uuid.empty()) {
+    if (m_tempUUIDs.find(remote_uuid) != m_tempUUIDs.end()) {
+      m_uuids.erase(remote_uuid);
+      m_tempUUIDs.erase(remote_uuid);
+      sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(),
+                                                       DEVICE_INTERFACE, "UUIDs", nullptr);
+    }
+  }
+
   emitConnectedA2DPUUID();
   if (m_sd_disconnReq && (m_connectedUUIDs.empty() || (!m_disconnAll))) {
     sd_event_source_unref(m_disconnTimer);
@@ -1006,6 +1019,14 @@ void Device::updateDeviceProperties(const std::vector<BtProperty> &properties) {
         break;
     }
   }
+}
+
+void Device::addConnectingUuid(const std::string &uuid) {
+  m_uuids.insert(uuid);
+  m_tempUUIDs.insert(uuid);
+  sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(),
+                                 DEVICE_INTERFACE, "UUIDs", nullptr);
+  m_adapter->probeDeviceServices(this);
 }
 
 AuthReq *Device::createAuthReq(auth_type_t type,

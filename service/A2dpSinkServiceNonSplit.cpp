@@ -292,6 +292,16 @@ void A2dpSinkServiceNonSplit::audioCodecConfigVendorCb(
     if (!device) {
       return;
     }
+
+    // It is possible to receive an incoming connection request from a remote device that
+    // has not advertised an A2dp Src role in its SDP record to avoid outgoing connection
+    // requests from DUT.
+    // Advertise remote's role here by adding it temporary to the list of supported UUIDs
+    auto supported_uuids = device->getSupportedUUIDs();
+    if (supported_uuids.find(REMOTE_UUID) == supported_uuids.end()) {
+      device->addConnectingUuid(REMOTE_UUID);
+    }
+
     std::shared_ptr<MediaTransportNonSplitSink> transport =
         std::make_shared<MediaTransportNonSplitSink>(device, gA2dpSinkService,
                            data->codec_type,

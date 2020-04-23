@@ -157,6 +157,11 @@ class Device {
   std::set<std::string> m_uuids;  // UUID's supported by Device
   int8_t m_rssi;
   uint32_t m_cod;                 // Adapter's Class of Device
+
+  // TempUUID's for allowing incoming a2dp connections
+  // Even when SDP is missing the relevant service UUID.
+  std::set<std::string> m_tempUUIDs;
+
   bt_device_type_t m_deviceType;
 
   bt_bond_state_t m_bondState;
@@ -285,6 +290,7 @@ class Device {
   void createDbusDeviceObject();
   void createDbusMediaPlayerObject();
   void updateDeviceProperties(const std::vector<BtProperty> &properties);
+  void addConnectingUuid(const std::string &uuid);
   bool getIsBonded();
 
   bool isACLConnected() {return m_connected;}
@@ -301,7 +307,7 @@ class Device {
   void updateConnection(bt_acl_state_t state, uint8_t disconnnectReason);
 
   void devAddConnection(const std::string &uuid);
-  void devRemoveConnection(const std::string &uuid);
+  void devRemoveConnection(const std::string &src_uuid, const std::string &remote_uuid=std::string());
   uint32_t removeBonding(sd_bus_message *m);
 
   Adapter *getAdapter() { return m_adapter; }

@@ -515,6 +515,17 @@ void A2dpSourceService::audioConfigCb(
   queueBtCallback([data](void) -> void {
     btav_codec_config_t codec_config;
     MediaTransport::convertCodecConfigTypes(data->a2dp_codec_config, &codec_config);
+
+    // It is possible to receive an incoming connection request from a remote device that
+    // has not advertised an A2dp Sink role in its SDP record to avoid outgoing connection
+    // requests from DUT.
+    // Advertise remote's role here by adding it temporary to the list of supported UUIDs
+    Device *device = gA2dpSourceService->getAdapter()->getDevice(data->bd_addr);
+    auto supported_uuids = device->getSupportedUUIDs();
+    if (supported_uuids.find(REMOTE_UUID) == supported_uuids.end()) {
+      device->addConnectingUuid(REMOTE_UUID);
+    }
+
     gA2dpSourceService->createTransport(data->bd_addr,
                          data->a2dp_codec_config.codec_type, codec_config);
   });
