@@ -293,6 +293,15 @@ void Device::updateConnection(bt_acl_state_t state, uint8_t disconnnectReason) {
 
   if (!m_connected) {
     m_disconnectReason = disconnnectReason;
+    /* We may arrive here during the connection process if the remote device rejects authentication */
+    if (m_sd_connectReq) {
+      sd_event_source_unref(m_connectTimer);
+      m_connectTimer = nullptr;
+
+      sd_bus_reply_method_return(m_sd_connectReq, nullptr);
+      sd_bus_message_unref(m_sd_connectReq);
+      m_sd_connectReq = nullptr;
+    }
   }
 
   ADK_LOG_NOTICE(LOGTAG "updateConnection : %d, disconnnectReason : %d\n", m_connected, disconnnectReason);
@@ -309,7 +318,7 @@ void Device::emitConnectedA2DPUUID() {
 void Device::bondStateChanged(bt_status_t status, bt_bond_state_t new_state, bool *bRemove) {
 const sd_bus_error *berror = nullptr;
 
-  ADK_LOG_DEBUG(LOGTAG "bondStateChanged : status %d state %d\n", status, new_state);
+  ADK_LOG_DEBUG(LOGTAG "bondStateChanged : status %d new state %d current state %d incoming remove %d\n", status, new_state, m_bondState, *bRemove);
 
   if (m_bondState == new_state) {
     *bRemove = false;
@@ -362,9 +371,7 @@ const sd_bus_error *berror = nullptr;
   freeAuthReq();
 
   if (m_bondReq) {
-    ADK_LOG_NOTICE(LOGTAG "m_bondReq exists...");
     if (m_bondReq->sd_msg) {
-      ADK_LOG_NOTICE(LOGTAG "and send sd_bus reply.");  // ALERT set error here?
        if (berror != nullptr) {
          sd_bus_reply_method_error(m_bondReq->sd_msg, berror);
        } else {
@@ -857,6 +864,7 @@ Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
       m_repeatMode(Repeat::OFF),
       m_shuffleMode(Shuffle::OFF),
       m_scanMode(Scan::OFF) {
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   createDbusDeviceObject();
 }
 
@@ -983,7 +991,7 @@ void Device::createDbusDeviceObject() {
 }
 
 void Device::createDbusMediaPlayerObject() {
-  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s, m_player %p", __func__, m_player);
   if (!m_player) {
     m_player = std::make_shared<MediaPlayer>(this);
     if (!m_player->registerDeviceMediaPlayerObject()) {
