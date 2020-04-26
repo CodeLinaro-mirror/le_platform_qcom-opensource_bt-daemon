@@ -626,39 +626,45 @@ void Adapter::bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
       pRemoteDev = iter->second;
     }
 
-    // As Device is not there in list create a new one
     if (!pRemoteDev) {
+      if (data->state == BT_BOND_STATE_NONE) {
+        // Fluoride can send bondStateChanged events after the link has been disconnected.
+        // If this happens we simply return rather than creating a new device here.
+        // Creating a device now can cause Adapter::RemoveDevice to actually re-create a
+        // device after disconnection and removal has completed.
+        ADK_LOG_DEBUG(LOGTAG "%s: - unknown device and BOND_STATE_NONE so aborting. State %d", __func__, data->state);
+        return;
+      }
+
+      ADK_LOG_DEBUG(LOGTAG "%s: unknown device but BOND_STATE = %d so creating a new Device", __func__, data->state);
       pRemoteDev = new Device(pAdapter, data->bdAddr, std::string(),
                               std::string(), 0, 0, BT_DEVICE_DEVTYPE_BREDR, BT_BOND_STATE_NONE);
       pAdapter->m_devices.insert({data->bdAddr, pRemoteDev});
     }
 
     pRemoteDev->bondStateChanged(data->status, data->state, &bRemove);
-
-    if (bRemove) {
-      // the device is unpaired and needs to be removed from device's list
-      pAdapter->m_devices.erase(pRemoteDev->getDeviceAddr());
-      delete pRemoteDev;
-    }
     // reset the pairing state variable upon status change
     if (data->state == BT_BOND_STATE_BONDING) {
       pAdapter->m_isPairing = true;
     } else {
+      ADK_LOG_DEBUG(LOGTAG "%s: data->state %d, ACL connected? %d", __func__, data->state, pRemoteDev->isACLConnected());
       pAdapter->m_isPairing = false;
-      if ((data->state == BT_BOND_STATE_NONE) &&
-          (pRemoteDev->m_sd_removeDeviceReq != nullptr) &&
-           !(pRemoteDev->isACLConnected())) {
-        // If a transport is up for this device clear it up
+      if (data->state == BT_BOND_STATE_NONE) {
+        ADK_LOG_NOTICE(LOGTAG "Remove transport for device? %p", pRemoteDev->getTransport());
         if (pRemoteDev->getTransport()) {
           for (const auto &serviceIter : pAdapter->m_services) {
             if (serviceIter.second->srvUUID() ==
                 pRemoteDev->getTransport()->getUUID()){
               dynamic_cast<A2dpProfileService*>(serviceIter.second)->
-                                                  clearTransportConfig();
+                clearTransportConfig();
               break;
             }
           }
         }
+      }
+      // the bond state callback can happen before or after the ACL disconnection callback
+      ADK_LOG_NOTICE(LOGTAG "Remove device itself? ACL %d %p", pRemoteDev->isACLConnected(), pRemoteDev->m_sd_removeDeviceReq);
+      if (!pRemoteDev->isACLConnected() && pRemoteDev->m_sd_removeDeviceReq != nullptr) {
         pRemoteDev->removeDeviceReqComplete();
         pAdapter->m_devices.erase(pRemoteDev->getDeviceAddr());
         delete pRemoteDev;
@@ -689,16 +695,23 @@ void Adapter::aclStateChangedWithReasonCb(bt_status_t status,
 
     const auto &iter = pAdapter->m_devices.find(data->bdAddr);
     if (iter != pAdapter->m_devices.end()) {
-      // Device already there in list
+    // Device already there in list
       pRemoteDev = iter->second;
     }
     if (!pRemoteDev) {
       pRemoteDev = new Device(pAdapter, data->bdAddr, std::string(),
-                              std::string(), 0, 0, BT_DEVICE_DEVTYPE_BREDR, BT_BOND_STATE_NONE);
+        std::string(), 0, 0, BT_DEVICE_DEVTYPE_BREDR, BT_BOND_STATE_NONE);
       pAdapter->m_devices.insert({data->bdAddr, pRemoteDev});
     }
 
     pRemoteDev->updateConnection(data->state, data->reason);
+
+    ADK_LOG_NOTICE(LOGTAG "%s: pRemoteDev->m_sd_removeDeviceReq %p",  __func__, pRemoteDev->m_sd_removeDeviceReq);
+    if (pRemoteDev->m_sd_removeDeviceReq != nullptr) {
+      pRemoteDev->removeDeviceReqComplete();
+      pAdapter->m_devices.erase(pRemoteDev->getDeviceAddr());
+      delete pRemoteDev;
+    }
   });
 }
 

@@ -55,9 +55,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  * @brief Adapter header file
  */
 
-#define ENABLE_TIMEOUT_DELAY (12000 * 1000ull)       // 12s (in us)
+#define ENABLE_TIMEOUT_DELAY (60000 * 1000ull)       // 60s (in us)
 #define DISABLE_TIMEOUT_DELAY (8000 * 1000ull)       // 8s (in us)
-#define REMOVEDEVICE_TIMEOUT_DELAY (5000 * 1000ull)  // 5s (in us)
+#define REMOVEDEVICE_TIMEOUT_DELAY (20000 * 1000ull)  // 20s (in us)
 
 // Maintain the order for the states as 0 off and 1 is powered
 // any states greater than 1 are processing states
