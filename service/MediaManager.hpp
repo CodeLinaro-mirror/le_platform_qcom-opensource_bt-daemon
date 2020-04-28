@@ -184,6 +184,9 @@ class MediaManager {
 
   sd_bus_slot *m_sdbusSlot;
 
+  struct CodecParser;
+  std::unique_ptr<CodecParser> m_parser;
+
  public:
   MediaManager();
   ~MediaManager();
@@ -271,7 +274,10 @@ class MediaManager {
                                      const char *interface, const char *property,
                                      sd_bus_message *reply, void *userdata,
                                      sd_bus_error *ret_error);
-
+  static int sd_setSinkPreferences(sd_bus *bus, const char *path,
+                                   const char *interface, const char *property,
+                                   sd_bus_message *reply, void *userdata,
+                                   sd_bus_error *ret_error);
   // Returns true if processing of set configuration is successful, otherwise
   // false
   bool setConfiguration(std::shared_ptr<MediaTransport> transport);

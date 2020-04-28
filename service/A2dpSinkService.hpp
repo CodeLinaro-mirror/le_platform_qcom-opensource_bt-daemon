@@ -53,6 +53,8 @@ class A2dpSinkService : public A2dpProfileService {
   bool addSupportedCodec(const btav_codec_configuration_t &codec) final;
   bool removeSupportedCodec(const btav_codec_configuration_t &codec) final;
 
+  bool forcePreferredCodecList(btav_codec_configuration_t *codec, uint8_t num_codec_configs);
+
  protected:
   explicit A2dpSinkService(Adapter *pAdapter);
 

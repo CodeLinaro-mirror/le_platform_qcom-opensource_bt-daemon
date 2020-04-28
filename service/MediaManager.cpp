@@ -1033,6 +1033,10 @@ bool MediaManager::registerMediaInterface(void) {
       SD_BUS_PROPERTY("RegisteredEndpoints", "as",
                       MediaManager::sd_propertyGetEndpoints, 0,
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+      SD_BUS_WRITABLE_PROPERTY("SinkPrefCodecList", "s", 0,
+                      MediaManager::sd_setSinkPreferences, 0,
+                      SD_BUS_VTABLE_PROPERTY_EXPLICIT),
+
       SD_BUS_VTABLE_END};
 
   int res = sd_bus_add_object_vtable(g_sdbus, &m_sdbusSlot, ADAPTER_PATH,
@@ -1077,18 +1081,232 @@ MediaAppType MediaManager::getMediaAppTypeFromUuid(const std::string &uuid)
   return app_type;
 }
 
+
+/*************************************************************************************************/
+// This CodecParser is internal functionality to the MediaManager.
+// The MediaManager::CodecParser has been added as a tool to facilitate testing of Codecs
+// during development and although it can be evolved into a production feature it is currently
+// limited in functionality and lacking robustness checks. Therefore, it is advisable to use
+// this tool following the guidance and examples given below.
+//
+// MediaManager has been instrumented with a "SinkPrefCodecList" property to allow user
+// input that can be fed into the parser in order to allow setting of codec preference in Fluoride.
+// Currently we only support configuration of codecs for a2dpsink role. Future versions may add support
+// for codec configuration for a2dpSource role.
+//
+// valid codecs: "aac", "sbc", "aptx"
+// valid sbc freq: "16", "32", "44.1", "48"
+// valid aac freq: "8", "11.025", "12", "16", "22.05", "24", "32", "44.1", "48", "64", "88.2", "96"
+// valid aptx freq: "44.1", "48"
+// valid aac obj types: "MPEG-2-LC", "MPEG-4-LC", "MPEG-4-LTP", "MPEG-4-SC"
+//
+// Examples of usage for non-split mode:
+// busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "sbc,48"
+// busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "sbc,44.1"
+//
+// Examples of usage for split mode:
+// busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aptx,48"
+// busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aptx,48,aptx,44.1"
+// busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aac,48,MPEG-2-LC"
+// busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aac,48,MPEG-2-LC,aac,48,MPEG-4-LC"
+// busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aptx,48,aptx,44.1,aac,48,MPEG-2-LC,sbc,48"
+//
+// Current Limitations:
+// - case sensitivy and no spaces allowed on the string property.
+// - no built in checks on actual supported codecs for split or non-split mode.
+/*************************************************************************************************/
+struct MediaManager::CodecParser {
+  static const uint8_t SBC_PARAM_LEN { 1 };
+  static const uint8_t APTX_PARAM_LEN { 1 };
+  static const uint8_t AAC_PARAM_LEN { 2 };
+
+  bool A2dpCodecList(char *codec_param_list, btav_codec_configuration_t *codec, int *num_codec_configs);
+  const std::vector<std::string> ParseUserInput(const std::string &input);
+  template<std::size_t S>
+  int find_str_in_list(const std::string &str, const std::array<std::string, S> &list);
+
+  std::array<std::string, 3> valid_codecs = { "aac", "sbc", "aptx"};
+
+  std::array<uint8_t, 3> valid_codec_values = {
+    A2DP_SINK_AUDIO_CODEC_AAC,
+    A2DP_SINK_AUDIO_CODEC_SBC,
+    A2DP_SINK_AUDIO_CODEC_APTX
+  };
+
+  std::array<std::string, 4> valid_sbc_freq = { "16", "32", "44.1", "48" };
+
+  std::array<uint8_t, 4> valid_sbc_freq_values = {
+    SBC_SAMP_FREQ_16,
+    SBC_SAMP_FREQ_32,
+    SBC_SAMP_FREQ_44,
+    SBC_SAMP_FREQ_48
+  };
+
+  std::array<std::string, 12> valid_aac_freq = { "8", "11.025", "12", "16", "22.05", "24",
+                                     "32", "44.1", "48", "64", "88.2", "96"};
+
+  std::array<uint16_t, 12> valid_aac_freq_values = {
+    AAC_SAMP_FREQ_8000,
+    AAC_SAMP_FREQ_11025,
+    AAC_SAMP_FREQ_12000,
+    AAC_SAMP_FREQ_16000,
+    AAC_SAMP_FREQ_22050,
+    AAC_SAMP_FREQ_24000,
+    AAC_SAMP_FREQ_32000,
+    AAC_SAMP_FREQ_44100,
+    AAC_SAMP_FREQ_48000,
+    AAC_SAMP_FREQ_64000,
+    AAC_SAMP_FREQ_88200,
+    AAC_SAMP_FREQ_96000,
+  };
+
+  std::array<std::string, 4> valid_aac_obj_type = { "MPEG-2-LC", "MPEG-4-LC", "MPEG-4-LTP", "MPEG-4-SC"};
+
+  std::array<uint8_t, 4> valid_aac_obj_type_values = {
+    AAC_OBJ_TYPE_MPEG_2_AAC_LC,
+    AAC_OBJ_TYPE_MPEG_4_AAC_LC,
+    AAC_OBJ_TYPE_MPEG_4_AAC_LTP,
+    AAC_OBJ_TYPE_MPEG_4_AAC_SCA,
+  };
+
+  std::array<std::string, 2> valid_aptx_freq = { "44.1", "48"};
+
+  std::array<uint8_t, 2> valid_aptx_freq_values = {
+    APTX_SAMPLERATE_44100,
+    APTX_SAMPLERATE_48000,
+  };
+};
+
+template<std::size_t S>
+int MediaManager::CodecParser::find_str_in_list(const std::string &str, const std::array<std::string, S> &list)
+{
+  int index = list.size();
+  if (!str.empty() && list.size() != 0) {
+    auto pos = std::find(std::begin(list), std::end(list), str);
+    if ( pos != std::end(list)) {
+      index = std::distance(std::begin(list), pos);
+    }
+  }
+  return index;
+}
+
+const std::vector<std::string> MediaManager::CodecParser::ParseUserInput(const std::string &input) {
+  std::vector<std::string> pref_list;
+  if (!input.empty()) {
+    std::istringstream ss(input);
+    std::string param;
+    while(std::getline(ss, param, ',')) {
+      pref_list.emplace_back(param);
+    }
+  }
+  return pref_list;
+}
+
+// Parses string which represents codec list.
+bool MediaManager::CodecParser::A2dpCodecList(char *codec_param_list,
+                                              btav_codec_configuration_t *a2dpSnkCodecList,
+                                              int *num_codec_configs)
+{
+  ADK_LOG_NOTICE(LOGTAG " %s\n", __func__);
+  if ((codec_param_list != nullptr) && (num_codec_configs != nullptr) &&
+      (*codec_param_list == '\0')) {
+    return false;
+  }
+  const std::vector<std::string> output_list = ParseUserInput(codec_param_list);
+  int codec_params_list_size = output_list.size();
+  if (codec_params_list_size == 0) {
+    return false;
+  }
+
+  int i = 0, j = 0, k = 0;
+  while (j < codec_params_list_size) {
+    i = find_str_in_list(output_list[j], valid_codecs);
+    if (i == valid_codecs.size()) {
+      return false;
+    }
+    j++;
+    a2dpSnkCodecList[k].codec_type = valid_codec_values[i];
+    switch (a2dpSnkCodecList[k].codec_type) {
+      case A2DP_SINK_AUDIO_CODEC_AAC:
+        ADK_LOG_DEBUG(LOGTAG " --> A2DP_SINK_AUDIO_CODEC_AAC \n");
+        if (j + AAC_PARAM_LEN > codec_params_list_size + 1) {
+          ADK_LOG_ERROR(LOGTAG " --> Invalid AAC Parameters passed \n");
+          return false;
+        }
+        i = find_str_in_list(output_list[j], valid_aac_freq);
+        if (i == valid_aac_freq.size()) {
+          ADK_LOG_ERROR(LOGTAG " --> Invalid AAC Sampling Freq\n");
+          return false;
+        }
+        a2dpSnkCodecList[k].codec_config.aac_config.sampling_freq =
+        valid_aac_freq_values[i];
+        j ++;
+        i = find_str_in_list(output_list[j], valid_aac_obj_type);
+        if (i == valid_aac_obj_type.size()) {
+          ADK_LOG_ERROR(LOGTAG " --> Invalid AAC object type\n");
+          return false;
+        }
+        a2dpSnkCodecList[k].codec_config.aac_config.obj_type =
+                    valid_aac_obj_type_values[i];
+        j ++;
+        break;
+      case A2DP_SINK_AUDIO_CODEC_SBC:
+        ADK_LOG_DEBUG(LOGTAG "  --> A2DP_SINK_AUDIO_CODEC_SBC \n");
+        if (j + SBC_PARAM_LEN > codec_params_list_size + 1) {
+          ADK_LOG_ERROR(LOGTAG "  --> Invalid SBC Parameters passed \n");
+          return false;
+        }
+        i = find_str_in_list(output_list[j], valid_sbc_freq);
+        if (i == valid_sbc_freq.size()) {
+          ADK_LOG_ERROR(LOGTAG "  -->Invalid SBC Sampling Freq\n");
+          return false;
+        }
+        a2dpSnkCodecList[k].codec_config.sbc_config.samp_freq =
+                    valid_sbc_freq_values[i-1];
+        j ++;
+        break;
+      case A2DP_SINK_AUDIO_CODEC_APTX:
+        ADK_LOG_DEBUG(LOGTAG "  --> A2DP_SINK_AUDIO_CODEC_APTX \n");
+        if (j + APTX_PARAM_LEN > codec_params_list_size + 1) {
+          ADK_LOG_ERROR(LOGTAG "  --> Invalid APTX Parameters passed \n");
+          return false;
+        }
+        i = find_str_in_list(output_list[j], valid_aptx_freq);
+        if (i == valid_aptx_freq.size()) {
+          ADK_LOG_ERROR(LOGTAG "  --> Invalid APTX Sampling Freq\n");
+          return false;
+        }
+        a2dpSnkCodecList[k].codec_config.aptx_config.sampling_freq =
+                    valid_aptx_freq_values[i];
+        j ++;
+        break;
+      }
+      k++;
+      if (k >= MAX_NUM_CODEC_CONFIGS) {
+        ADK_LOG_ERROR(LOGTAG "  --> Total list of codec configs (%d) exceeds max number(%d)\n",
+                k, MAX_NUM_CODEC_CONFIGS);
+        return false;
+      }
+    }
+    *num_codec_configs = k;
+    ADK_LOG_ERROR(LOGTAG "  --> num_codec_configs  = %d \n", *num_codec_configs);
+    return true;
+}
+
+/***************************************************************************************/
+
 MediaManager::MediaManager()
     : m_ad2pSinkService(nullptr),
       m_ad2pSourceService(nullptr),
       m_avrcpTgService(nullptr),
-      m_sdbusSlot(nullptr) {
+      m_sdbusSlot(nullptr),
+      m_parser(new CodecParser()) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   if (!registerMediaInterface()) {
     ADK_LOG_ERROR(LOGTAG " Could not register Media Interface\n");
   }
   // Initialise global reference to media manager for dbus callbacks
   g_MediaManager = this;
-
 }
 
 MediaManager::~MediaManager() {
@@ -1496,6 +1714,34 @@ int MediaManager::sd_propertyGetEndpoints(sd_bus *UNUSED(bus), const char *UNUSE
     }
 
     return sd_bus_message_close_container(reply);
+}
+
+int MediaManager::sd_setSinkPreferences(sd_bus *bus,
+                                        const char *path,
+                                        const char *interface,
+                                        const char *property,
+                                        sd_bus_message *value,
+                                        void *userdata,
+                                        sd_bus_error *ret_error) {
+  MediaManager *pMediaManagerObj = g_MediaManager;
+  char *prefCodecList;
+
+  int res = sd_bus_message_read_basic(value, SD_BUS_TYPE_STRING, &prefCodecList);
+  if (res < 0) {
+    return res;
+  }
+  int num_codec_configs = 0;
+  btav_codec_configuration_t a2dpSnkCodecList[MAX_NUM_CODEC_CONFIGS];
+
+  if (!pMediaManagerObj->m_ad2pSinkService) {
+    return bt_error_failed(ret_error, "A2dp service not ready");
+  } else if (!(g_MediaManager->m_parser->A2dpCodecList(prefCodecList, a2dpSnkCodecList, &num_codec_configs)) ||
+      num_codec_configs == 0) {
+    return bt_error_failed(ret_error, "Malformed SinkPrefCodecList value, ex: \"aptx,48,aptx,44.1,aac,44.1,MPEG-2-LC,aac,48,MPEG-2-LC,sbc,48\"");
+  } else if (!pMediaManagerObj->m_ad2pSinkService->forcePreferredCodecList(a2dpSnkCodecList, num_codec_configs)) {
+    return bt_error_failed(ret_error, "Setting codec preferences has failed");
+  }
+  return 0;
 }
 
 MediaMPRISPlayer *MediaManager::mediaFindPlayer(const char *sender,

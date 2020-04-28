@@ -282,3 +282,18 @@ void A2dpSinkService::updateSupportedCodecs() {
     return;
   }
 }
+
+bool A2dpSinkService::forcePreferredCodecList(btav_codec_configuration_t *codec, uint8_t num_codec_configs) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  if (!m_btA2dpSinkVendorIF) {
+    ADK_LOG_INFO(LOGTAG "  -- no service (yet)");
+    return false;
+  }
+  bt_status_t status =
+      m_btA2dpSinkVendorIF->update_supported_codecs_param_vendor(codec,num_codec_configs);
+  if (status != BT_STATUS_SUCCESS) {
+    ADK_LOG_ERROR(LOGTAG "  -- supported_codecs_param_vendor failed");
+    return false;
+  }
+  return true;
+}
