@@ -115,6 +115,7 @@ void AvrcpTGService::enableService(void) {
 void AvrcpTGService::disableService(void) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
+  m_RegisteredEvents.clear();
   if (m_btAvrcpIF) {
     m_btAvrcpIF->cleanup();
     m_btAvrcpIF = nullptr;
@@ -580,11 +581,14 @@ bool AvrcpTGService::sendPlayStatusNotification(btrc_play_status_t play_status)
     ADK_LOG_NOTICE(LOGTAG "BTRC_EVT_PLAY_STATUS_CHANGED is not registered\n");
     return false;
   }
-  btrc_register_notification_t response_param;
-  response_param.play_status = play_status;
-  auto res = m_btAvrcpIF->register_notification_rsp(BTRC_EVT_PLAY_STATUS_CHANGED,
-                                                    BTRC_NOTIFICATION_TYPE_CHANGED,
-                                                    &response_param);
+  int res = BT_STATUS_FAIL;
+  if (m_btAvrcpIF) {
+    btrc_register_notification_t response_param;
+    response_param.play_status = play_status;
+    res = m_btAvrcpIF->register_notification_rsp(BTRC_EVT_PLAY_STATUS_CHANGED,
+                                                      BTRC_NOTIFICATION_TYPE_CHANGED,
+                                                      &response_param);
+  }
   if (res != BT_STATUS_SUCCESS) {
     ADK_LOG_ERROR(LOGTAG "Failed to send play status notification. Response: %d\n", res);
     return false;
