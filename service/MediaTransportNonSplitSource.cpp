@@ -29,8 +29,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "MediaTransportNonSplitSource.hpp"
 
-#include <sys/eventfd.h>
-
 #include "Device.hpp"
 #include "A2dpSourceService.hpp"
 
@@ -66,7 +64,6 @@ void MediaTransportNonSplitSource::doStartMediaTransport() {
 }
 
 void MediaTransportNonSplitSource::doStopMediaTransport() {
-  MediaTransportNonSplit::doStopMediaTransport();
   stopDataTimer();
 }
 
@@ -118,39 +115,18 @@ void MediaTransportNonSplitSource::processData() {
   auto mtuSize = iMtu();
 
   for (;;) {
-    int rv = poll(m_pollFds, 2, 10);
+    int rv = poll(m_pollFds, kMaxFds, 10);
     if (rv < 0) {
       ADK_LOG_NOTICE(LOGTAG "  %s: Error Occured in Poll: %d - %s\n", __func__,
                      -rv, strerror(-rv));
       break;
     }
 
-    // Process poll events
-    // Case 1: Check if Transport Stop is signalled
-    if (m_pollFds[kStopFd].revents & POLLIN) {
-      ADK_LOG_NOTICE(LOGTAG
-                     "  %s: Transport Stop signalled, abort read\n",
-                     __func__);
-      // Make sure eventfd is reset (read from it) so this event doesn't
-      // re-trigger next time the loop starts up
-      eventfd_t event;
-      if (eventfd_read(transportStopFd(), &event) < 0) {
-        ADK_LOG_WARNING(LOGTAG "  %s: Unable to read from eventfd: %s\n",
-                        __func__, strerror(errno));
-      }
-      break;
-    } else if (m_pollFds[kStopFd].revents) {
-      // Some poll error occurred, exit cleanly in any case
-      ADK_LOG_WARNING("  %s: Poll error on eventfd: %d",
-                      m_pollFds[kStopFd].revents);
-      break;
-    }
-
-    // case for Reading (Source)
+    // Process poll events, check if App endpoint is ready for reading
     if (!(m_pollFds[kSocketServiceFd].revents & POLLIN)) {
       // ADK_LOG_INFO(LOGTAG "  %s: App endpoint not ready for reading\n", __func__);
       break;
-     }
+    }
 
     TransportBuffer transportBuffer;
     transportBuffer.buffer = dataBuffer().data();
