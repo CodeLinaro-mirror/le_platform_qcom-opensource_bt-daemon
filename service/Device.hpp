@@ -156,7 +156,7 @@ class Device {
 
   uint32_t m_cod;                 // Adapter's Class of Device
   std::set<std::string> m_uuids;  // UUID's supported by Device
-  uint16_t m_rssi;
+  int8_t m_rssi;
   bt_device_type_t m_deviceType;
 
   bt_bond_state_t m_bondState;
@@ -200,7 +200,7 @@ class Device {
   sd_bus_message *m_sd_removeDeviceReq;
 
   Device(Adapter *adapter, const bt_bdaddr_t &address, const std::string &name,
-         const std::string &friendlyName, int32_t rssi, uint32_t cod,
+         const std::string &friendlyName, int8_t rssi, uint32_t cod,
          bt_device_type_t device_type, bt_bond_state_t bond_state);
   ~Device();
 
@@ -269,11 +269,14 @@ class Device {
                                      const char *property,
                                      sd_bus_message *reply, void *userdata,
                                      sd_bus_error *ret_error);
-
   static int sd_getDisconnectReason(sd_bus *bus, const char *path,
                                     const char *interface, const char *property,
                                     sd_bus_message *reply, void *userdata,
                                     sd_bus_error *ret_error);
+  static int sd_getRSSI(sd_bus *bus, const char *path,
+                        const char *interface, const char *property,
+                        sd_bus_message *reply, void *userdata,
+                        sd_bus_error *ret_error);
 
   static void pincodeCb(const sd_bus_error *err, const char *pin, void *data);
   static void passkey_confirm_cb(const sd_bus_error *err, void *data);
@@ -294,7 +297,7 @@ class Device {
   void cancelAuthRequest(bool bAbort);
   void callCancelAuthAgent();
 
-  void bondStateChanged(bt_bond_state_t new_state, bool *bRemove);
+  void bondStateChanged(bt_status_t status, bt_bond_state_t new_state, bool *bRemove);
   void updateConnection(bt_acl_state_t state, uint8_t disconnnectReason);
 
   void devAddConnection(const std::string &uuid);

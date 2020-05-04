@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -76,6 +76,7 @@ AvrcpTGService *AvrcpTGService::gAvrcpTGService = nullptr;
 
 AvrcpTGService::AvrcpTGService(Adapter *pAdapter)
     : AvrcpProfileService(pAdapter, LOCAL_UUID, REMOTE_UUID),
+      m_playStatus(BTRC_PLAYSTATE_STOPPED),
       m_btAvrcpIF(nullptr),
       m_btAvrcpVendorIF(nullptr) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
@@ -114,6 +115,7 @@ void AvrcpTGService::enableService(void) {
 void AvrcpTGService::disableService(void) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
+  m_RegisteredEvents.clear();
   if (m_btAvrcpIF) {
     m_btAvrcpIF->cleanup();
     m_btAvrcpIF = nullptr;
@@ -313,7 +315,11 @@ void AvrcpTGService::avrcpTgRegnotiCb(btrc_event_id_t event_id, uint32_t param,
   {
     case BTRC_EVT_PLAY_STATUS_CHANGED:{
     ADK_LOG_DEBUG(LOGTAG "%s --> BTRC_EVT_PLAY_STATUS_CHANGED",__func__);
-    response_param.play_status = BTRC_PLAYSTATE_PAUSED;
+    if (gAvrcpTGService == nullptr){
+        return;
+    }
+    gAvrcpTGService->registerEvent(BTRC_EVT_PLAY_STATUS_CHANGED, true);
+    response_param.play_status = gAvrcpTGService->m_playStatus;
     avrcp_interface->register_notification_rsp(
             BTRC_EVT_PLAY_STATUS_CHANGED,
             BTRC_NOTIFICATION_TYPE_INTERIM, &response_param);
@@ -326,7 +332,6 @@ void AvrcpTGService::avrcpTgRegnotiCb(btrc_event_id_t event_id, uint32_t param,
       }
       gAvrcpTGService->setTrackChangeNotiType( BTRC_NOTIFICATION_TYPE_INTERIM);
       gAvrcpTGService->setCurrentTrackId(TRACK_IS_SELECTED);
-
       for (int i = 0; i < 8; ++i) {
         response_param.track[i] = (uint8_t) (gAvrcpTGService->getCurrentTrackId() >> (56 - 8 * i));
       }
@@ -551,8 +556,45 @@ void AvrcpTGService::deviceDisconnectedHandler(const bt_bdaddr_t &bdAddr) {
     m_AvrcpDevices.erase(
         deviceIter);  // TODO: check that we are not leaking a Device
   }
+  m_RegisteredEvents.clear();
 }
 
+bool AvrcpTGService::setPlaybackStatus(const std::string &playback_status)
+{
+  if(playback_status.compare("Playing") == 0) {
+    m_playStatus = BTRC_PLAYSTATE_PLAYING;
+  } else if(playback_status.compare("Paused") == 0) {
+    m_playStatus = BTRC_PLAYSTATE_PAUSED;
+  } else if(playback_status.compare("Stopped") == 0) {
+    m_playStatus = BTRC_PLAYSTATE_STOPPED;
+  } else {
+    return false;
+  }
+  sendPlayStatusNotification(m_playStatus);
+  return true;
+}
+
+bool AvrcpTGService::sendPlayStatusNotification(btrc_play_status_t play_status)
+{
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  if (!isEventRegistered(BTRC_EVT_PLAY_STATUS_CHANGED)) {
+    ADK_LOG_NOTICE(LOGTAG "BTRC_EVT_PLAY_STATUS_CHANGED is not registered\n");
+    return false;
+  }
+  int res = BT_STATUS_FAIL;
+  if (m_btAvrcpIF) {
+    btrc_register_notification_t response_param;
+    response_param.play_status = play_status;
+    res = m_btAvrcpIF->register_notification_rsp(BTRC_EVT_PLAY_STATUS_CHANGED,
+                                                      BTRC_NOTIFICATION_TYPE_CHANGED,
+                                                      &response_param);
+  }
+  if (res != BT_STATUS_SUCCESS) {
+    ADK_LOG_ERROR(LOGTAG "Failed to send play status notification. Response: %d\n", res);
+    return false;
+  }
+  return true;
+}
 
 void AvrcpTGService::avrcpTgRcfeaturesHandler(const bt_bdaddr_t &bdAddr,
                                               btrc_remote_features_t features) {
@@ -570,4 +612,20 @@ void AvrcpTGService::avrcpTgRcfeaturesHandler(const bt_bdaddr_t &bdAddr,
   else{
       ADK_LOG_NOTICE(LOGTAG "%s, Device is not part of connected list ");
   }
+}
+
+void AvrcpTGService::registerEvent(btrc_event_id_t event, bool registered) {
+  ADK_LOG_DEBUG(LOGTAG "%s\n", __func__);
+  m_RegisteredEvents[event] = registered;
+}
+
+bool AvrcpTGService::isEventRegistered(btrc_event_id_t event) {
+  ADK_LOG_DEBUG(LOGTAG "%s\n", __func__);
+  std::map<int,bool>::iterator it;
+
+  it = m_RegisteredEvents.find(event);
+  if (it == m_RegisteredEvents.end()) {
+    return false;
+  }
+  return it->second;
 }

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -112,6 +112,7 @@ struct MediaMPRISPlayer {
   bool canGoPrevious;
   bool canControl;
 
+  std::string playbackStatus;
   double rate;
   double minimumRate;
   double maximumRate;
@@ -165,9 +166,11 @@ enum MediaAppType{
   UNKNOWN_APP
 };
 
-#define NON_A2DP_CODEC 0xFF            // Vendor specific codec
-#define QTI_VENDOR_ID 0x000000D7       // Specific VendorID for QTI Vendor
-#define APTX_CODEC_ID_ADAPTIVE 0x00AD  // Aptx Adaptive as defined in AudioManager
+#define NON_A2DP_CODEC 0xFF            // A2DP Vendor specific codec
+#define QTI_VENDOR_ID 0x000000D7       // Bluetooth SIG VendorID for "Qualcomm Technologies, Inc. Vendor"
+#define APTX_CODEC_ID_ADAPTIVE 0x00AD  // Aptx Adaptive Vendor Codec ID
+#define APT_VENDOR_ID 0x0000004F       // Bluetooth SIG Vendor ID for "APT Ltd Vendor"
+#define APTX_CODEC_ID_CLASSIC 0x0001   // Aptx Classic Vendor Codec ID
 
 class MediaManager {
  private:

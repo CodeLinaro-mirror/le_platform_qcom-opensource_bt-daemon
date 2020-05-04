@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2019, The Linux Foundation. All rights reserved.
+Copyright (c) 2019-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -43,7 +43,7 @@ class IA2dpDataPathProcessing;
 class MediaTransportNonSplit : public MediaTransport{
  public:
   enum SocketDescriptors { kServiceFd, kApplicationFd, kSocketPairOfFds };
-  enum TransportDescriptors { kStopFd, kSocketServiceFd, kMaxFds };
+  enum TransportDescriptors { kSocketServiceFd, kMaxFds };
 
   typedef struct {
     uint8_t *buffer;
@@ -69,13 +69,10 @@ class MediaTransportNonSplit : public MediaTransport{
   uint64_t& timerDuration() {return m_timerDuration;}
   pthread_mutex_t& processDataMutex() {return m_processDataMutex;}
   std::vector<uint8_t>& dataBuffer() {return m_buffer;}
-  int transportStopFd() const {return m_stopFd;}
-  int& transportStopFd() {return m_stopFd;}
 
   void doStartMediaTransport(short event);
 
   // From MediaTransport
-  void doStopMediaTransport() override;
   int doAcquire(sd_bus_message *m, sd_bus_error *ret_error) override;
   int doRelease(sd_bus_message *m, sd_bus_error *ret_error) override;
 
@@ -93,8 +90,6 @@ private:
 
   // Pair of socket descriptors for this transport
   int m_transportFd[kSocketPairOfFds];
-  // Fd to poll if this transport is stopped.
-  int m_stopFd;
 
   pthread_mutex_t m_processDataMutex;
   std::vector<uint8_t> m_buffer;
