@@ -634,8 +634,8 @@ void Adapter::aclStateChangedWithReasonCb(bt_status_t status,
                                           bt_acl_state_t state,
                                           uint8_t reason,
                                           uint8_t transport_type) {
-  ADK_LOG_NOTICE(LOGTAG "%s: state %d reason %d transport_type %d\n", __func__, state,
-                 reason, transport_type);
+  ADK_LOG_NOTICE(LOGTAG "%s: state %d on %s reason %d transport_type %d\n", __func__, state,
+                 remote_bd_addr->ToString().c_str(), reason, transport_type);
   struct CallbackData {
     bt_status_t status;
     bt_bdaddr_t bdAddr;
@@ -673,7 +673,7 @@ void Adapter::aclStateChangedWithReasonCb(bt_status_t status,
 void Adapter::aclStateChanged(bt_status_t status,
                                           bt_bdaddr_t *remote_bd_addr,
                                           bt_acl_state_t state) {
-  ADK_LOG_NOTICE(LOGTAG "%s: Not used", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s: state %d on %s (note function not used)", __func__, state, remote_bd_addr->ToString().c_str());
 }
 
 void Adapter::discoveryStateChangedCb(bt_discovery_state_t state) {
