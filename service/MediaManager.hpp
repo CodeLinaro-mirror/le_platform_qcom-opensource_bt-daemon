@@ -169,6 +169,7 @@ enum MediaAppType{
 #define NON_A2DP_CODEC 0xFF            // A2DP Vendor specific codec
 #define QTI_VENDOR_ID 0x000000D7       // Bluetooth SIG VendorID for "Qualcomm Technologies, Inc. Vendor"
 #define APTX_CODEC_ID_ADAPTIVE 0x00AD  // Aptx Adaptive Vendor Codec ID
+#define APTX_CODEC_ID_HD 0x0024        // Aptx HD Vendor Codec ID
 #define APT_VENDOR_ID 0x0000004F       // Bluetooth SIG Vendor ID for "APT Ltd Vendor"
 #define APTX_CODEC_ID_CLASSIC 0x0001   // Aptx Classic Vendor Codec ID
 
