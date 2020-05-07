@@ -1122,13 +1122,13 @@ MediaAppType MediaManager::getMediaAppTypeFromUuid(const std::string &uuid)
 
 /*************************************************************************************************/
 // This CodecParser is internal functionality to the MediaManager.
-// The MediaManager::CodecParser has been added as a tool to facilitate testing of Codecs
+// The MediaManager::CodecParser has been added as a tool to facilitate testing of codecs
 // during development and although it can be evolved into a production feature it is currently
 // limited in functionality and lacking robustness checks. Therefore, it is advisable to use
 // this tool following the guidance and examples given below.
 //
-// MediaManager has been instrumented with a "SinkPrefCodecList" property to allow user
-// input that can be fed into the parser in order to allow setting of codec preference in Fluoride.
+// The org.bluez.Media1 interface has been instrumented with a "SinkPrefCodecList" property to allow
+// user input that can be fed into the parser in order to allow setting of codec preference in Fluoride.
 // Currently we only support configuration of codecs for a2dpsink role. Future versions may add support
 // for codec configuration for a2dpSource role.
 //
@@ -1136,6 +1136,8 @@ MediaAppType MediaManager::getMediaAppTypeFromUuid(const std::string &uuid)
 // valid sbc freq: "16", "32", "44.1", "48"
 // valid aac freq: "8", "11.025", "12", "16", "22.05", "24", "32", "44.1", "48", "64", "88.2", "96"
 // valid aptx freq: "44.1", "48"
+// valid aptx_ad freq: "44.1", "48"
+// valid aptx_hd freq: "44.1", "48"
 // valid aac obj types: "MPEG-2-LC", "MPEG-4-LC", "MPEG-4-LTP", "MPEG-4-SC"
 //
 // Examples of usage for non-split mode:
@@ -1145,17 +1147,21 @@ MediaAppType MediaManager::getMediaAppTypeFromUuid(const std::string &uuid)
 // Examples of usage for split mode:
 // busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aptx,48"
 // busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aptx,48,aptx,44.1"
+// busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aptx_hd,48"
+// busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aptx_hd,48,aptx_ad,44.1"
 // busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aac,48,MPEG-2-LC"
 // busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aac,48,MPEG-2-LC,aac,48,MPEG-4-LC"
 // busctl --no-pager set-property org.bluez /org/bluez/hci0 org.bluez.Media1 SinkPrefCodecList s "aptx,48,aptx,44.1,aac,48,MPEG-2-LC,sbc,48"
 //
 // Current Limitations:
-// - case sensitivy and no spaces allowed on the string property.
+// - case sensitive and no spaces allowed on the string property.
 // - no built in checks on actual supported codecs for split or non-split mode.
 /*************************************************************************************************/
 struct MediaManager::CodecParser {
   static const uint8_t SBC_PARAM_LEN { 1 };
   static const uint8_t APTX_PARAM_LEN { 1 };
+  static const uint8_t APTX_AD_PARAM_LEN { 1 };
+  static const uint8_t APTX_HD_PARAM_LEN { 1 };
   static const uint8_t AAC_PARAM_LEN { 2 };
 
   bool A2dpCodecList(char *codec_param_list, btav_codec_configuration_t *codec, int *num_codec_configs);
@@ -1163,12 +1169,14 @@ struct MediaManager::CodecParser {
   template<std::size_t S>
   int find_str_in_list(const std::string &str, const std::array<std::string, S> &list);
 
-  std::array<std::string, 3> valid_codecs = { "aac", "sbc", "aptx"};
+  std::array<std::string, 5> valid_codecs = { "aac", "sbc", "aptx", "aptx_ad", "aptx_hd"};
 
-  std::array<uint8_t, 3> valid_codec_values = {
+  std::array<uint8_t, 5> valid_codec_values = {
     A2DP_SINK_AUDIO_CODEC_AAC,
     A2DP_SINK_AUDIO_CODEC_SBC,
-    A2DP_SINK_AUDIO_CODEC_APTX
+    A2DP_SINK_AUDIO_CODEC_APTX,
+    A2DP_SINK_AUDIO_CODEC_APTX_AD,
+    A2DP_SINK_AUDIO_CODEC_APTX_HD
   };
 
   std::array<std::string, 4> valid_sbc_freq = { "16", "32", "44.1", "48" };
@@ -1212,6 +1220,20 @@ struct MediaManager::CodecParser {
   std::array<uint8_t, 2> valid_aptx_freq_values = {
     APTX_SAMPLERATE_44100,
     APTX_SAMPLERATE_48000,
+  };
+
+  std::array<std::string, 2> valid_aptx_ad_freq = { "44.1", "48"};
+
+  std::array<uint8_t, 2> valid_aptx_ad_freq_values = {
+    APTX_AD_SAMPLERATE_44100,
+    APTX_AD_SAMPLERATE_48000,
+  };
+
+  std::array<std::string, 2> valid_aptx_hd_freq = { "44.1", "48"};
+
+  std::array<uint8_t, 2> valid_aptx_hd_freq_values = {
+    APTX_HD_SAMPLERATE_44100,
+    APTX_HD_SAMPLERATE_48000,
   };
 };
 
@@ -1300,7 +1322,7 @@ bool MediaManager::CodecParser::A2dpCodecList(char *codec_param_list,
           return false;
         }
         a2dpSnkCodecList[k].codec_config.sbc_config.samp_freq =
-                    valid_sbc_freq_values[i-1];
+                    valid_sbc_freq_values[i];
         j ++;
         break;
       case A2DP_SINK_AUDIO_CODEC_APTX:
@@ -1316,6 +1338,36 @@ bool MediaManager::CodecParser::A2dpCodecList(char *codec_param_list,
         }
         a2dpSnkCodecList[k].codec_config.aptx_config.sampling_freq =
                     valid_aptx_freq_values[i];
+        j ++;
+        break;
+      case A2DP_SINK_AUDIO_CODEC_APTX_AD:
+        ADK_LOG_DEBUG(LOGTAG "  --> A2DP_SINK_AUDIO_CODEC_APTX_AD \n");
+        if (j + APTX_AD_PARAM_LEN > codec_params_list_size + 1) {
+          ADK_LOG_ERROR(LOGTAG "  --> Invalid APTX_AD Parameters passed \n");
+          return false;
+        }
+        i = find_str_in_list(output_list[j], valid_aptx_ad_freq);
+        if (i == valid_aptx_ad_freq.size()) {
+          ADK_LOG_ERROR(LOGTAG "  --> Invalid APTX_AD Sampling Freq\n");
+          return false;
+        }
+        a2dpSnkCodecList[k].codec_config.aptx_ad_config.sampling_freq =
+                    valid_aptx_ad_freq_values[i];
+        j ++;
+        break;
+      case A2DP_SINK_AUDIO_CODEC_APTX_HD:
+        ADK_LOG_DEBUG(LOGTAG "  --> A2DP_SINK_AUDIO_CODEC_APTX_HD\n");
+        if (j + APTX_HD_PARAM_LEN > codec_params_list_size + 1) {
+          ADK_LOG_ERROR(LOGTAG "  --> Invalid APTX_HD Parameters passed \n");
+          return false;
+        }
+        i = find_str_in_list(output_list[j], valid_aptx_hd_freq);
+        if (i == valid_aptx_hd_freq.size()) {
+          ADK_LOG_ERROR(LOGTAG "  --> Invalid APTX_HD Sampling Freq\n");
+          return false;
+        }
+        a2dpSnkCodecList[k].codec_config.aptx_hd_config.sampling_freq =
+                    valid_aptx_hd_freq_values[i];
         j ++;
         break;
       }
@@ -1783,7 +1835,8 @@ int MediaManager::sd_setSinkPreferences(sd_bus *bus,
     return bt_error_failed(ret_error, "A2dp service not ready");
   } else if (!(g_MediaManager->m_parser->A2dpCodecList(prefCodecList, a2dpSnkCodecList, &num_codec_configs)) ||
       num_codec_configs == 0) {
-    return bt_error_failed(ret_error, "Malformed SinkPrefCodecList value, ex: \"aptx,48,aptx,44.1,aac,44.1,MPEG-2-LC,aac,48,MPEG-2-LC,sbc,48\"");
+    return bt_error_failed(ret_error,
+      "Malformed SinkPrefCodecList value, ex: \"aptx_hd,48,aptx_ad,44.1,aptx,44.1,aac,44.1,MPEG-2-LC,aac,48,MPEG-2-LC,sbc,48\"");
   } else if (!pMediaManagerObj->m_ad2pSinkService->forcePreferredCodecList(a2dpSnkCodecList, num_codec_configs)) {
     return bt_error_failed(ret_error, "Setting codec preferences has failed");
   }
