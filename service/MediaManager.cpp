@@ -894,6 +894,13 @@ int MediaManager::sendSetConfiguration_1(sd_bus_message *reply, void *userdata,
   int res = 0;
   const sd_bus_error *reply_error = nullptr;
 
+  // Possible for configuration to be cleared
+  // while waiting for callback
+  if (!endpoint || !endpoint->transport) {
+    ADK_LOG_NOTICE(LOGTAG " %s \n", __func__);
+    return bt_error_invalid_args(ret_error);
+  }
+
   if (sd_bus_error_is_set(ret_error)) {
     ADK_LOG_NOTICE(LOGTAG " %s Failed to get conf properties: %s\n", __func__,
                    ret_error->name);
@@ -972,6 +979,13 @@ int MediaManager::sendSetConfiguration_2(sd_bus_message *m, void *userdata,
                                          sd_bus_error *ret_error) {
   MediaEndPointRequest *request = static_cast<MediaEndPointRequest *>(userdata);
   MediaEndPoint *endpoint = request->endpoint;
+
+  // Possible for configuration to be cleared
+  // while waiting for callback
+  if (!endpoint || !endpoint->transport) {
+    ADK_LOG_NOTICE(LOGTAG " %s \n", __func__);
+    return bt_error_invalid_args(ret_error);
+  }
 
   if (sd_bus_error_is_set(ret_error)) {
     ADK_LOG_NOTICE(LOGTAG " %s Endpoint replied with an error: %s", __func__,
