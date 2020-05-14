@@ -55,6 +55,9 @@ class A2dpSinkService : public A2dpProfileService {
 
   bool forcePreferredCodecList(btav_codec_configuration_t *codec, uint8_t num_codec_configs);
 
+  // Propagate updateDelay changes to remote device
+  void updateDelay(uint16_t delay); // in 1/10ms units
+
  protected:
   explicit A2dpSinkService(Adapter *pAdapter);
 

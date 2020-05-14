@@ -166,7 +166,7 @@ private:
 
   virtual int doAcquire(sd_bus_message *m, sd_bus_error *ret_error) = 0;
   virtual int doRelease(sd_bus_message *m, sd_bus_error *ret_error) = 0;
-  virtual int doSetDelay(sd_bus *bus, const char *path, const char *interface,
+  int SetDelay(sd_bus *bus, const char *path, const char *interface,
                          const char *property, sd_bus_message *value,
                          sd_bus_error *ret_error);
 

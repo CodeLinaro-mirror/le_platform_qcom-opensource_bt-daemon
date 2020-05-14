@@ -139,13 +139,6 @@ int A2dpSinkServiceNonSplit::serviceProcessData(void *data) {
   return -1;
 }
 
-// Accept delay in 1/10ms units
-void A2dpSinkServiceNonSplit::updateDelay(uint16_t delay) {
-  ADK_LOG_NOTICE(LOGTAG "%s (%d, units of 1/10ms)\n", __func__, delay);
-  // Convert from 1/10 ms units to ms
-  m_btA2dpSinkVendorIF->update_qahw_delay_vendor(delay / 10);
-}
-
 void A2dpSinkServiceNonSplit::connectionStateCb(const RawAddress &bd_addr,
                                         btav_connection_state_t state) {
   ADK_LOG_NOTICE(LOGTAG "%s: state %d", __func__, state);
