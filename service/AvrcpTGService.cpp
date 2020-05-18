@@ -171,6 +171,12 @@ bool AvrcpTGService::sendTrackChangedNotification(long track_id)
   if (gAvrcpTGService == nullptr){
     return false;
   }
+
+  if (!isEventRegistered(BTRC_EVT_TRACK_CHANGE)) {
+    ADK_LOG_NOTICE(LOGTAG "BTRC_EVT_TRACK_CHANGE is not registered\n");
+    return false;
+  }
+
   if (gAvrcpTGService->getTrackChangeNotiType() == BTRC_NOTIFICATION_TYPE_INTERIM) {
     gAvrcpTGService->setTrackChangeNotiType(BTRC_NOTIFICATION_TYPE_CHANGED);
     btrc_register_notification_t response_param;
@@ -311,6 +317,8 @@ void AvrcpTGService::avrcpTgRegnotiCb(btrc_event_id_t event_id, uint32_t param,
   if (avrcp_interface==nullptr){
     return;
   }
+  gAvrcpTGService->registerEvent(event_id);
+
   switch (event_id)
   {
     case BTRC_EVT_PLAY_STATUS_CHANGED:{
@@ -318,7 +326,6 @@ void AvrcpTGService::avrcpTgRegnotiCb(btrc_event_id_t event_id, uint32_t param,
     if (gAvrcpTGService == nullptr){
         return;
     }
-    gAvrcpTGService->registerEvent(BTRC_EVT_PLAY_STATUS_CHANGED, true);
     response_param.play_status = gAvrcpTGService->m_playStatus;
     avrcp_interface->register_notification_rsp(
             BTRC_EVT_PLAY_STATUS_CHANGED,
@@ -378,7 +385,6 @@ void AvrcpTGService::avrcpTgRegnotiCb(btrc_event_id_t event_id, uint32_t param,
     break;
   }
 }
-
 
 void AvrcpTGService::avrcpTgVolchangedCb(uint8_t volume, uint8_t ctype,
                                          bt_bdaddr_t *bd_addr) {
@@ -614,18 +620,10 @@ void AvrcpTGService::avrcpTgRcfeaturesHandler(const bt_bdaddr_t &bdAddr,
   }
 }
 
-void AvrcpTGService::registerEvent(btrc_event_id_t event, bool registered) {
-  ADK_LOG_DEBUG(LOGTAG "%s\n", __func__);
-  m_RegisteredEvents[event] = registered;
-}
-
-bool AvrcpTGService::isEventRegistered(btrc_event_id_t event) {
-  ADK_LOG_DEBUG(LOGTAG "%s\n", __func__);
-  std::map<int,bool>::iterator it;
-
-  it = m_RegisteredEvents.find(event);
+bool AvrcpTGService::isEventRegistered(btrc_event_id_t event) const {
+  auto it = std::find(m_RegisteredEvents.begin(), m_RegisteredEvents.end(), event);
   if (it == m_RegisteredEvents.end()) {
     return false;
   }
-  return it->second;
+  return true;
 }

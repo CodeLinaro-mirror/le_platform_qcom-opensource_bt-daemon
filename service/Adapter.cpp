@@ -304,12 +304,12 @@ void Adapter::adapterStateChangeCb(bt_state_t state) {
         pAdapter->flushDeviceList(true);
 
         // Remove services associated with the adapter
+        pAdapter->m_mediaManager->updateAdapterServices(
+                    nullptr, nullptr, nullptr, nullptr);
         for (const auto &serviceIter : pAdapter->m_services) {
           delete serviceIter.second;
           pAdapter->m_services.erase(serviceIter.first);
         }
- 		pAdapter->m_mediaManager->updateAdapterServices(
-		   nullptr, nullptr, nullptr, nullptr);
         ADK_LOG_NOTICE(LOGTAG "%s: Updated m_state, now %d, will emit Props changed\n", __func__, state);
       } break;
     }
@@ -1425,15 +1425,16 @@ int Adapter::sd_setBtPowered(sd_bus *bus, const char *path,
     pService = new HidService(pAdapter);
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
+    // Enable the Profile Services supported by the adapter
+    for (const auto &serviceIter : pAdapter->m_services) {
+      serviceIter.second->enableService();
+    }
+
     pAdapter->m_mediaManager->updateAdapterServices(
                    pAdapter->findConnectableService<A2dpSinkService>(),
                    pAdapter->findConnectableService<A2dpSourceService>(),
                    pAdapter->findConnectableService<AvrcpTGService>(),
                    pAdapter->findConnectableService<HidService>());
-    // Enable the services created for the adapter
-    for (const auto &serviceIter : pAdapter->m_services) {
-      serviceIter.second->enableService();
-    }
 
     if (pAdapter->m_btIF->enable(false) == BT_STATUS_SUCCESS) {
       int res = sd_event_add_time(g_eventLoop, &pAdapter->m_enableTimer,
