@@ -400,9 +400,7 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
               " adapterPropertiesCb:BT_PROPERTY_ADAPTER_DISCOVERY_TIMEOUT\n");
           // Only seems to get called just after power on, not sure has much to
           // do with device discovery (which comes via discoveryStateChangedCb)
-          pAdapter->m_discovering = false;
-          sd_bus_emit_properties_changed(g_sdbus, sObjPath, ADAPTER_INTERFACE,
-                                         "Discovering", nullptr);
+          pAdapter->setDiscovering(false);
           break;
         case BT_PROPERTY_ADAPTER_BONDED_DEVICES:
           // Gives the list of Bonded device address upon power on for us to
@@ -684,17 +682,11 @@ void Adapter::discoveryStateChangedCb(bt_discovery_state_t state) {
     Adapter *pAdapter = g_Adapter;
     switch (state) {
       case BT_DISCOVERY_STOPPED:
-        pAdapter->m_discovering = false;
+          pAdapter->setDiscovering(false);
         break;
       case BT_DISCOVERY_STARTED:
-        pAdapter->m_discovering = true;
+          pAdapter->setDiscovering(true);
         break;
-    }
-    int res = sd_bus_emit_properties_changed(
-        g_sdbus, sObjPath, ADAPTER_INTERFACE, "Discovering", nullptr);
-    if (res < 0) {
-      ADK_LOG_ERROR(LOGTAG "Failed to emit PropertiesChanged signal: %d - %s\n",
-                    -res, strerror(-res));
     }
   });
 }
@@ -1126,12 +1118,11 @@ int Adapter::sd_startDiscovery(sd_bus_message *m, void *userdata,
     ADK_LOG_ERROR(LOGTAG "Start Discovery failed: \n");
     return bt_error_failed(ret_error);
   }
-
-  pAdapter->m_discovering = true;
+  pAdapter->setDiscovering(true);
   ADK_LOG_NOTICE(LOGTAG " Start Discovery successful \n");
-
   return sd_bus_reply_method_return(m, nullptr);
 }
+
 int Adapter::sd_stopDiscovery(sd_bus_message *m, void *userdata,
                               sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
@@ -1146,10 +1137,7 @@ int Adapter::sd_stopDiscovery(sd_bus_message *m, void *userdata,
     ADK_LOG_ERROR(LOGTAG "Stop Discovery failed: \n");
     return bt_error_failed(ret_error);
   }
-
-  pAdapter->m_discovering = false;
   ADK_LOG_NOTICE(LOGTAG " Stop Discovery successful \n");
-
   return sd_bus_reply_method_return(m, nullptr);
 }
 
@@ -1545,4 +1533,12 @@ int Adapter::sd_setBtDiscoverableTimeout(sd_bus *bus, const char *path,
                                  "DiscoverableTimeout", "PairableTimeout",
                                  nullptr);
   return 0;
+}
+
+ void Adapter::setDiscovering(bool value) {
+  if (m_discovering != value) {
+    m_discovering = value;
+    sd_bus_emit_properties_changed(g_sdbus, sObjPath, ADAPTER_INTERFACE,
+                                         "Discovering", nullptr);
+  }
 }
