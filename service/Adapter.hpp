@@ -267,5 +267,8 @@ class Adapter {
   bool connectHidProfile(Device * pDev);
   int disconnectProfiles(Device *dev, sd_bus_message *m,
                          const std::string &uuid, sd_bus_error *ret_error);
+
+ private:
+  void setDiscovering(bool value);
 };
 #endif  // BT_ADAPTER_HPP
