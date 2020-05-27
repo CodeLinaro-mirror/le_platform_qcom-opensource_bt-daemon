@@ -707,7 +707,7 @@ void Adapter::aclStateChangedWithReasonCb(bt_status_t status,
     pRemoteDev->updateConnection(data->state, data->reason);
 
     ADK_LOG_NOTICE(LOGTAG "%s: pRemoteDev->m_sd_removeDeviceReq %p",  __func__, pRemoteDev->m_sd_removeDeviceReq);
-    if (pRemoteDev->m_sd_removeDeviceReq != nullptr) {
+    if (pRemoteDev->m_sd_removeDeviceReq != nullptr  && pRemoteDev->getIsBonded() == BT_BOND_STATE_NONE) {
       pRemoteDev->removeDeviceReqComplete();
       pAdapter->m_devices.erase(pRemoteDev->getDeviceAddr());
       delete pRemoteDev;
