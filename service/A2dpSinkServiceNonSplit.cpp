@@ -58,12 +58,15 @@ A2dpSinkServiceNonSplit *A2dpSinkServiceNonSplit::gA2dpSinkService = nullptr;
 A2dpSinkServiceNonSplit::A2dpSinkServiceNonSplit(Adapter *pAdapter)
     : A2dpSinkService(pAdapter){
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  // Reference for callback handling
+  gA2dpSinkService = this;
 }
 
 A2dpSinkServiceNonSplit::~A2dpSinkServiceNonSplit() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // Disable service in case it has not explicitly been done already
   disableService();
+  gA2dpSinkService = nullptr;
 }
 
 void A2dpSinkServiceNonSplit::enableService() {
@@ -103,9 +106,6 @@ void A2dpSinkServiceNonSplit::enableService() {
 
   serviceState() = State::kRunning;
 
-  // Reference for callback handling
-  gA2dpSinkService = this;
-
   ADK_LOG_NOTICE(LOGTAG "enableService: running\n");
 }
 
@@ -118,8 +118,6 @@ void A2dpSinkServiceNonSplit::disableService() {
 
   // Clear any object associated with the generic service
   A2dpSinkService::disableService();
-
-  gA2dpSinkService = nullptr;
 }
 
 int A2dpSinkServiceNonSplit::serviceProcessData(void *data) {

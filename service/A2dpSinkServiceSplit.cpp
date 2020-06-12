@@ -60,12 +60,15 @@ A2dpSinkServiceSplit *A2dpSinkServiceSplit::gA2dpSinkService = nullptr;
 A2dpSinkServiceSplit::A2dpSinkServiceSplit(Adapter *pAdapter)
     : A2dpSinkService(pAdapter) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  // Reference for callback handling
+  gA2dpSinkService = this;
 }
 
 A2dpSinkServiceSplit::~A2dpSinkServiceSplit() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // DisableService in case it has not explicitly been done already
   disableService();
+  gA2dpSinkService = nullptr;
 }
 
 void A2dpSinkServiceSplit::enableService() {
@@ -101,17 +104,12 @@ void A2dpSinkServiceSplit::enableService() {
   }
 
   serviceState() = State::kRunning;
-
-  // Reference for callback handling
-  gA2dpSinkService = this;
 }
 
 void A2dpSinkServiceSplit::disableService() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // Clear any object associated with the generic service
   A2dpSinkService::disableService();
-
-  gA2dpSinkService = nullptr;
 }
 
 void A2dpSinkServiceSplit::connectionStateCb(const RawAddress &bd_addr,
