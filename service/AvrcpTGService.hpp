@@ -43,9 +43,9 @@ class MediaMPRISPlayer;
 class AvrcpTGService final : public AvrcpProfileService {
  public:
   static constexpr const char *REMOTE_UUID =
-      "0000110c-0000-1000-8000-00805f9b34fb";  // aka AVRCP Target (TG)
-  static constexpr const char *LOCAL_UUID =
       "0000110e-0000-1000-8000-00805f9b34fb";  // aka AVRCP Remote (RC/CT)
+  static constexpr const char *LOCAL_UUID =
+      "0000110c-0000-1000-8000-00805f9b34fb";  // aka AVRCP Target (TG)
 
   AvrcpTGService(Adapter *pAdapter);
   ~AvrcpTGService();
