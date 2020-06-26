@@ -86,7 +86,6 @@ MediaTransport::MediaTransport(Device *pDevice,
 
 MediaTransport::~MediaTransport() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  mediaTransportDeInit();
 }
 
 void MediaTransport::startMediaTransport() {

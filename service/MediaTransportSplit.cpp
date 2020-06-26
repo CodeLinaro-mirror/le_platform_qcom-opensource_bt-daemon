@@ -42,6 +42,11 @@ MediaTransportSplit::MediaTransportSplit(Device *pDevice,
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 }
 
+MediaTransportSplit::~MediaTransportSplit() {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  mediaTransportDeInit();
+}
+
 int MediaTransportSplit::doAcquire(sd_bus_message *m,
                                    sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
