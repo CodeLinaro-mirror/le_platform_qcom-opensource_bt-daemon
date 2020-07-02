@@ -1910,6 +1910,7 @@ MediaMPRISPlayer *MediaManager::mediaPlayerCreate(const char *sender,
   sd_bus_slot *bus_slot;
   std::string properties_match = "type='signal',"
            "sender='" + player->sender + "',"
+           "path='" + player->path + "',"
            "interface='org.freedesktop.DBus.Properties'";
   res = sd_bus_add_match(g_sdbus, &bus_slot,
            properties_match.c_str(),
@@ -2537,6 +2538,7 @@ MediaApp *MediaManager::mediaAppCreate(const char *sender, const char *path, con
   sd_bus_slot *bus_slot;
   std::string properties_match = "type='signal',"
            "sender='" + app->sender + "',"
+           "path='" + app->path + "',"
            "interface='org.freedesktop.DBus.Properties'";
 
   res = sd_bus_add_match(g_sdbus, &bus_slot,
