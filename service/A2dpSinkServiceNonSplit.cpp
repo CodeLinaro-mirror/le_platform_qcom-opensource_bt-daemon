@@ -163,6 +163,7 @@ void A2dpSinkServiceNonSplit::connectionStateCb(const RawAddress &bd_addr,
         // Only one profile is supported per remote device. Only clear the transport if this is the connected profile
         if (transport && (transport->getUUID() == LOCAL_UUID)) {
           gA2dpSinkService->clearTransportConfig();
+          device->setTransport({});
         }
         gA2dpSinkService->setDeviceForService(DeviceState::kDisconnected, {});
         // Update vendor interface in Fluoride with connected device

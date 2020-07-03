@@ -655,6 +655,7 @@ void Adapter::bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
                 pRemoteDev->getTransport()->getUUID()){
               dynamic_cast<A2dpProfileService*>(serviceIter.second)->
                 clearTransportConfig();
+                pRemoteDev->setTransport({});
               break;
             }
           }
