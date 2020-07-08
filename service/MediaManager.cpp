@@ -265,6 +265,8 @@ const char *MediaManager::getCodecName(uint16_t codec) {
       return "APTX";
     case A2DP_SINK_AUDIO_CODEC_APTX_AD:
       return "APTX_AD";
+    case A2DP_SINK_AUDIO_CODEC_APTX_HD:
+      return "APTX_HD";
     case A2DP_SINK_AUDIO_CODEC_PCM:
       return "PCM";
     case NON_A2DP_CODEC:
@@ -321,6 +323,12 @@ std::string MediaManager::getCodecInfoString(
     case A2DP_SINK_AUDIO_CODEC_APTX_AD: {
       info << getAptxAdSamplingRate(config.aptx_config.sampling_freq)
            << getAptxAdChannelCount(config.aptx_config.channel_count)
+           << getCodecName(codec);
+      break;
+    }
+    case A2DP_SINK_AUDIO_CODEC_APTX_HD: {
+      info << getAptxSamplingRate(config.aptx_hd_config.sampling_freq)
+           << getAptxChannelCount(config.aptx_hd_config.channel_count)
            << getCodecName(codec);
       break;
     }
@@ -430,6 +438,22 @@ bool MediaManager::getCodecConfigFromCapabilities(
         config.codec_config.aptx_ad_config.sampling_freq = capabilities[6];
         config.codec_config.aptx_ad_config.channel_count = capabilities[7];
         config.codec_type = A2DP_SINK_AUDIO_CODEC_APTX_AD; // Fluoride codec id
+      }
+      else if ((vendor_id == QTI_VENDOR_ID) &&
+        (codec_id == APTX_CODEC_ID_HD)) {
+        if (size != 11 * sizeof(uint8_t)) {
+          ADK_LOG_ERROR(LOGTAG "%s: Invalid AptX_HD capabilities length", __func__);
+          return false;
+        }
+        ADK_LOG_DEBUG(LOGTAG "%s: [%02x %02x %02x %02x %02x %02x %02x %02x %02x]\n",
+                    __func__, capabilities[0], capabilities[1], capabilities[2],
+                    capabilities[3], capabilities[4], capabilities[5],
+                    capabilities[6], capabilities[7], capabilities[8]);
+        config.codec_config.aptx_hd_config.vendor_id = vendor_id; // vendor codec id
+        config.codec_config.aptx_hd_config.codec_id = codec_id;
+        config.codec_config.aptx_hd_config.sampling_freq = capabilities[6] & 0xf0;
+        config.codec_config.aptx_hd_config.channel_count = capabilities[6] & 0x0f;
+        config.codec_type = A2DP_SINK_AUDIO_CODEC_APTX_HD; // Fluoride codec id
       }
       else {
         ADK_LOG_ERROR(LOGTAG "%s: Unsupported vendor codec id (%u)", __func__, codec_id);
@@ -1423,6 +1447,14 @@ bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
           if (transport->getVendorCodec() ==
               iter->codec_config.codec_config.aptx_ad_config.codec_id) {
             ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX_AD)\n");
+            endpoint = iter;
+            break;
+          }
+        }
+         else if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX_HD) {
+          if (transport->getVendorCodec() ==
+              iter->codec_config.codec_config.aptx_hd_config.codec_id) {
+            ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX_HD)\n");
             endpoint = iter;
             break;
           }
