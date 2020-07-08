@@ -1009,7 +1009,16 @@ void Device::updateDeviceProperties(const std::vector<BtProperty> &properties) {
         for (size_t i = 0; i < property.value.size() / 16; i++) {
           bluetooth::Uuid::UUID128Bit uuid;
           memcpy((uint8_t *)&uuid[0], property.value.data() + (i * 16), 16);
-          m_uuids.insert(bluetooth::Uuid::From128BitBE(uuid).ToString());
+          std::string remote_uuid = bluetooth::Uuid::From128BitBE(uuid).ToString();
+          m_uuids.insert(remote_uuid);
+
+          // It is possible to receive an incoming connection request from a remote device.
+          // before we receive SDP record.
+          // Need to remove UUIds from tempUUID list.
+          const auto &iter = m_tempUUIDs.find(remote_uuid);
+          if (iter !=  m_tempUUIDs.end()) {
+            m_tempUUIDs.erase(iter);
+          }
         }
         sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(),
                                        DEVICE_INTERFACE, "UUIDs", nullptr);
