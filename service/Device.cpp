@@ -304,7 +304,7 @@ void Device::updateConnection(bt_acl_state_t state, uint8_t disconnnectReason) {
     }
   }
 
-  ADK_LOG_NOTICE(LOGTAG "updateConnection : %d, disconnnectReason : %d\n", m_connected, disconnnectReason);
+  ADK_LOG_NOTICE(LOGTAG "updateConnection : %d on %s, disconnnectReason : %d\n", m_connected, m_objPath.c_str(), disconnnectReason);
 
   sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(), DEVICE_INTERFACE,
                                  "Connected", nullptr);
@@ -318,7 +318,8 @@ void Device::emitConnectedA2DPUUID() {
 void Device::bondStateChanged(bt_status_t status, bt_bond_state_t new_state, bool *bRemove) {
 const sd_bus_error *berror = nullptr;
 
-  ADK_LOG_DEBUG(LOGTAG "bondStateChanged : status %d new state %d current state %d incoming remove %d m_bondReq %p\n", status, new_state, m_bondState, *bRemove, m_bondReq);
+  ADK_LOG_DEBUG(LOGTAG "bondStateChanged : on %s status %d new state %d current state %d incoming remove %d m_bondReq %p\n", 
+      m_objPath.c_str(), status, new_state, m_bondState, *bRemove, m_bondReq);
 
   if (m_bondState == new_state) {
     *bRemove = false;
@@ -448,7 +449,7 @@ int Device::sd_cancelDevicePairing(sd_bus_message *m, void *userdata,
 }
 
 void Device::devRemoveConnection(const std::string &src_uuid, const std::string &remote_uuid) {
-  ADK_LOG_NOTICE(LOGTAG "%s - removed uuid %s\n", __func__, src_uuid.c_str());
+  ADK_LOG_NOTICE(LOGTAG "%s - removed uuid %s on %s\n", __func__, src_uuid.c_str(), m_objPath.c_str());
   m_connectedUUIDs.erase(src_uuid);
 
   // It is possible to receive an incoming connection request from a remote device that
@@ -482,6 +483,8 @@ uint32_t Device::removeBonding(sd_bus_message *UNUSED(m)) {
 }
 
 void Device::devAddConnection(const std::string &uuid) {
+  ADK_LOG_NOTICE(LOGTAG "%s - connected uuid:%s on %s\n", __func__, uuid.c_str(), m_objPath.c_str());
+
   if (m_connectedUUIDs.find(uuid) != m_connectedUUIDs.end()) {
     // Already in the connected list
     return;
@@ -617,7 +620,7 @@ int Device::sd_connect(sd_bus_message *m, void *userdata,
 int Device::sd_disconnect(sd_bus_message *m, void *userdata,
                           sd_bus_error *ret_error) {
   Device *pDev = static_cast<Device *>(userdata);
-  ADK_LOG_NOTICE(LOGTAG " Disconnect request\n");
+  ADK_LOG_NOTICE(LOGTAG " Disconnect request on %s\n", pDev->m_objPath.c_str());
   if (pDev->m_sd_connectReq) {
     sd_event_source_unref(pDev->m_connectTimer);
     pDev->m_connectTimer = nullptr;
@@ -643,7 +646,7 @@ int Device::sd_connectProfile(sd_bus_message *m, void *userdata,
     return bt_error_invalid_args(ret_error);
   }
 
-  ADK_LOG_NOTICE(LOGTAG " Got Connect request for profile %s\n", uuid);
+  ADK_LOG_NOTICE(LOGTAG "%s: Got Connect request for profile %s on %s\n", __FILE__, uuid, pDev->m_objPath.c_str());
   return pDev->m_adapter->connectProfiles(pDev, m, uuid, ret_error);
 }
 
@@ -660,7 +663,7 @@ int Device::sd_disconnectProfile(sd_bus_message *m, void *userdata,
     return bt_error_invalid_args(ret_error);
   }
 
-  ADK_LOG_NOTICE(LOGTAG " Got disconnect request for profile %s\n", uuid);
+  ADK_LOG_NOTICE(LOGTAG " Got disconnect request for profile %s on %s\n", uuid, pDev->m_objPath.c_str());
   pDev->m_disconnAll = false;
   return pDev->m_adapter->disconnectProfiles(pDev, m, uuid, ret_error);
 }
@@ -883,7 +886,7 @@ Device::~Device() {
 
   sd_bus_slot_unref(m_sdbusDeviceIFSlot);
   m_sdbusDeviceIFSlot = nullptr;
-  ADK_LOG_NOTICE(LOGTAG " Object Destroyed for %s\n", m_name.c_str());
+  ADK_LOG_NOTICE(LOGTAG " Object Destroyed for %s (on %s)\n", m_name.c_str(), m_objPath.c_str());
 }
 
 void Device::createDbusDeviceObject() {
