@@ -556,6 +556,23 @@ void A2dpSourceService::scmstCapabilitiesCb(bt_bdaddr_t *bd_addr,
   });
 }
 
+void A2dpSourceService::delayReportVendorCb(bt_bdaddr_t *bd_addr,
+                         uint16_t delay) {
+  ADK_LOG_NOTICE(LOGTAG "%s DeviceAddress: %s delay %d \n", __func__,
+                bd_addr->ToString().c_str(),delay);
+  struct CallbackData {
+    bt_bdaddr_t bd_addr;
+    uint16_t delay;
+  };
+  std::shared_ptr<CallbackData> data =
+      std::make_shared<CallbackData>(CallbackData{*bd_addr, delay});
+  queueBtCallback([data](void) -> void {
+    Device *device = gA2dpSourceService->getAdapter()->getDevice(data->bd_addr);
+    auto transport = device->getTransport();
+    transport->setDelayReport(data->delay);
+  });
+}
+
 void A2dpSourceService::updateSupportedCodecs() {
   ADK_LOG_NOTICE(LOGTAG "%s", __func__);
 

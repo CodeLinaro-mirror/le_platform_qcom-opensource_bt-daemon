@@ -181,6 +181,18 @@ void MediaTransport::setCpScms(uint8_t cpScms) {
   }
 }
 
+void MediaTransport::setDelayReport(uint16_t delay) {
+  ADK_LOG_NOTICE(LOGTAG "delay %d, %s\n", delay,__func__);
+  m_delay = delay;
+  int res = sd_bus_emit_properties_changed(
+      g_sdbus, m_path.c_str(), MEDIA_TRANSPORT_INTERFACE, "Delay", nullptr);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", m_path.c_str(), -res,
+                  strerror(-res));
+    return;
+  }
+}
+
 int MediaTransport::sd_acquire(sd_bus_message *m, void *userdata,
                                sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);

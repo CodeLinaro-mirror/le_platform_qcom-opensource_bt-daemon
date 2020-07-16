@@ -36,7 +36,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 static btav_vendor_callbacks_t sBtA2dpSourceVendorCbs = {
     sizeof(sBtA2dpSourceVendorCbs),
-    nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+    nullptr, nullptr, nullptr, nullptr,
+    A2dpSourceService::delayReportVendorCb,
+    nullptr,
     A2dpSourceServiceNonSplit::mtuPacketTypeVendorCb,
     nullptr,
     A2dpSourceService::scmstCapabilitiesCb
