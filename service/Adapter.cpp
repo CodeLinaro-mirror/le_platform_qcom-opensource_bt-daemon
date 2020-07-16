@@ -307,12 +307,12 @@ void Adapter::adapterStateChangeCb(bt_state_t state) {
         pAdapter->flushDeviceList(true);
 
         // Remove services associated with the adapter
+        pAdapter->m_mediaManager->updateAdapterServices(
+                    nullptr, nullptr, nullptr, nullptr);
         for (const auto &serviceIter : pAdapter->m_services) {
           delete serviceIter.second;
           pAdapter->m_services.erase(serviceIter.first);
         }
-        pAdapter->m_mediaManager->updateAdapterServices(
-                    nullptr, nullptr, nullptr, nullptr);
         ADK_LOG_NOTICE(LOGTAG "%s: Updated m_state, now %d, will emit Props changed\n", __func__, state);
         // Remove BLE service
         delete pAdapter->m_gattLib;
@@ -1466,16 +1466,16 @@ int Adapter::sd_setBtPowered(sd_bus *UNUSED(bus), const char *UNUSED(path),
     pService = new HidService(pAdapter);
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
+    // Enable the Profile Services supported by the adapter
+    for (const auto &serviceIter : pAdapter->m_services) {
+      serviceIter.second->enableService();
+    }
+
     pAdapter->m_mediaManager->updateAdapterServices(
                    pAdapter->findConnectableService<A2dpSinkService>(),
                    pAdapter->findConnectableService<A2dpSourceService>(),
                    pAdapter->findConnectableService<AvrcpTGService>(),
                    pAdapter->findConnectableService<HidService>());
-
-    // Enable the Profile Services supported by the adapter
-    for (const auto &serviceIter : pAdapter->m_services) {
-      serviceIter.second->enableService();
-    }
 
     // Add and Enable the Ble Service
     pAdapter->m_bleService = new BleService(pAdapter);
