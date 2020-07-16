@@ -1907,24 +1907,27 @@ MediaMPRISPlayer *MediaManager::mediaPlayerCreate(const char *sender,
                   strerror(-res));
     return nullptr;
   }
+  sd_bus_slot *bus_slot;
   std::string properties_match = "type='signal',"
            "sender='" + player->sender + "',"
            "interface='org.freedesktop.DBus.Properties'";
-
-  res = sd_bus_add_match(g_sdbus, nullptr,
+  res = sd_bus_add_match(g_sdbus, &bus_slot,
            properties_match.c_str(),
            sd_playerPropertiesChanged,
            nullptr);
-
+  if (bus_slot != nullptr) {
+    player->sd_bus_slots.push_back(bus_slot);
+  }
   std::string seeked_match = "type='signal',"
            "sender='" + player->sender + "',"
            "interface='org.mpris.MediaPlayer2.Player'";
-
-  res = sd_bus_add_match(g_sdbus, nullptr,
+  res = sd_bus_add_match(g_sdbus, &bus_slot,
            seeked_match.c_str(),
            sd_playerSeekedSignal,
            nullptr);
-
+  if (bus_slot != nullptr) {
+    player->sd_bus_slots.push_back(bus_slot);
+  }
   // Register MPRIS Player with Target Controller
   if (pMediaManagerObj->m_avrcpTgService) {
     pMediaManagerObj->m_avrcpTgService->registerMPRISPlayer(player);
@@ -2469,6 +2472,10 @@ void MediaManager::removeMediaPlayer(MediaMPRISPlayer *player) {
   sd_bus_track_unref(player->sd_watch);
   player->sd_watch = nullptr;
 
+  for (sd_bus_slot* bus_slot : player->sd_bus_slots) {
+    sd_bus_slot_unref(bus_slot);
+  }
+  player->sd_bus_slots.clear();
   delete player;
 }
 
@@ -2527,24 +2534,29 @@ MediaApp *MediaManager::mediaAppCreate(const char *sender, const char *path, con
                   strerror(-res));
     return nullptr;
   }
+  sd_bus_slot *bus_slot;
   std::string properties_match = "type='signal',"
            "sender='" + app->sender + "',"
            "interface='org.freedesktop.DBus.Properties'";
 
-  res = sd_bus_add_match(g_sdbus, nullptr,
+  res = sd_bus_add_match(g_sdbus, &bus_slot,
            properties_match.c_str(),
            sd_mediaAppPropertiesChanged,
            nullptr);
-
+  if (bus_slot != nullptr) {
+    app->sd_bus_slots.push_back(bus_slot);
+  }
   std::string report_properties_match = "type='signal',"
            "sender='" + app->sender + "',"
            "interface='"+HID_APP_INTERFACE+"'";
 
-  res = sd_bus_add_match(g_sdbus, nullptr,
+  res = sd_bus_add_match(g_sdbus, &bus_slot,
            report_properties_match.c_str(),
            sd_outputReport,
            nullptr);
-
+  if (bus_slot != nullptr) {
+    app->sd_bus_slots.push_back(bus_slot);
+  }
   // Add player to the media manager object database
   pMediaManagerObj->m_MediaAppList.insert(app);
 
@@ -2805,6 +2817,10 @@ void MediaManager::removeMediaApp(MediaApp *app) {
   // Remove this player from MediaManager database
   g_MediaManager->m_MediaAppList.erase(app);
 
+  for (sd_bus_slot *bus_slot : app->sd_bus_slots) {
+    sd_bus_slot_unref(bus_slot);
+  }
+  app->sd_bus_slots.clear();
   sd_bus_track_unref(app->sd_watch);
   app->sd_watch = nullptr;
 

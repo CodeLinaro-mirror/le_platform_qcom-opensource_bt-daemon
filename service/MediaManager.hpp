@@ -123,6 +123,8 @@ struct MediaMPRISPlayer {
   std::string sender; /* Player DBus bus id */
   std::string path;   /* Player object path */
   sd_bus_track *sd_watch;
+  std::vector<sd_bus_slot*> sd_bus_slots; /* Slots saved to unreference matches
+                                             on media player removal */
 };
 
 // Implements a MediaApp object that can be registered with a modified version
@@ -139,6 +141,9 @@ struct MediaApp {
 
   // Property Set Methods
   bool setDevicePath(std::string device_path);
+
+  // Bus slots stored for unreferencing matches
+  std::vector<sd_bus_slot*> sd_bus_slots;
 };
 
 // Implements a client of the com.qualcomm.qti.HOGP1 interface
