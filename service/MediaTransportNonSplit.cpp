@@ -65,6 +65,7 @@ MediaTransportNonSplit::~MediaTransportNonSplit() {
     sd_event_source_unref(m_dataTimer);
     m_dataTimer = nullptr;
   }
+  mediaTransportDeInit();
 }
 
 int MediaTransportNonSplit::sd_dataTimerExpiry(sd_event_source *s,
