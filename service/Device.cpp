@@ -521,7 +521,7 @@ void Device::setConnectReqTimer(sd_bus_message *msg) {
     m_sd_connectReq = sd_bus_message_ref(msg);
 
     int res = sd_event_add_time(g_eventLoop, &m_connectTimer, CLOCK_MONOTONIC,
-                                get_timer_delay(ENABLE_TIMEOUT_DELAY), 0,
+                                get_timer_delay(PROFILECONNECT_TIMEOUT_DELAY), 0,
                                 Device::connectTimerExpired, this);
     if (res < 0) {
       ADK_LOG_WARNING(LOGTAG "Failed to create connect timer: %d - %s\n", -res,
