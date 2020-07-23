@@ -293,15 +293,9 @@ void Device::updateConnection(bt_acl_state_t state, uint8_t disconnnectReason) {
 
   if (!m_connected) {
     m_disconnectReason = disconnnectReason;
-    /* We may arrive here during the connection process if the remote device rejects authentication */
-    if (m_sd_connectReq) {
-      sd_event_source_unref(m_connectTimer);
-      m_connectTimer = nullptr;
-
-      sd_bus_reply_method_return(m_sd_connectReq, nullptr);
-      sd_bus_message_unref(m_sd_connectReq);
-      m_sd_connectReq = nullptr;
-    }
+    // We may arrive here during the connection process if the remote device rejects authentication
+    // TODO: Why not send the disconnect reason as part of the ConnectRequest completion?
+    completeConnectRequest(nullptr);
   }
 
   ADK_LOG_NOTICE(LOGTAG "updateConnection : %d on %s, disconnnectReason : %d\n", m_connected, m_objPath.c_str(), disconnnectReason);
@@ -489,14 +483,7 @@ void Device::devAddConnection(const std::string &uuid) {
     // Already in the connected list
     return;
   }
-  if (m_sd_connectReq) {
-    sd_event_source_unref(m_connectTimer);
-    m_connectTimer = nullptr;
-
-    sd_bus_reply_method_return(m_sd_connectReq, nullptr);
-    sd_bus_message_unref(m_sd_connectReq);
-    m_sd_connectReq = nullptr;
-  }
+  completeConnectRequest(nullptr);
   m_connectedUUIDs.insert(uuid);
 
   emitConnectedA2DPUUID();
@@ -559,6 +546,20 @@ void Device::removeDeviceReqComplete() {
   }
 }
 
+void Device::completeConnectRequest(const sd_bus_error *error) {
+  if (m_sd_connectReq) {
+    sd_event_source_unref(m_connectTimer);
+    m_connectTimer = nullptr;
+    if (!error) {
+      sd_bus_reply_method_return(m_sd_connectReq, nullptr);
+    } else {
+      sd_bus_reply_method_error(m_sd_connectReq, error);
+     }
+    sd_bus_message_unref(m_sd_connectReq);
+    m_sd_connectReq = nullptr;
+  }
+}
+
 int Device::disconnTimerExpired(sd_event_source *UNUSED(s), uint64_t UNUSED(usec),
                                 void *userdata) {
   Device *pDev = static_cast<Device *>(userdata);
@@ -577,14 +578,7 @@ int Device::disconnTimerExpired(sd_event_source *UNUSED(s), uint64_t UNUSED(usec
 int Device::connectTimerExpired(sd_event_source *UNUSED(s), uint64_t UNUSED(usec),
                                 void *userdata) {
   Device *pDev = static_cast<Device *>(userdata);
-  if (pDev->m_sd_connectReq) {
-    sd_event_source_unref(pDev->m_connectTimer);
-    pDev->m_connectTimer = nullptr;
-
-    sd_bus_reply_method_error(pDev->m_sd_connectReq, bt_error_timedout());
-    sd_bus_message_unref(pDev->m_sd_connectReq);
-    pDev->m_sd_connectReq = nullptr;
-  }
+  pDev->completeConnectRequest(bt_error_timedout());
   pDev->m_disconnAll = false;
 
   return 0;
@@ -621,14 +615,7 @@ int Device::sd_disconnect(sd_bus_message *m, void *userdata,
                           sd_bus_error *ret_error) {
   Device *pDev = static_cast<Device *>(userdata);
   ADK_LOG_NOTICE(LOGTAG " Disconnect request on %s\n", pDev->m_objPath.c_str());
-  if (pDev->m_sd_connectReq) {
-    sd_event_source_unref(pDev->m_connectTimer);
-    pDev->m_connectTimer = nullptr;
-
-    sd_bus_reply_method_error(pDev->m_sd_connectReq, bt_error_failed());
-    sd_bus_message_unref(pDev->m_sd_connectReq);
-    pDev->m_sd_connectReq = nullptr;
-  }
+  pDev->completeConnectRequest(bt_error_failed());
   if (pDev->m_sd_disconnReq) {
     // disconnection is in progress
     return bt_error_in_progress(ret_error);
@@ -854,13 +841,7 @@ Device::~Device() {
     m_bondReq = nullptr;
   }
 
-  if (m_sd_connectReq) {
-    sd_bus_reply_method_return(m_sd_connectReq, nullptr);
-    sd_bus_message_unref(m_sd_connectReq);
-    m_sd_connectReq = nullptr;
-  }
-  sd_event_source_unref(m_connectTimer);
-  m_connectTimer = nullptr;
+  completeConnectRequest(nullptr);
 
   if (m_sd_disconnReq) {
     sd_bus_reply_method_return(m_sd_disconnReq, nullptr);

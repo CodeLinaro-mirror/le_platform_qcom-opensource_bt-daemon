@@ -411,11 +411,14 @@ void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
       return;
     }
 
-
     auto transport = device->getTransport();
 
     switch (data->state) {
       case BTAV_CONNECTION_STATE_DISCONNECTED:
+        if (device->m_sd_connectReq) {
+          // We may arrive here during the connection process if the remote device is out of reach.
+          device->completeConnectRequest(bt_error_connection_attempt_failed());
+        }
         // Only one profile is supported per remote device. Only disconnect if this is the connected profile
         if (transport && (transport->getUUID() == LOCAL_UUID)) {
           gA2dpSourceService->clearTransportConfig();
