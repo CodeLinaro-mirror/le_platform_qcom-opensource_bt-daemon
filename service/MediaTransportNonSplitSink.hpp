@@ -57,9 +57,6 @@ class MediaTransportNonSplitSink final : public MediaTransportNonSplit{
   void doStartMediaTransport() final;
   int doAcquire(sd_bus_message *m, sd_bus_error *ret_error) final;
   bool doSetMTUs() final;
-  int doSetDelay(sd_bus *bus, const char *path, const char *interface,
-                 const char *property, sd_bus_message *value,
-                 sd_bus_error *ret_error) final;
 
   // From MediaTransportNonSplit
   void processData() final;

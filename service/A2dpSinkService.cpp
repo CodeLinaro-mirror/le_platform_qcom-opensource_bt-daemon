@@ -191,6 +191,14 @@ bool A2dpSinkService::removeSupportedCodec(const btav_codec_configuration_t &cod
   return found;
 }
 
+// Accept delay in 1/10ms units
+void A2dpSinkService::updateDelay(uint16_t delay) {
+  ADK_LOG_NOTICE(LOGTAG "%s (%d, units of 1/10ms)\n", __func__, delay);
+  // Convert from 1/10 ms units to ms
+  m_btA2dpSinkVendorIF->update_qahw_delay_vendor(delay / 10);
+}
+
+
 void A2dpSinkService::disableService() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // Clear any object associated with the base service like

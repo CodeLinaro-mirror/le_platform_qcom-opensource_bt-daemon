@@ -96,33 +96,6 @@ bool MediaTransportNonSplitSink::doSetMTUs() {
   return true;
 }
 
-int MediaTransportNonSplitSink::doSetDelay(sd_bus *bus, const char *path,
-                                           const char *interface, const char *property,
-                                           sd_bus_message *value, sd_bus_error *ret_error) {
-  if (getTransportState() != State::kActive) {
-    return bt_error_not_available(ret_error);
-  }
-
-  // TODO: check that the sender is the current transport's acquirer
-  int res = sd_bus_message_read_basic(value, SD_BUS_TYPE_UINT16, &delay());
-  if (res < 0) {
-    return bt_error_invalid_args(ret_error);
-  }
-
-  A2dpSinkServiceNonSplit *sink =
-        dynamic_cast<A2dpSinkServiceNonSplit *>(getService());
-  if (sink) {
-    sink->updateDelay(delay());
-  }
-  res =
-      sd_bus_emit_properties_changed(bus, path, interface, property, nullptr);
-  if (res < 0) {
-    ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", path, -res,
-                  strerror(-res));
-  }
-  return 0;
-}
-
 void MediaTransportNonSplitSink::processData() {
   if (pthread_mutex_trylock(&processDataMutex())) {
     ADK_LOG_ERROR(LOGTAG "  -->%s Waiting for processData to complete\n", __func__);

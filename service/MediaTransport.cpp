@@ -86,7 +86,6 @@ MediaTransport::MediaTransport(Device *pDevice,
 
 MediaTransport::~MediaTransport() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  mediaTransportDeInit();
 }
 
 void MediaTransport::startMediaTransport() {
@@ -214,7 +213,7 @@ int MediaTransport::sd_set_delay(sd_bus *bus, const char *path, const char *inte
                                  void *userdata, sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
-  return pTransport->doSetDelay(bus, path, interface, property, value, ret_error);
+  return pTransport->SetDelay(bus, path, interface, property, value, ret_error);
 }
 
 int MediaTransport::sd_get_device(sd_bus *UNUSED(bus), const char *UNUSED(path),
@@ -636,10 +635,33 @@ void MediaTransport::updateConfigurationData(const btav_codec_config_t &codec_co
   }
 }
 
-int MediaTransport::doSetDelay(sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-                               const char *UNUSED(property), sd_bus_message *UNUSED(value),
-                               sd_bus_error *ret_error) {
-  return bt_error_not_supported(ret_error);
+int MediaTransport::SetDelay(sd_bus *bus, const char *path,
+                                           const char *interface, const char *property,
+                                           sd_bus_message *value, sd_bus_error *ret_error) {
+  A2dpSinkService *sink =
+        dynamic_cast<A2dpSinkService *>(m_service);
+  if (sink) {
+    if (getTransportState() != State::kActive) {
+      return bt_error_not_available(ret_error);
+    }
+
+    // TODO: check that the sender is the current transport's acquirer
+     int res = sd_bus_message_read_basic(value, SD_BUS_TYPE_UINT16, &delay());
+     if (res < 0) {
+       return bt_error_invalid_args(ret_error);
+     }
+     sink->updateDelay(delay());
+     res =
+        sd_bus_emit_properties_changed(bus, path, interface, property, nullptr);
+     if (res < 0) {
+       ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", path, -res,
+                  strerror(-res));
+     }
+     return 0;
+  }
+  else {
+    return bt_error_not_supported(ret_error);
+  }
 }
 
 const char *MediaTransport::to_string(State state) {
