@@ -80,6 +80,9 @@ MediaTransport::MediaTransport(Device *pDevice,
       case BTAV_A2DP_CODEC_INDEX_SOURCE_AAC:
         m_codec = A2DP_SINK_AUDIO_CODEC_AAC;
       break;
+      case BTAV_A2DP_CODEC_INDEX_SOURCE_APTX_ADAPTIVE:
+        m_codec = A2DP_SINK_AUDIO_CODEC_APTX_AD;
+      break;
     }
   }
 }
@@ -731,8 +734,8 @@ bool MediaTransport::convertCodecConfigTypes(
       break;
 
     case BTAV_A2DP_CODEC_INDEX_SOURCE_APTX:
-      codec_config->aptx_config.vendor_id = 0x0000004f;
-      codec_config->aptx_config.codec_id = 0x0001;
+      codec_config->aptx_config.vendor_id = APT_VENDOR_ID;
+      codec_config->aptx_config.codec_id = APTX_CODEC_ID_CLASSIC;
       switch (a2dp_codec_config.channel_mode) {
         case BTAV_A2DP_CODEC_CHANNEL_MODE_MONO:
           codec_config->aptx_config.channel_count = APTX_CHANNELS_MONO;
@@ -753,6 +756,32 @@ bool MediaTransport::convertCodecConfigTypes(
           break;
         default:
           codec_config->aptx_config.sampling_freq = 0;
+          break;
+      }
+      break;
+    case BTAV_A2DP_CODEC_INDEX_SOURCE_APTX_ADAPTIVE:
+      codec_config->aptx_ad_config.vendor_id = QTI_VENDOR_ID;
+      codec_config->aptx_ad_config.codec_id = APTX_CODEC_ID_ADAPTIVE;
+      switch (a2dp_codec_config.channel_mode) {
+        case BTAV_A2DP_CODEC_CHANNEL_MODE_MONO:
+          codec_config->aptx_ad_config.channel_count = APTX_CHANNELS_MONO;
+          break;
+        case BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO:
+          codec_config->aptx_ad_config.channel_count = APTX_CHANNELS_STEREO;
+          break;
+        default:
+          codec_config->aptx_ad_config.channel_count = 0;
+          break;
+      }
+      switch (a2dp_codec_config.sample_rate) {
+        case BTAV_A2DP_CODEC_SAMPLE_RATE_44100:
+          codec_config->aptx_ad_config.sampling_freq = APTX_AD_SAMPLERATE_44100;
+          break;
+        case BTAV_A2DP_CODEC_SAMPLE_RATE_48000:
+          codec_config->aptx_ad_config.sampling_freq = APTX_AD_SAMPLERATE_48000;
+          break;
+        default:
+          codec_config->aptx_ad_config.sampling_freq = 0;
           break;
       }
       break;
