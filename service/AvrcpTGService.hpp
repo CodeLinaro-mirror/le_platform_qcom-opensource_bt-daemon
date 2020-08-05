@@ -43,9 +43,9 @@ class MediaMPRISPlayer;
 class AvrcpTGService final : public AvrcpProfileService {
  public:
   static constexpr const char *REMOTE_UUID =
-      "0000110c-0000-1000-8000-00805f9b34fb";  // aka AVRCP Target (TG)
-  static constexpr const char *LOCAL_UUID =
       "0000110e-0000-1000-8000-00805f9b34fb";  // aka AVRCP Remote (RC/CT)
+  static constexpr const char *LOCAL_UUID =
+      "0000110c-0000-1000-8000-00805f9b34fb";  // aka AVRCP Target (TG)
 
   AvrcpTGService(Adapter *pAdapter);
   ~AvrcpTGService();
@@ -119,6 +119,9 @@ private:
   static bool CopyAttribute(uint8_t* attribute_value_array, const std::string &attribute);
   bool sendTrackChangedNotification(long track_id);
   bool sendPlayStatusNotification(btrc_play_status_t play_status);
+  void registerEvent(const btrc_event_id_t &event) {m_RegisteredEvents.push_back(event);}
+  bool isEventRegistered(btrc_event_id_t event) const;
+
 private:
   static AvrcpTGService *gAvrcpTGService;
 
@@ -134,9 +137,7 @@ private:
   // TODO:  could there be a list of players?
   MediaMPRISPlayer *m_mprisPlayer;
 
-  void registerEvent(btrc_event_id_t event, bool registered);
-  bool isEventRegistered(btrc_event_id_t event);
-  std::map<int, bool> m_RegisteredEvents;
+  std::vector<btrc_event_id_t> m_RegisteredEvents;
 };
 
 #endif  // AVRCPTGSERVICE_HPP

@@ -45,9 +45,6 @@ class A2dpSinkServiceNonSplit final: public A2dpSinkService,
   // From IA2dpDataPathProcessing
   int serviceProcessData(void *data) final;
 
-  // Propagate updateDelay changes to remote device
-  void updateDelay(uint16_t delay); // in 1/10ms units
-
   // Fluoride callbacks
   static void connectionStateCb(const RawAddress &bd_addr,
                                 btav_connection_state_t state);

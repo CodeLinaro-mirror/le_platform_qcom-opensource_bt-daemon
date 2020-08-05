@@ -233,6 +233,7 @@ A2dpSourceService::A2dpSourceService(Adapter *pAdapter)
 A2dpSourceService::~A2dpSourceService() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   disableService();
+  gA2dpSourceService = nullptr;
 }
 
 void A2dpSourceService::enableService() {
@@ -284,8 +285,6 @@ void A2dpSourceService::disableService() {
     m_btA2dpSourceVendorIF->cleanup_vendor();
     m_btA2dpSourceVendorIF = nullptr;
   }
-
-  gA2dpSourceService = nullptr;
 }
 
 bool A2dpSourceService::connect(bt_bdaddr_t *devAddr) {
@@ -420,6 +419,7 @@ void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
         // Only one profile is supported per remote device. Only disconnect if this is the connected profile
         if (transport && (transport->getUUID() == LOCAL_UUID)) {
           gA2dpSourceService->clearTransportConfig();
+          device->setTransport({});
         }
         gA2dpSourceService->setDeviceForService(DeviceState::kDisconnected, {});
         break;

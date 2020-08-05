@@ -86,7 +86,6 @@ MediaTransport::MediaTransport(Device *pDevice,
 
 MediaTransport::~MediaTransport() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
-  mediaTransportDeInit();
 }
 
 void MediaTransport::startMediaTransport() {
@@ -154,7 +153,7 @@ std::string MediaTransport::getUUID() const {
 }
 
 uint16_t MediaTransport::getVendorCodec() const {
-  return ((m_codec == A2DP_SINK_AUDIO_CODEC_APTX_AD || m_codec == A2DP_SINK_AUDIO_CODEC_APTX)
+  return ((m_codec == A2DP_SINK_AUDIO_CODEC_APTX_AD || m_codec == A2DP_SINK_AUDIO_CODEC_APTX ||  m_codec == A2DP_SINK_AUDIO_CODEC_APTX_HD  )
                      ? (m_configuration[4] | (m_configuration[5] << 8)) : 0);
 }
 
@@ -214,7 +213,7 @@ int MediaTransport::sd_set_delay(sd_bus *bus, const char *path, const char *inte
                                  void *userdata, sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
-  return pTransport->doSetDelay(bus, path, interface, property, value, ret_error);
+  return pTransport->SetDelay(bus, path, interface, property, value, ret_error);
 }
 
 int MediaTransport::sd_get_device(sd_bus *UNUSED(bus), const char *UNUSED(path),
@@ -241,7 +240,7 @@ int MediaTransport::sd_get_codec(sd_bus *UNUSED(bus), const char *UNUSED(path),
                                  sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
   uint8_t codec = pTransport->m_codec;
-  if (codec == A2DP_SINK_AUDIO_CODEC_APTX || codec == A2DP_SINK_AUDIO_CODEC_APTX_AD) {
+  if (codec == A2DP_SINK_AUDIO_CODEC_APTX || codec == A2DP_SINK_AUDIO_CODEC_APTX_AD || codec == A2DP_SINK_AUDIO_CODEC_APTX_HD ) {
     // For NON_A2DP_CODEC, i.e. not standard A2dp codecs) the actual vendor codec id
     // will be extracted from the capabilities blob
     codec = NON_A2DP_CODEC;
@@ -605,6 +604,27 @@ void MediaTransport::updateConfigurationData(const btav_codec_config_t &codec_co
       for (int i = 8; i < 40 ; ++i)
         m_configuration[i] = 0;
       break;
+    case A2DP_SINK_AUDIO_CODEC_APTX_HD: // Fluoride Aptx_HD definition
+      // Append 7 bytes of configuration details
+      m_configuration.resize(11);
+      m_configuration[0] = (codec_config.aptx_hd_config.vendor_id) & 0xff;
+      m_configuration[1] = (codec_config.aptx_hd_config.vendor_id >> 8) & 0xff;
+      m_configuration[2] = (codec_config.aptx_hd_config.vendor_id >> 16) & 0xff;
+      m_configuration[3] = (codec_config.aptx_hd_config.vendor_id >> 24) & 0xff;
+      m_configuration[4] = (codec_config.aptx_hd_config.codec_id) & 0xff; // Vendor codec id
+      m_configuration[5] = (codec_config.aptx_hd_config.codec_id >> 8) & 0xff;
+      m_configuration[6] = codec_config.aptx_hd_config.sampling_freq |
+                           codec_config.aptx_hd_config.channel_count;
+      ADK_LOG_NOTICE(LOGTAG " %s: [%02x %02x %02x %02x %02x %02x %02x]\n",
+                     __func__, m_configuration[0], m_configuration[1],
+                     m_configuration[2], m_configuration[3], m_configuration[4],
+                     m_configuration[5], m_configuration[6]);
+      // Currently, Fluoride is only sending codec_id, vendor_id, sample_rate and
+      // channel_mode.
+      // Initialize the rest of the capability blob (upto a total of  octets)
+      for (int i = 7; i < 11 ; ++i)
+        m_configuration[i] = 0;
+      break;
 
     default:
       ADK_LOG_NOTICE(
@@ -615,10 +635,33 @@ void MediaTransport::updateConfigurationData(const btav_codec_config_t &codec_co
   }
 }
 
-int MediaTransport::doSetDelay(sd_bus *UNUSED(bus), const char *UNUSED(path), const char *UNUSED(interface),
-                               const char *UNUSED(property), sd_bus_message *UNUSED(value),
-                               sd_bus_error *ret_error) {
-  return bt_error_not_supported(ret_error);
+int MediaTransport::SetDelay(sd_bus *bus, const char *path,
+                                           const char *interface, const char *property,
+                                           sd_bus_message *value, sd_bus_error *ret_error) {
+  A2dpSinkService *sink =
+        dynamic_cast<A2dpSinkService *>(m_service);
+  if (sink) {
+    if (getTransportState() != State::kActive) {
+      return bt_error_not_available(ret_error);
+    }
+
+    // TODO: check that the sender is the current transport's acquirer
+     int res = sd_bus_message_read_basic(value, SD_BUS_TYPE_UINT16, &delay());
+     if (res < 0) {
+       return bt_error_invalid_args(ret_error);
+     }
+     sink->updateDelay(delay());
+     res =
+        sd_bus_emit_properties_changed(bus, path, interface, property, nullptr);
+     if (res < 0) {
+       ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", path, -res,
+                  strerror(-res));
+     }
+     return 0;
+  }
+  else {
+    return bt_error_not_supported(ret_error);
+  }
 }
 
 const char *MediaTransport::to_string(State state) {

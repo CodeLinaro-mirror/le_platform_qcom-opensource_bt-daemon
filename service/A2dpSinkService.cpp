@@ -146,6 +146,17 @@ bool A2dpSinkService::addSupportedCodec(const btav_codec_configuration_t &codec)
       }
     } break;
 
+    case A2DP_SINK_AUDIO_CODEC_APTX_HD: {
+      std::vector<uint8_t> rates = {APTX_HD_SAMPLERATE_48000,
+                                    APTX_HD_SAMPLERATE_44100};
+      for (auto &rate : rates) {
+        if (codec.codec_config.aptx_hd_config.sampling_freq & rate) {
+          codec_item.codec_config.aptx_hd_config.sampling_freq = rate;
+          m_codecList.push_back(codec_item);
+        }
+      }
+    } break;
+
     default:
       ADK_LOG_WARNING(LOGTAG "%s: Codec (%u) not added to preferred codec list\n", __func__,
                     codec.codec_type);
@@ -179,6 +190,14 @@ bool A2dpSinkService::removeSupportedCodec(const btav_codec_configuration_t &cod
   }
   return found;
 }
+
+// Accept delay in 1/10ms units
+void A2dpSinkService::updateDelay(uint16_t delay) {
+  ADK_LOG_NOTICE(LOGTAG "%s (%d, units of 1/10ms)\n", __func__, delay);
+  // Convert from 1/10 ms units to ms
+  m_btA2dpSinkVendorIF->update_qahw_delay_vendor(delay / 10);
+}
+
 
 void A2dpSinkService::disableService() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);

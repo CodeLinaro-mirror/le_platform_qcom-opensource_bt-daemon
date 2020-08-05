@@ -44,6 +44,8 @@ static btav_vendor_callbacks_t sBtA2dpSourceVendorCbs = {
 A2dpSourceServiceSplit::A2dpSourceServiceSplit(Adapter *pAdapter)
     : A2dpSourceService(pAdapter) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  // Reference for callback handling
+  gA2dpSourceService = this;
 }
 
 A2dpSourceServiceSplit::~A2dpSourceServiceSplit() {
@@ -65,10 +67,6 @@ void A2dpSourceServiceSplit::enableService() {
   }
 
   serviceState() = State::kRunning;
-
-  // Reference for callback handling
-  gA2dpSourceService = this;
-
   ADK_LOG_NOTICE(LOGTAG "%s: running\n", __func__);
 }
 

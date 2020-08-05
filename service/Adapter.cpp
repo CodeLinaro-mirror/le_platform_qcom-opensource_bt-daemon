@@ -307,12 +307,12 @@ void Adapter::adapterStateChangeCb(bt_state_t state) {
         pAdapter->flushDeviceList(true);
 
         // Remove services associated with the adapter
+        pAdapter->m_mediaManager->updateAdapterServices(
+                    nullptr, nullptr, nullptr, nullptr);
         for (const auto &serviceIter : pAdapter->m_services) {
           delete serviceIter.second;
           pAdapter->m_services.erase(serviceIter.first);
         }
-        pAdapter->m_mediaManager->updateAdapterServices(
-                    nullptr, nullptr, nullptr, nullptr);
         ADK_LOG_NOTICE(LOGTAG "%s: Updated m_state, now %d, will emit Props changed\n", __func__, state);
         // Remove BLE service
         delete pAdapter->m_gattLib;
@@ -427,9 +427,7 @@ void Adapter::adapterPropertiesCb(bt_status_t status, int numProperties,
               " adapterPropertiesCb:BT_PROPERTY_ADAPTER_DISCOVERY_TIMEOUT\n");
           // Only seems to get called just after power on, not sure has much to
           // do with device discovery (which comes via discoveryStateChangedCb)
-          pAdapter->m_discovering = false;
-          sd_bus_emit_properties_changed(g_sdbus, sObjPath, ADAPTER_INTERFACE,
-                                         "Discovering", nullptr);
+          pAdapter->setDiscovering(false);
           break;
         case BT_PROPERTY_ADAPTER_BONDED_DEVICES:
           // Gives the list of Bonded device address upon power on for us to
@@ -657,6 +655,7 @@ void Adapter::bondStateChangedCb(bt_status_t status, bt_bdaddr_t *bdAddr,
                 pRemoteDev->getTransport()->getUUID()){
               dynamic_cast<A2dpProfileService*>(serviceIter.second)->
                 clearTransportConfig();
+                pRemoteDev->setTransport({});
               break;
             }
           }
@@ -678,8 +677,8 @@ void Adapter::aclStateChangedWithReasonCb(bt_status_t status,
                                           bt_acl_state_t state,
                                           uint8_t reason,
                                           uint8_t transport_type) {
-  ADK_LOG_NOTICE(LOGTAG "%s: state %d reason %d transport_type %d\n", __func__, state,
-                 reason, transport_type);
+  ADK_LOG_NOTICE(LOGTAG "%s: state %d on %s reason %d transport_type %d\n", __func__, state,
+                 remote_bd_addr->ToString().c_str(), reason, transport_type);
   struct CallbackData {
     bt_status_t status;
     bt_bdaddr_t bdAddr;
@@ -721,17 +720,11 @@ void Adapter::discoveryStateChangedCb(bt_discovery_state_t state) {
     Adapter *pAdapter = g_Adapter;
     switch (state) {
       case BT_DISCOVERY_STOPPED:
-        pAdapter->m_discovering = false;
+          pAdapter->setDiscovering(false);
         break;
       case BT_DISCOVERY_STARTED:
-        pAdapter->m_discovering = true;
+          pAdapter->setDiscovering(true);
         break;
-    }
-    int res = sd_bus_emit_properties_changed(
-        g_sdbus, sObjPath, ADAPTER_INTERFACE, "Discovering", nullptr);
-    if (res < 0) {
-      ADK_LOG_ERROR(LOGTAG "Failed to emit PropertiesChanged signal: %d - %s\n",
-                    -res, strerror(-res));
     }
   });
 }
@@ -1165,12 +1158,11 @@ int Adapter::sd_startDiscovery(sd_bus_message *m, void *userdata,
     ADK_LOG_ERROR(LOGTAG "Start Discovery failed: \n");
     return bt_error_failed(ret_error);
   }
-
-  pAdapter->m_discovering = true;
+  pAdapter->setDiscovering(true);
   ADK_LOG_NOTICE(LOGTAG " Start Discovery successful \n");
-
   return sd_bus_reply_method_return(m, nullptr);
 }
+
 int Adapter::sd_stopDiscovery(sd_bus_message *m, void *userdata,
                               sd_bus_error *ret_error) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
@@ -1185,10 +1177,7 @@ int Adapter::sd_stopDiscovery(sd_bus_message *m, void *userdata,
     ADK_LOG_ERROR(LOGTAG "Stop Discovery failed: \n");
     return bt_error_failed(ret_error);
   }
-
-  pAdapter->m_discovering = false;
   ADK_LOG_NOTICE(LOGTAG " Stop Discovery successful \n");
-
   return sd_bus_reply_method_return(m, nullptr);
 }
 
@@ -1478,16 +1467,16 @@ int Adapter::sd_setBtPowered(sd_bus *UNUSED(bus), const char *UNUSED(path),
     pService = new HidService(pAdapter);
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
+    // Enable the Profile Services supported by the adapter
+    for (const auto &serviceIter : pAdapter->m_services) {
+      serviceIter.second->enableService();
+    }
+
     pAdapter->m_mediaManager->updateAdapterServices(
                    pAdapter->findConnectableService<A2dpSinkService>(),
                    pAdapter->findConnectableService<A2dpSourceService>(),
                    pAdapter->findConnectableService<AvrcpTGService>(),
                    pAdapter->findConnectableService<HidService>());
-
-    // Enable the Profile Services supported by the adapter
-    for (const auto &serviceIter : pAdapter->m_services) {
-      serviceIter.second->enableService();
-    }
 
     // Add and Enable the Ble Service
     pAdapter->m_bleService = new BleService(pAdapter);
@@ -1595,4 +1584,12 @@ int Adapter::sd_setBtDiscoverableTimeout(sd_bus *UNUSED(bus), const char *UNUSED
                                  "DiscoverableTimeout", "PairableTimeout",
                                  nullptr);
   return 0;
+}
+
+ void Adapter::setDiscovering(bool value) {
+  if (m_discovering != value) {
+    m_discovering = value;
+    sd_bus_emit_properties_changed(g_sdbus, sObjPath, ADAPTER_INTERFACE,
+                                         "Discovering", nullptr);
+  }
 }

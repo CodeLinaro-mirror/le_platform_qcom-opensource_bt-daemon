@@ -58,12 +58,15 @@ A2dpSinkServiceNonSplit *A2dpSinkServiceNonSplit::gA2dpSinkService = nullptr;
 A2dpSinkServiceNonSplit::A2dpSinkServiceNonSplit(Adapter *pAdapter)
     : A2dpSinkService(pAdapter){
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  // Reference for callback handling
+  gA2dpSinkService = this;
 }
 
 A2dpSinkServiceNonSplit::~A2dpSinkServiceNonSplit() {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   // Disable service in case it has not explicitly been done already
   disableService();
+  gA2dpSinkService = nullptr;
 }
 
 void A2dpSinkServiceNonSplit::enableService() {
@@ -103,9 +106,6 @@ void A2dpSinkServiceNonSplit::enableService() {
 
   serviceState() = State::kRunning;
 
-  // Reference for callback handling
-  gA2dpSinkService = this;
-
   ADK_LOG_NOTICE(LOGTAG "enableService: running\n");
 }
 
@@ -118,8 +118,6 @@ void A2dpSinkServiceNonSplit::disableService() {
 
   // Clear any object associated with the generic service
   A2dpSinkService::disableService();
-
-  gA2dpSinkService = nullptr;
 }
 
 int A2dpSinkServiceNonSplit::serviceProcessData(void *data) {
@@ -139,13 +137,6 @@ int A2dpSinkServiceNonSplit::serviceProcessData(void *data) {
   }
   ADK_LOG_NOTICE(LOGTAG "serviceProcessData failed\n");
   return -1;
-}
-
-// Accept delay in 1/10ms units
-void A2dpSinkServiceNonSplit::updateDelay(uint16_t delay) {
-  ADK_LOG_NOTICE(LOGTAG "%s (%d, units of 1/10ms)\n", __func__, delay);
-  // Convert from 1/10 ms units to ms
-  m_btA2dpSinkVendorIF->update_qahw_delay_vendor(delay / 10);
 }
 
 void A2dpSinkServiceNonSplit::connectionStateCb(const RawAddress &bd_addr,
@@ -172,6 +163,7 @@ void A2dpSinkServiceNonSplit::connectionStateCb(const RawAddress &bd_addr,
         // Only one profile is supported per remote device. Only clear the transport if this is the connected profile
         if (transport && (transport->getUUID() == LOCAL_UUID)) {
           gA2dpSinkService->clearTransportConfig();
+          device->setTransport({});
         }
         gA2dpSinkService->setDeviceForService(DeviceState::kDisconnected, {});
         // Update vendor interface in Fluoride with connected device
