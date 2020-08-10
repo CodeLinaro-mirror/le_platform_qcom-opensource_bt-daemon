@@ -44,6 +44,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "Agent.hpp"
 #include "Common.hpp"
+#include "Error.hpp"
 
 #define MAX_NAME_LENGTH 248
 
@@ -213,6 +214,7 @@ class Device {
   void setDisconnectReqTimer(sd_bus_message *msg);
   void setRemoveDeviceReqTimer(sd_bus_message *msg);
   void removeDeviceReqComplete();
+  void completeConnectRequest(const sd_bus_error *berror);
 
   static int connectTimerExpired(sd_event_source *s, uint64_t usec,
                                  void *userdata);

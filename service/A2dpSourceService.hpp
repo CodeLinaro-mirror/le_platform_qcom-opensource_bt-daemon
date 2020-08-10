@@ -66,6 +66,8 @@ class A2dpSourceService : public A2dpProfileService {
                 std::vector<btav_a2dp_codec_config_t> codecs_local_capabilities);
   static void scmstCapabilitiesCb(bt_bdaddr_t *bd_addr,
                                   bool scmstEnabled);
+  static void delayReportVendorCb(bt_bdaddr_t *bd_addr,
+                                  uint16_t delay);
  
 protected:
   explicit A2dpSourceService(Adapter *pAdapter);

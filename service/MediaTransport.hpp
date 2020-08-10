@@ -85,6 +85,7 @@ class MediaTransport : public std::enable_shared_from_this<MediaTransport>{
   void setScmstCapabilities(bool scmst);
   void setCpScms(uint8_t cpScms);
   virtual void setConfigurationCb() {};
+  void setDelayReport(uint16_t delay);
 
   // SD-bus static entries:
   // RPC methods
