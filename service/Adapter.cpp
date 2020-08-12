@@ -556,9 +556,9 @@ void Adapter::deviceFoundCb(int numProperties, bt_property_t *properties) {
     bt_bdaddr_t bdAddr;
     std::string bdName;
     std::string bdFriendlyName;
-    uint32_t nCOD;
-    int8_t rssi;
-    bt_device_type_t bdType;
+    uint32_t nCOD = 0;
+    int8_t rssi = 0;
+    bt_device_type_t bdType = (bt_device_type_t)0;
 
     for (const BtProperty &property : data->properties) {
       switch (property.type) {
