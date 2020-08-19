@@ -469,6 +469,9 @@ void Device::devRemoveConnection(const std::string &src_uuid, const std::string 
 
     m_disconnAll = false;
   }
+
+  sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(),
+  DEVICE_INTERFACE, "ConnectedUUIDs", nullptr);
 }
 
 uint32_t Device::removeBonding(sd_bus_message *UNUSED(m)) {
@@ -487,6 +490,8 @@ void Device::devAddConnection(const std::string &uuid) {
   m_connectedUUIDs.insert(uuid);
 
   emitConnectedA2DPUUID();
+  sd_bus_emit_properties_changed(g_sdbus, m_objPath.c_str(),
+    DEVICE_INTERFACE, "ConnectedUUIDs", nullptr);
 }
 
 void Device::setDisconnectReqTimer(sd_bus_message *msg) {
@@ -765,6 +770,26 @@ int Device::sd_propertyGetConnected(sd_bus *UNUSED(bus), const char *UNUSED(path
                                pDev->m_connected);
 }
 
+int Device::sd_propertyGetConnectedUuids(sd_bus *bus, const char *path,
+                                    const char *interface, const char *property,
+                                    sd_bus_message *reply, void *userdata,
+                                    sd_bus_error *ret_error) {
+  Device *pDev = static_cast<Device *>(userdata);
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
+  int res = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY,
+    TYPE_TO_STR<SD_BUS_TYPE_STRING>::value);
+  if (res < 0) {
+    return res;
+  }
+  for (const auto &i : pDev->m_connectedUUIDs) {
+    res = sd_bus_message_append_basic(reply, SD_BUS_TYPE_STRING, i.c_str());
+    if (res < 0) {
+      return res;
+    }
+  }
+  return sd_bus_message_close_container(reply);
+}
+
 int Device::sd_getDisconnectReason(sd_bus *UNUSED(bus), const char *UNUSED(path),
                              const char *UNUSED(interface), const char *UNUSED(property),
                              sd_bus_message *reply, void *userdata,
@@ -895,7 +920,6 @@ void Device::createDbusDeviceObject() {
                     SD_BUS_VTABLE_UNPRIVILEGED),
       SD_BUS_METHOD("DisconnectProfile", "s", nullptr,
                     Device::sd_disconnectProfile, SD_BUS_VTABLE_UNPRIVILEGED),
-
       SD_BUS_PROPERTY("Address", "s", Device::sd_propertyGetAddress, 0,
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_PROPERTY("Name", "s", Device::sd_propertyGetName, 0,
@@ -916,6 +940,8 @@ void Device::createDbusDeviceObject() {
       SD_BUS_PROPERTY("DisconnectReason", "u", Device::sd_getDisconnectReason, 0,
                       SD_BUS_VTABLE_PROPERTY_EXPLICIT),
       SD_BUS_PROPERTY("ConnectedA2DPUUID", "s", Device::sd_propertyGetConnectedA2DPUUID, 0,
+                      SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+      SD_BUS_PROPERTY("ConnectedUUIDs", "as", Device::sd_propertyGetConnectedUuids, 0,
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
       SD_BUS_PROPERTY("RSSI", "n", Device::sd_getRSSI, 0,
                       SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),

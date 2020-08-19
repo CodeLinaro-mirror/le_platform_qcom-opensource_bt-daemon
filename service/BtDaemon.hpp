@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -49,6 +49,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "Adapter.hpp"
 #include "Agent.hpp"
 
+class VoiceCallManager;
+class ProfileManager;
 /**
  * @file Main.hpp
  * @brief Main header file for the BT Daemon Service
@@ -69,6 +71,8 @@ class BtDaemon {
   Adapter *m_adapter;
   AgentManager *m_agentManager;
   MediaManager *m_mediaManager;
+  VoiceCallManager *m_voiceCallManager;
+  ProfileManager *m_profileManager;
 
   bool loadBtStack();
   void unloadBtStack();
