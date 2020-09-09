@@ -160,9 +160,15 @@ void A2dpSinkServiceNonSplit::connectionStateCb(const RawAddress &bd_addr,
 
     switch (data->state) {
       case BTAV_CONNECTION_STATE_DISCONNECTED:
+        if (device->m_sd_connectReq) {
+          ADK_LOG_NOTICE(LOGTAG " --> Remote device out of reach => completeConnectRequest");
+          // We may arrive here during the connection process if the remote device is out of reach.
+          device->completeConnectRequest(bt_error_connection_attempt_failed());
+        }
         // Only one profile is supported per remote device. Only clear the transport if this is the connected profile
         if (transport && (transport->getUUID() == LOCAL_UUID)) {
           gA2dpSinkService->clearTransportConfig();
+          device->setTransport({});
         }
         gA2dpSinkService->setDeviceForService(DeviceState::kDisconnected, {});
         // Update vendor interface in Fluoride with connected device

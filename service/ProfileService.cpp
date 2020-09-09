@@ -62,7 +62,6 @@ void A2dpProfileService::clearTransportConfig()
     if (transport) {
       getAdapter()->m_mediaManager->findAndClearConfiguration(
            transport->getCodec(), srvUUID());
-      device->setTransport({});
     }
     device->devRemoveConnection(srvUUID(), remoteUUID());
   }

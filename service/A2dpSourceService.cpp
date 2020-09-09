@@ -79,7 +79,7 @@ static btav_a2dp_codec_sample_rate_t getA2dpCodecSampleRate(
   if (aac_config.sampling_freq & AAC_SAMP_FREQ_44100) {
     rate = static_cast<btav_a2dp_codec_sample_rate_t>(
         rate | BTAV_A2DP_CODEC_SAMPLE_RATE_44100);
-  }
+}
   if (aac_config.sampling_freq & AAC_SAMP_FREQ_48000) {
     rate = static_cast<btav_a2dp_codec_sample_rate_t>(
         rate | BTAV_A2DP_CODEC_SAMPLE_RATE_48000);
@@ -113,6 +113,24 @@ static btav_a2dp_codec_sample_rate_t getA2dpCodecSampleRate(
   if (rate == BTAV_A2DP_CODEC_SAMPLE_RATE_NONE) {
     ADK_LOG_WARNING(LOGTAG "%s: Unsupported APTX sample rate 0x%02x", __func__,
                     aptx_config.sampling_freq);
+  }
+  return rate;
+}
+
+static btav_a2dp_codec_sample_rate_t getA2dpCodecSampleRate(
+    btav_aptx_ad_codec_config_t aptx_ad_config) {
+  btav_a2dp_codec_sample_rate_t rate = BTAV_A2DP_CODEC_SAMPLE_RATE_NONE;
+  if (aptx_ad_config.sampling_freq & APTX_AD_SAMPLERATE_44100) {
+    rate = static_cast<btav_a2dp_codec_sample_rate_t>(
+        rate | BTAV_A2DP_CODEC_SAMPLE_RATE_44100);
+  }
+  if (aptx_ad_config.sampling_freq & APTX_AD_SAMPLERATE_48000) {
+    rate = static_cast<btav_a2dp_codec_sample_rate_t>(
+        rate | BTAV_A2DP_CODEC_SAMPLE_RATE_48000);
+  }
+  if (rate == BTAV_A2DP_CODEC_SAMPLE_RATE_NONE) {
+    ADK_LOG_WARNING(LOGTAG "%s: Unsupported APTX ADAPTIVE sample rate 0x%02x", __func__,
+                    aptx_ad_config.sampling_freq);
   }
   return rate;
 }
@@ -172,6 +190,24 @@ static btav_a2dp_codec_channel_mode_t getA2dpCodecChannelMode(
   return mode;
 }
 
+static btav_a2dp_codec_channel_mode_t getA2dpCodecChannelMode(
+    btav_aptx_ad_codec_config_t aptx_ad_config) {
+  btav_a2dp_codec_channel_mode_t mode = BTAV_A2DP_CODEC_CHANNEL_MODE_NONE;
+  if (aptx_ad_config.channel_count & APTX_CHANNELS_MONO) {
+    mode = static_cast<btav_a2dp_codec_channel_mode_t>(
+        mode | BTAV_A2DP_CODEC_CHANNEL_MODE_MONO);
+  }
+  if (aptx_ad_config.channel_count & APTX_CHANNELS_STEREO) {
+    mode = static_cast<btav_a2dp_codec_channel_mode_t>(
+        mode | BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO);
+  }
+  if (mode == BTAV_A2DP_CODEC_CHANNEL_MODE_NONE) {
+    ADK_LOG_WARNING(LOGTAG "%s: Unsupported APTX AD channel count 0x%02x",
+                    __func__, aptx_ad_config.channel_count);
+  }
+  return mode;
+}
+
 static bool getA2dpCodecConfig(const btav_codec_configuration_t &codec,
                                btav_a2dp_codec_config_t &a2dp_codec_config) {
   switch (codec.codec_type) {
@@ -207,6 +243,14 @@ static bool getA2dpCodecConfig(const btav_codec_configuration_t &codec,
           getA2dpCodecSampleRate(codec.codec_config.aptx_config);
       a2dp_codec_config.channel_mode =
           getA2dpCodecChannelMode(codec.codec_config.aptx_config);
+      break;
+
+    case A2DP_SINK_AUDIO_CODEC_APTX_AD:
+      a2dp_codec_config.codec_type = BTAV_A2DP_CODEC_INDEX_SOURCE_APTX_ADAPTIVE;
+      a2dp_codec_config.sample_rate =
+          getA2dpCodecSampleRate(codec.codec_config.aptx_ad_config);
+      a2dp_codec_config.channel_mode =
+          getA2dpCodecChannelMode(codec.codec_config.aptx_ad_config);
       break;
 
     default:
@@ -411,14 +455,18 @@ void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
       return;
     }
 
-
     auto transport = device->getTransport();
 
     switch (data->state) {
       case BTAV_CONNECTION_STATE_DISCONNECTED:
+        if (device->m_sd_connectReq) {
+          // We may arrive here during the connection process if the remote device is out of reach.
+          device->completeConnectRequest(bt_error_connection_attempt_failed());
+        }
         // Only one profile is supported per remote device. Only disconnect if this is the connected profile
         if (transport && (transport->getUUID() == LOCAL_UUID)) {
           gA2dpSourceService->clearTransportConfig();
+          device->setTransport({});
         }
         gA2dpSourceService->setDeviceForService(DeviceState::kDisconnected, {});
         break;
@@ -552,6 +600,23 @@ void A2dpSourceService::scmstCapabilitiesCb(bt_bdaddr_t *bd_addr,
       std::make_shared<CallbackData>(CallbackData{*bd_addr, scmstEnabled});
   queueBtCallback([data](void) -> void {
     gA2dpSourceService->setScmstCapabilities(data->bd_addr, data->scmstEnabled);
+  });
+}
+
+void A2dpSourceService::delayReportVendorCb(bt_bdaddr_t *bd_addr,
+                         uint16_t delay) {
+  ADK_LOG_NOTICE(LOGTAG "%s DeviceAddress: %s delay %d \n", __func__,
+                bd_addr->ToString().c_str(),delay);
+  struct CallbackData {
+    bt_bdaddr_t bd_addr;
+    uint16_t delay;
+  };
+  std::shared_ptr<CallbackData> data =
+      std::make_shared<CallbackData>(CallbackData{*bd_addr, delay});
+  queueBtCallback([data](void) -> void {
+    Device *device = gA2dpSourceService->getAdapter()->getDevice(data->bd_addr);
+    auto transport = device->getTransport();
+    transport->setDelayReport(data->delay);
   });
 }
 
