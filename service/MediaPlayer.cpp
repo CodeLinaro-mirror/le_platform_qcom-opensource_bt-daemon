@@ -239,6 +239,9 @@ int MediaPlayer::sd_playerAction(sd_bus_message *m, void *userdata,
 
   AvrcpCTService *avrcp =
       player->m_device->getAdapter()->findConnectableService<AvrcpCTService>();
+  if (!avrcp) {
+    return bt_error_not_available(ret_error);
+  }
   avrcp->handlePassThroughCmdReq(key, player->m_device);
 
   sd_bus_reply_method_return(m, nullptr);

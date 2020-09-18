@@ -312,6 +312,9 @@ void AvrcpTGService::avrcpTgRegnotiCb(btrc_event_id_t event_id, uint32_t param,
                                       bt_bdaddr_t *bd_addr) {
   ADK_LOG_INFO(LOGTAG "%s --> event_id:%d, param: %d, bd_addr: %s", __func__, event_id, param, bd_addr->ToString().c_str());
   btrc_register_notification_t response_param;
+  if (gAvrcpTGService==nullptr){
+    return;
+  }
   auto avrcp_interface = gAvrcpTGService->m_btAvrcpIF;
   if (avrcp_interface==nullptr){
     return;
