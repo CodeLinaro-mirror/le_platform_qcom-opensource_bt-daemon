@@ -146,6 +146,7 @@ bool A2dpSinkService::addSupportedCodec(const btav_codec_configuration_t &codec)
       }
     } break;
 
+#ifdef APTX_HD
     case A2DP_SINK_AUDIO_CODEC_APTX_HD: {
       std::vector<uint8_t> rates = {APTX_HD_SAMPLERATE_48000,
                                     APTX_HD_SAMPLERATE_44100};
@@ -156,6 +157,7 @@ bool A2dpSinkService::addSupportedCodec(const btav_codec_configuration_t &codec)
         }
       }
     } break;
+#endif
 
     default:
       ADK_LOG_WARNING(LOGTAG "%s: Codec (%u) not added to preferred codec list\n", __func__,
