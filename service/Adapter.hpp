@@ -50,6 +50,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "BleService.hpp"
 #include "GattLibService.hpp"
 
+class VoiceCallManager;
 /**
  * @file Adapter.hpp
  * @brief Adapter header file
@@ -114,12 +115,13 @@ class Adapter {
   bool m_isPairing;
 
   sd_bus_slot *m_sdbusSlot;
+  VoiceCallManager *m_voiceCallManager;
 
  public:
   MediaManager *m_mediaManager;
 
  public:
-  Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager);
+  Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager, VoiceCallManager *voiceCallManager);
   ~Adapter();
 
   // Initialises the Adapter object with GAP interfaces

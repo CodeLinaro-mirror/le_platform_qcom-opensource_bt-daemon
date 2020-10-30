@@ -48,7 +48,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AvrcpCTService.hpp"
 #include "AvrcpTGService.hpp"
 #include "HidService.hpp"
+#include "HfpHfService.hpp"
 #include "MediaManager.hpp"
+#include "VoiceCallManager.hpp"
 #include "MediaTransport.hpp"
 #include "Error.hpp"
 #include "Sdbus.hpp"
@@ -96,7 +98,7 @@ static btvendor_callbacks_t sVendorCallbacks = {
     nullptr,                  nullptr,
     Adapter::aclStateChangedWithReasonCb};
 
-Adapter::Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager)
+Adapter::Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager, VoiceCallManager *voiceCallManager)
     : m_stopping(false),
       m_btIF(bt_interface),
       m_btVendorInterface(nullptr),
@@ -113,7 +115,8 @@ Adapter::Adapter(const bt_interface_t *bt_interface, MediaManager *mediaManager)
       m_discoverableTimer(nullptr),
       m_isPairing(false),
       m_sdbusSlot(nullptr),
-      m_mediaManager(mediaManager) {}
+      m_mediaManager(mediaManager),
+      m_voiceCallManager(voiceCallManager) {}
 
 Adapter::~Adapter() {
   m_stopping = true;
@@ -1467,6 +1470,9 @@ int Adapter::sd_setBtPowered(sd_bus *UNUSED(bus), const char *UNUSED(path),
     pService = new HidService(pAdapter);
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
+    pService = new HfpHfService(pAdapter, pAdapter->m_voiceCallManager);
+    pAdapter->m_services.insert({pService->remoteUUID(), pService});
+
     // Enable the Profile Services supported by the adapter
     for (const auto &serviceIter : pAdapter->m_services) {
       serviceIter.second->enableService();
@@ -1477,6 +1483,8 @@ int Adapter::sd_setBtPowered(sd_bus *UNUSED(bus), const char *UNUSED(path),
                    pAdapter->findConnectableService<A2dpSourceService>(),
                    pAdapter->findConnectableService<AvrcpTGService>(),
                    pAdapter->findConnectableService<HidService>());
+    pAdapter->m_voiceCallManager->updateAdapterServices(
+                    pAdapter->findConnectableService<HfpHfService>());
 
     // Add and Enable the Ble Service
     pAdapter->m_bleService = new BleService(pAdapter);

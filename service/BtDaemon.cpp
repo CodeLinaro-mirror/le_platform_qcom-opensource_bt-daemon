@@ -55,6 +55,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AvrcpTGService.hpp"
 #include "Common.hpp"
 
+#include "ProfileManager.hpp"
+#include "VoiceCallManager.hpp"
+
 #define BTIF_NAME "org.bluez"
 
 #define LOGTAG "MAIN "
@@ -256,7 +259,9 @@ BtDaemon::BtDaemon()
       m_btIF(nullptr),
       m_adapter(nullptr),
       m_agentManager(nullptr),
-      m_mediaManager(nullptr) {}
+      m_mediaManager(nullptr),
+      m_voiceCallManager(nullptr),
+      m_profileManager(nullptr) {}
 
 BtDaemon::~BtDaemon() { deInit(); }
 
@@ -317,9 +322,11 @@ bool BtDaemon::init(void) {
 
   // create media manager
   m_mediaManager = new MediaManager();
+  m_profileManager = new ProfileManager();
+  m_voiceCallManager = new VoiceCallManager(m_profileManager);
 
   // Create the Adapter Object for handling BT functionlaity
-  m_adapter = new Adapter(m_btIF, m_mediaManager);
+  m_adapter = new Adapter(m_btIF, m_mediaManager, m_voiceCallManager);
 
   if (!m_adapter->init()) {
     ADK_LOG_ERROR(LOGTAG " Adapter handling initialization failed");
@@ -337,6 +344,14 @@ bool BtDaemon::init(void) {
 void BtDaemon::deInit(void) {
   if (m_mediaManager) {
     delete m_mediaManager;
+  }
+  if (m_voiceCallManager) {
+    delete m_voiceCallManager;
+    m_voiceCallManager = nullptr;
+  }
+  if (m_profileManager) {
+    delete m_profileManager;
+    m_profileManager = nullptr;
   }
   if (m_agentManager) {
     delete m_agentManager;
