@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -171,6 +171,17 @@ enum MediaAppType{
   UNKNOWN_APP
 };
 
+struct AptxAdLatencyRange{
+    uint32_t min;
+    uint32_t max;
+};
+
+enum AptxADMode {
+    High_Quality= 0,
+    Low_Latency = 1,
+    MODE_COUNT
+};
+
 #define NON_A2DP_CODEC 0xFF            // A2DP Vendor specific codec
 #define QTI_VENDOR_ID 0x000000D7       // Bluetooth SIG VendorID for "Qualcomm Technologies, Inc. Vendor"
 #define APTX_CODEC_ID_ADAPTIVE 0x00AD  // Aptx Adaptive Vendor Codec ID
@@ -212,7 +223,7 @@ class MediaManager {
   static int sd_parseEndPointProperties(sd_bus_message *,
                                         sd_bus_error *ret_error, const char **,
                                         bool *, uint8_t *, const uint8_t **,
-                                        size_t *);
+                                        size_t *, AptxAdLatencyRange *, AptxADMode *);
 
   static MediaMPRISPlayer *mediaFindPlayer(const char *, const char *);
   static MediaMPRISPlayer *mediaPlayerCreate(const char *, const char *);
@@ -243,9 +254,14 @@ class MediaManager {
 
   static int sd_mediaAppRequestCompleted(sd_bus_message *, void *, sd_bus_error *);
   static int sd_mediaAppPropertiesChanged(sd_bus_message *, void *, sd_bus_error *);
+  static int sd_setAptxLatencyRangeCb(sd_bus_message *, void *, sd_bus_error *);
+
 
   static int sd_outputReport(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
+  static int sd_latencyRange(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
+
+  static int sd_aptxadMode(sd_bus_message *m, void *userdata, sd_bus_error *ret_error);
 
   static bool sendSetConfiguration(MediaEndPoint *, MediaEndPointCallBack,
                                    void *);
@@ -294,6 +310,7 @@ class MediaManager {
                              AvrcpTGService *avrcpTgService,
                              HidService *hidService);
   void updateMediaInterfaceLists();
+  static void setAptxLatencyRange(const btav_a2dp_codec_config_t&);
 
   // Returns a string representing the codec and its config parameters
   static const char *getCodecName(uint16_t codec);

@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -32,8 +32,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "Adapter.hpp"
 #include "Common.hpp"
 
-
 #define LOGTAG "A2DPSOURCE_SERVICE "
+#define CODEC_SPECIFIC_0x1000 0x1000
+#define CODEC_SPECIFIC_0x2000 0x2000
 
 A2dpSourceService *A2dpSourceService::gA2dpSourceService = nullptr;
 
@@ -552,6 +553,12 @@ void A2dpSourceService::audioConfigCb(
     std::vector<btav_a2dp_codec_config_t> codecs_local_capabilities) {
   ADK_LOG_NOTICE(LOGTAG "%s: type %s", __func__,
                  a2dp_codec_config.ToString().c_str());
+  if(a2dp_codec_config.codec_type == BTAV_A2DP_CODEC_INDEX_SOURCE_APTX_ADAPTIVE) {
+    ADK_LOG_NOTICE(LOGTAG "ll min %d max %d",a2dp_codec_config.ttp_ll_min,a2dp_codec_config.ttp_ll_max);
+    ADK_LOG_NOTICE(LOGTAG "hq min %d max %d",a2dp_codec_config.ttp_hq_min,a2dp_codec_config.ttp_hq_max);
+    MediaManager::setAptxLatencyRange(a2dp_codec_config);
+  }
+
   struct CallbackData {
     bt_bdaddr_t bd_addr;
     btav_a2dp_codec_config_t a2dp_codec_config;
@@ -569,7 +576,8 @@ void A2dpSourceService::audioConfigCb(
     // Advertise remote's role here by adding it temporary to the list of supported UUIDs
     Device *device = gA2dpSourceService->getAdapter()->getDevice(data->bd_addr);
     auto supported_uuids = device->getSupportedUUIDs();
-    if (supported_uuids.find(REMOTE_UUID) == supported_uuids.end()) {
+    const std::string remote_uuid = REMOTE_UUID;
+    if (supported_uuids.find(remote_uuid) == supported_uuids.end()) {
       device->addConnectingUuid(REMOTE_UUID);
     }
 
@@ -636,4 +644,40 @@ void A2dpSourceService::updateSupportedCodecs() {
   }
 
   ADK_LOG_NOTICE(LOGTAG " -- codecs updated");
+}
+
+bool A2dpSourceService::updateAptxAdMode(int mode) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  if (aptxAdModeChange(mode)) {
+    updateSupportedCodecs();
+    return true;
+  }
+  return false;
+}
+
+bool A2dpSourceService::aptxAdModeChange(int aptx_mode) {
+  std::vector<btav_a2dp_codec_config_t>::iterator cp;
+
+  if (aptx_mode != 0 && aptx_mode != 1) {
+    ADK_LOG_ERROR(LOGTAG " APTX AD mode can be only HQ-0 or LL-1, aptx_mode = %d \n", aptx_mode);
+    return false;
+  }
+
+  for (cp = m_codecList.begin(); cp < m_codecList.end(); cp++) {
+    if (cp->codec_type == BTAV_A2DP_CODEC_INDEX_SOURCE_APTX_ADAPTIVE) {
+      switch (aptx_mode) {
+        case 0:
+          cp->codec_specific_4 = CODEC_SPECIFIC_0x1000;
+          cp->codec_specific_5 = 1;
+          ADK_LOG_NOTICE(LOGTAG " APTX AD mode HQ\n");
+          break;
+        case 1:
+          cp->codec_specific_4 = CODEC_SPECIFIC_0x2000;
+          cp->codec_specific_5 = 2;
+          ADK_LOG_NOTICE(LOGTAG " APTX AD mode LL\n");
+          break;
+      }
+    }
+  }
+  return true;
 }
