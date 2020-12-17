@@ -1470,8 +1470,10 @@ int Adapter::sd_setBtPowered(sd_bus *UNUSED(bus), const char *UNUSED(path),
     pService = new HidService(pAdapter);
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
 
+    /* Disablinig HFP service temporally
     pService = new HfpHfService(pAdapter, pAdapter->m_voiceCallManager);
     pAdapter->m_services.insert({pService->remoteUUID(), pService});
+    */
 
     // Enable the Profile Services supported by the adapter
     for (const auto &serviceIter : pAdapter->m_services) {
