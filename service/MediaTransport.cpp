@@ -156,7 +156,11 @@ std::string MediaTransport::getUUID() const {
 }
 
 uint16_t MediaTransport::getVendorCodec() const {
-  return ((m_codec == A2DP_SINK_AUDIO_CODEC_APTX_AD || m_codec == A2DP_SINK_AUDIO_CODEC_APTX ||  m_codec == A2DP_SINK_AUDIO_CODEC_APTX_HD  )
+  return ((m_codec == A2DP_SINK_AUDIO_CODEC_APTX_AD || m_codec == A2DP_SINK_AUDIO_CODEC_APTX
+#ifdef APTX_HD
+ || m_codec == A2DP_SINK_AUDIO_CODEC_APTX_HD  
+#endif
+)
                      ? (m_configuration[4] | (m_configuration[5] << 8)) : 0);
 }
 
@@ -255,7 +259,11 @@ int MediaTransport::sd_get_codec(sd_bus *UNUSED(bus), const char *UNUSED(path),
                                  sd_bus_error *UNUSED(ret_error)) {
   MediaTransport *pTransport = static_cast<MediaTransport *>(userdata);
   uint8_t codec = pTransport->m_codec;
-  if (codec == A2DP_SINK_AUDIO_CODEC_APTX || codec == A2DP_SINK_AUDIO_CODEC_APTX_AD || codec == A2DP_SINK_AUDIO_CODEC_APTX_HD ) {
+  if (codec == A2DP_SINK_AUDIO_CODEC_APTX || codec == A2DP_SINK_AUDIO_CODEC_APTX_AD
+#ifdef APTX_HD
+ || codec == A2DP_SINK_AUDIO_CODEC_APTX_HD 
+#endif
+) {
     // For NON_A2DP_CODEC, i.e. not standard A2dp codecs) the actual vendor codec id
     // will be extracted from the capabilities blob
     codec = NON_A2DP_CODEC;
@@ -619,6 +627,7 @@ void MediaTransport::updateConfigurationData(const btav_codec_config_t &codec_co
       for (int i = 8; i < 40 ; ++i)
         m_configuration[i] = 0;
       break;
+#ifdef APTX_HD
     case A2DP_SINK_AUDIO_CODEC_APTX_HD: // Fluoride Aptx_HD definition
       // Append 7 bytes of configuration details
       m_configuration.resize(11);
@@ -640,7 +649,7 @@ void MediaTransport::updateConfigurationData(const btav_codec_config_t &codec_co
       for (int i = 7; i < 11 ; ++i)
         m_configuration[i] = 0;
       break;
-
+#endif
     default:
       ADK_LOG_NOTICE(
           LOGTAG

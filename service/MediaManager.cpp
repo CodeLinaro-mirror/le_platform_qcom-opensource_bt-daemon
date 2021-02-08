@@ -265,8 +265,10 @@ const char *MediaManager::getCodecName(uint16_t codec) {
       return "APTX";
     case A2DP_SINK_AUDIO_CODEC_APTX_AD:
       return "APTX_AD";
+#ifdef APTX_HD
     case A2DP_SINK_AUDIO_CODEC_APTX_HD:
       return "APTX_HD";
+#endif
     case A2DP_SINK_AUDIO_CODEC_PCM:
       return "PCM";
     case NON_A2DP_CODEC:
@@ -326,12 +328,14 @@ std::string MediaManager::getCodecInfoString(
            << getCodecName(codec);
       break;
     }
+#ifdef APTX_HD
     case A2DP_SINK_AUDIO_CODEC_APTX_HD: {
       info << getAptxSamplingRate(config.aptx_hd_config.sampling_freq)
            << getAptxChannelCount(config.aptx_hd_config.channel_count)
            << getCodecName(codec);
       break;
     }
+#endif
     default: {
       info << "<unsupported codec (0x" << std::hex << codec << ")>";
       break;
@@ -439,6 +443,7 @@ bool MediaManager::getCodecConfigFromCapabilities(
         config.codec_config.aptx_ad_config.channel_count = capabilities[7];
         config.codec_type = A2DP_SINK_AUDIO_CODEC_APTX_AD; // Fluoride codec id
       }
+#ifdef APTX_HD
       else if ((vendor_id == QTI_VENDOR_ID) &&
         (codec_id == APTX_CODEC_ID_HD)) {
         if (size != 11 * sizeof(uint8_t)) {
@@ -455,6 +460,7 @@ bool MediaManager::getCodecConfigFromCapabilities(
         config.codec_config.aptx_hd_config.channel_count = capabilities[6] & 0x0f;
         config.codec_type = A2DP_SINK_AUDIO_CODEC_APTX_HD; // Fluoride codec id
       }
+#endif
       else {
         ADK_LOG_ERROR(LOGTAG "%s: Unsupported vendor codec id (%u)", __func__, codec_id);
         return false;
@@ -1161,7 +1167,9 @@ struct MediaManager::CodecParser {
   static const uint8_t SBC_PARAM_LEN { 1 };
   static const uint8_t APTX_PARAM_LEN { 1 };
   static const uint8_t APTX_AD_PARAM_LEN { 1 };
+#ifdef APTX_HD
   static const uint8_t APTX_HD_PARAM_LEN { 1 };
+#endif
   static const uint8_t AAC_PARAM_LEN { 2 };
 
   bool A2dpCodecList(char *codec_param_list, btav_codec_configuration_t *codec, int *num_codec_configs);
@@ -1169,14 +1177,20 @@ struct MediaManager::CodecParser {
   template<std::size_t S>
   int find_str_in_list(const std::string &str, const std::array<std::string, S> &list);
 
+#ifdef APTX_HD
   std::array<std::string, 5> valid_codecs = { "aac", "sbc", "aptx", "aptx_ad", "aptx_hd"};
+#else
+  std::array<std::string, 5> valid_codecs = { "aac", "sbc", "aptx", "aptx_ad"};
+#endif
 
   std::array<uint8_t, 5> valid_codec_values = {
     A2DP_SINK_AUDIO_CODEC_AAC,
     A2DP_SINK_AUDIO_CODEC_SBC,
     A2DP_SINK_AUDIO_CODEC_APTX,
     A2DP_SINK_AUDIO_CODEC_APTX_AD,
+#ifdef APTX_HD
     A2DP_SINK_AUDIO_CODEC_APTX_HD
+#endif
   };
 
   std::array<std::string, 4> valid_sbc_freq = { "16", "32", "44.1", "48" };
@@ -1229,12 +1243,13 @@ struct MediaManager::CodecParser {
     APTX_AD_SAMPLERATE_48000,
   };
 
+#ifdef APTX_HD
   std::array<std::string, 2> valid_aptx_hd_freq = { "44.1", "48"};
-
   std::array<uint8_t, 2> valid_aptx_hd_freq_values = {
     APTX_HD_SAMPLERATE_44100,
     APTX_HD_SAMPLERATE_48000,
   };
+#endif
 };
 
 template<std::size_t S>
@@ -1355,6 +1370,7 @@ bool MediaManager::CodecParser::A2dpCodecList(char *codec_param_list,
                     valid_aptx_ad_freq_values[i];
         j ++;
         break;
+#ifdef APTX_HD
       case A2DP_SINK_AUDIO_CODEC_APTX_HD:
         ADK_LOG_DEBUG(LOGTAG "  --> A2DP_SINK_AUDIO_CODEC_APTX_HD\n");
         if (j + APTX_HD_PARAM_LEN > codec_params_list_size + 1) {
@@ -1370,6 +1386,7 @@ bool MediaManager::CodecParser::A2dpCodecList(char *codec_param_list,
                     valid_aptx_hd_freq_values[i];
         j ++;
         break;
+#endif
       }
       k++;
       if (k >= MAX_NUM_CODEC_CONFIGS) {
@@ -1503,6 +1520,7 @@ bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
             break;
           }
         }
+#ifdef APTX_HD
          else if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX_HD) {
           if (transport->getVendorCodec() ==
               iter->codec_config.codec_config.aptx_hd_config.codec_id) {
@@ -1511,6 +1529,7 @@ bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
             break;
           }
         }
+#endif
       }
     }
   }

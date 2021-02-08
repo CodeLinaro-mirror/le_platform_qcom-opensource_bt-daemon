@@ -2,6 +2,11 @@ cmake_minimum_required (VERSION 3.1)
 
 aux_source_directory(${PROJECT_SOURCE_DIR}/service SRC_FILES)
 
+option(WITH_APTX_HD "service is configured with aptx hd codec support" OFF)
+if(WITH_APTX_HD)
+    add_definitions(-DAPTX_HD)
+endif()
+
 add_executable(
   ${PROJECT_NAME}
   ${SRC_FILES}
