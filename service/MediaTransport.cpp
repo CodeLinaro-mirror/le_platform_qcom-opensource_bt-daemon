@@ -189,8 +189,9 @@ void MediaTransport::setCpScms(uint8_t cpScms) {
 }
 
 void MediaTransport::setDelayReport(uint16_t delay) {
-  ADK_LOG_NOTICE(LOGTAG "delay %d, %s\n", delay,__func__);
-  m_delay = delay;
+  ADK_LOG_NOTICE(LOGTAG "delay %dms, %s\n", delay,__func__);
+  // units of 1*10ms
+  m_delay = delay * 10;
   int res = sd_bus_emit_properties_changed(
       g_sdbus, m_path.c_str(), MEDIA_TRANSPORT_INTERFACE, "Delay", nullptr);
   if (res < 0) {
