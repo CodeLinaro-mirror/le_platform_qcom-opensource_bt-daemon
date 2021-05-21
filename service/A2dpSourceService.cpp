@@ -575,6 +575,10 @@ void A2dpSourceService::audioConfigCb(
     // requests from DUT.
     // Advertise remote's role here by adding it temporary to the list of supported UUIDs
     Device *device = gA2dpSourceService->getAdapter()->getDevice(data->bd_addr);
+    if(!device) {
+      ADK_LOG_ERROR(LOGTAG "%s: Device is null", __func__);
+      return;
+    }
     auto supported_uuids = device->getSupportedUUIDs();
     const std::string remote_uuid = REMOTE_UUID;
     if (supported_uuids.find(remote_uuid) == supported_uuids.end()) {
