@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -49,6 +49,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define MEDIA_MPRIS_PLAYER_INTERFACE "org.mpris.MediaPlayer2.Player"
 #define HID_APP_INTERFACE "com.qualcomm.qti.HOGP1"
 #define ADAPTER_PATH "/org/bluez/hci0"
+
+#define BT_PLAYER_SERVICE "org.mpris.MediaPlayer2.btplayerproxy"
+#define MEDIA_ENDPOINT_A2DP_SINK_APTX_AD_PATH "/MediaEndpoint/A2DPSink/APTX_AD"
+#define MEDIA_ENDPOINT_A2DP_SOURCE_APTX_AD_PATH "/MediaEndpoint/A2DPSource/APTX_AD"
 
 #define SD_BUS_PROPERTY_INTERFACE "org.freedesktop.DBus.Properties"
 
@@ -713,7 +717,7 @@ MediaEndPoint *MediaManager::mediaFindEndPoint(const char *sender,
 int MediaManager::sd_parseEndPointProperties(
     sd_bus_message *m, sd_bus_error *ret_error, const char **uuid,
     bool *delay_reporting, uint8_t *codec, const uint8_t **capabilities,
-    size_t *size) {
+    size_t *size, AptxAdLatencyRange *lr, AptxADMode *mode) {
   bool has_uuid = false, has_codec = false;
 
   char type;
@@ -754,7 +758,6 @@ int MediaManager::sd_parseEndPointProperties(
     if (res < 0) {
       return bt_error_failed(ret_error);
     }
-
     if (strcasecmp(key, "uuid") == 0) {
       res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
                                            TYPE_TO_STR<SD_BUS_TYPE_STRING>::value);
@@ -786,6 +789,41 @@ int MediaManager::sd_parseEndPointProperties(
       }
       has_codec = true;
 
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "AptxADMode") == 0) {
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT,
+                                           TYPE_TO_STR<SD_BUS_TYPE_BYTE>::value);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+        return -1;
+      }
+
+      res = sd_bus_message_read_basic(m, SD_BUS_TYPE_BYTE, mode);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+
+      res = sd_bus_message_exit_container(m);
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+    } else if (strcasecmp(key, "LatencyRange") == 0) {
+      uint32_t min, max;
+      char *str1, *str2;
+      res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT, "a{sv}");
+      if (res < 0) {
+        return bt_error_failed(ret_error);
+      }
+      res = sd_bus_message_read(m, "a{sv}", 2, &str1, "u", &min,
+        &str1, "u", &max);
+      if (res < 0) {
+        return bt_error_invalid_args(ret_error);
+      }
+      lr->min = min;
+      lr->max = max;
       res = sd_bus_message_exit_container(m);
       if (res < 0) {
         return bt_error_failed(ret_error);
@@ -1614,7 +1652,7 @@ void MediaManager::updateMediaInterfaceLists() {
       service = m_ad2pSourceService;
      }
 
-    if (service != nullptr) { 
+    if (service != nullptr) {
       service->addSupportedCodec(endpoint->codec_config);
     }
   }
@@ -1628,6 +1666,8 @@ int MediaManager::sd_registerEndpoint(sd_bus_message *m, void *UNUSED(userdata),
   uint8_t codec;
   const uint8_t *capabilities;
   size_t size = 0;
+  AptxAdLatencyRange lr;
+  AptxADMode mode;
   ADK_LOG_NOTICE(LOGTAG " -->%s\n", __func__);
 
   sender = sd_bus_message_get_sender(m);
@@ -1645,19 +1685,61 @@ int MediaManager::sd_registerEndpoint(sd_bus_message *m, void *UNUSED(userdata),
   }
 
   if (sd_parseEndPointProperties(m, ret_error, &uuid, &delay_reporting, &codec,
-                                 &capabilities, &size) < 0) {
+                                 &capabilities, &size, &lr, &mode) < 0) {
     ADK_LOG_NOTICE(LOGTAG "Failed to parse\n");
     return -1;
   }
 
   ADK_LOG_NOTICE(
       LOGTAG
-      " registerEndpoint : Sender %s, Path: %s, UUID: %s , codec: %x (%s)\n",
+      " registerEndpoint : Sender %s, Path: %s, UUID: %s, codec: %x (%s)",
       sender, path, uuid, codec, getCodecName(codec));
 
   if (!mediaEndPointCreate(sender, path, uuid, delay_reporting, codec,
                            capabilities, size)) {
     return bt_error_not_available(ret_error);
+  }
+
+  if ( strcmp(path, MEDIA_ENDPOINT_A2DP_SINK_APTX_AD_PATH) == 0) {
+    ADK_LOG_NOTICE(LOGTAG " AptxAdLatencyRange [%d, %d] \n", lr.min, lr.max);
+    g_MediaManager->m_ad2pSinkService->updateAptxAdLatencyRange(lr.min, lr.max);
+  }
+
+  if ( strcmp(path, MEDIA_ENDPOINT_A2DP_SOURCE_APTX_AD_PATH) == 0) {
+    ADK_LOG_NOTICE(LOGTAG " AptxADMode %d \n", mode);
+    g_MediaManager->m_ad2pSourceService->updateAptxAdMode(mode);
+  }
+
+  if ( strcmp(path, MEDIA_ENDPOINT_A2DP_SINK_APTX_AD_PATH) == 0) {
+    std::string latency_range_properties_match = "type='signal',"
+             "sender="BT_PLAYER_SERVICE","
+             "path="MEDIA_ENDPOINT_A2DP_SINK_APTX_AD_PATH","
+             "interface="SD_BUS_PROPERTY_INTERFACE","
+             "member='PropertiesChanged'";
+    res = sd_bus_add_match(g_sdbus, nullptr,
+             latency_range_properties_match.c_str(),
+             sd_latencyRange,
+             nullptr);
+    if (res < 0) {
+      ADK_LOG_NOTICE(LOGTAG "latency_range_properties_match failed %d - %s\n",
+        -res, strerror(-res));
+    }
+  }
+
+  if ( strcmp(path, MEDIA_ENDPOINT_A2DP_SOURCE_APTX_AD_PATH) == 0) {
+    std::string aptx_ad_mode_properties_match = "type='signal',"
+             "sender="BT_PLAYER_SERVICE","
+             "path="MEDIA_ENDPOINT_A2DP_SOURCE_APTX_AD_PATH","
+             "interface="SD_BUS_PROPERTY_INTERFACE","
+             "member='PropertiesChanged'";
+    res = sd_bus_add_match(g_sdbus, nullptr,
+             aptx_ad_mode_properties_match.c_str(),
+             sd_aptxadMode,
+             nullptr);
+    if (res < 0) {
+      ADK_LOG_NOTICE(LOGTAG "aptx_ad_properties_match failed %d - %s\n",
+        -res, strerror(-res));
+    }
   }
 
   ADK_LOG_NOTICE(LOGTAG " <--%s\n", __func__);
@@ -2444,7 +2526,6 @@ int MediaManager::sd_playerPropertiesChanged(sd_bus_message *m, void *UNUSED(use
     ADK_LOG_NOTICE(LOGTAG "Failed to parse\n");
     return -1;
   }
-  
   return 1;
 }
 
@@ -2832,6 +2913,118 @@ int MediaManager::sd_outputReport(sd_bus_message *m, void *UNUSED(userdata), sd_
   return 1;
 }
 
+int MediaManager::sd_latencyRange(sd_bus_message *m, void *UNUSED(userdata), sd_bus_error *ret_error) {
+    const char *iface_name;
+    int res = sd_bus_message_read_basic(m, 's', &iface_name);
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+    res = sd_bus_message_enter_container(m, SD_BUS_TYPE_ARRAY, "{sv}");
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+
+    res = sd_bus_message_enter_container(m, SD_BUS_TYPE_DICT_ENTRY, "sv");
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+
+    const char *key;
+    res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &key);
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+
+    if (strcasecmp(key, "LatencyRange") == 0) {
+        res = sd_bus_message_enter_container(m, SD_BUS_TYPE_VARIANT, "a{sv}");
+        if (res < 0) {
+            return bt_error_invalid_args(ret_error);
+        }
+        char *str1, *str2;
+        AptxAdLatencyRange lr;
+        res = sd_bus_message_read(m, "a{sv}", 2,
+            &str1, "u", &(lr.min),
+            &str2, "u", &(lr.max));
+        if (res < 0) {
+            ADK_LOG_ERROR(LOGTAG "%s Failed to read sd bus meesage, error %s\n",
+                __func__, strerror(-res));
+            return bt_error_invalid_args(ret_error);
+        }
+        ADK_LOG_INFO(LOGTAG "%s latency_range_ min %d, max %d",
+            __func__, lr.min, lr.max);
+
+        g_MediaManager->m_ad2pSinkService->updateAptxAdLatencyRange(lr.min, lr.max);
+
+        res = sd_bus_message_exit_container(m);  // SD_BUS_TYPE_VARIANT
+        if (res < 0) {
+            return bt_error_failed(ret_error);
+        }
+    }
+
+    res = sd_bus_message_exit_container(m);  // SD_BUS_TYPE_DICT_ENTRY
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+
+    res = sd_bus_message_exit_container(m);  // SD_BUS_TYPE_DICT_ARRAY
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+    return res;
+}
+
+
+int MediaManager::sd_aptxadMode(sd_bus_message *m, void *UNUSED(userdata), sd_bus_error *ret_error) {
+    const char *iface_name;
+    int res = sd_bus_message_read_basic(m, 's', &iface_name);
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+    ADK_LOG_INFO(LOGTAG "%s  iface_name %s", __func__, iface_name);
+    res = sd_bus_message_enter_container(m, SD_BUS_TYPE_ARRAY, "{sv}");
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+
+    res = sd_bus_message_enter_container(m, SD_BUS_TYPE_DICT_ENTRY, "sv");
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+
+    const char *key;
+    res = sd_bus_message_read_basic(m, SD_BUS_TYPE_STRING, &key);
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+
+    if (strcasecmp(key, "AptxADMode") == 0) {
+        uint8_t aptx_ad_mode;
+        res = sd_bus_message_read(m, "v", "y", &aptx_ad_mode);
+        if (res < 0) {
+          ADK_LOG_ERROR(LOGTAG "%s Failed to read sd bus meesage, error %s\n",
+                        __func__, strerror(-res));
+          return bt_error_invalid_args(ret_error);
+        }
+        ADK_LOG_INFO(LOGTAG "%s  aptx_ad_mode %d", __func__, aptx_ad_mode);
+
+        if(g_MediaManager->m_ad2pSourceService->updateAptxAdMode(aptx_ad_mode)) {
+          ADK_LOG_INFO(LOGTAG "%s Successful to set aptx ad mode in bt-stack", __func__);
+        } else {
+          ADK_LOG_ERROR(LOGTAG "%s Failed to set aptx ad mode in bt-stack", __func__);
+        }
+    }
+
+    res = sd_bus_message_exit_container(m);  // SD_BUS_TYPE_DICT_ENTRY
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+
+    res = sd_bus_message_exit_container(m);  // SD_BUS_TYPE_DICT_ARRAY
+    if (res < 0) {
+        return bt_error_failed(ret_error);
+    }
+    return res;
+}
 
 void MediaManager::removeMediaApp(MediaApp *app) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
@@ -3559,3 +3752,56 @@ bool MediaManager::getStringArrayFromMessage(sd_bus_message *sd_bus_message_ptr,
   return true;
 }
 
+int MediaManager::sd_setAptxLatencyRangeCb(sd_bus_message *reply,
+                                              void *UNUSED(userdata),
+                                              sd_bus_error *ret_error) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+
+  if (sd_bus_error_is_set(ret_error)) {
+    ADK_LOG_NOTICE(LOGTAG
+                   "DBus error completing setAptxLatencyRange request: %d - %s\n",
+                   sd_bus_error_get_errno(ret_error), ret_error->name);
+    return sd_bus_error_get_errno(ret_error);
+  }
+
+  const sd_bus_error *reply_error = sd_bus_message_get_error(reply);
+  if (sd_bus_error_is_set(reply_error)) {
+    ADK_LOG_WARNING(LOGTAG "setAptxLatencyRange Request() reply error: %d - %s (%s)\n",
+                    sd_bus_error_get_errno(reply_error), reply_error->name,
+                    reply_error->message);
+    return sd_bus_error_get_errno(reply_error);
+ }
+
+  return 0;
+}
+
+
+void MediaManager::setAptxLatencyRange(const btav_a2dp_codec_config_t &v) {
+    ADK_LOG_DEBUG(LOGTAG "%s called \n", __func__);
+    uint32_t ll_min = v.ttp_ll_min;
+    uint32_t ll_max = v.ttp_ll_max;
+    uint32_t hq_min = v.ttp_hq_min;
+    uint32_t hq_max = v.ttp_hq_max;
+   int r = sd_bus_call_method_async(
+          g_sdbus,
+          nullptr,
+          BT_PLAYER_SERVICE,
+          MEDIA_ENDPOINT_A2DP_SOURCE_APTX_AD_PATH,
+          SD_BUS_PROPERTY_INTERFACE,
+          "Set",
+          MediaManager::sd_setAptxLatencyRangeCb,
+          nullptr,
+          "ssv",
+          MEDIA_ENDPOINT_INTERFACE, "LatencyRange",
+          "a{sv}", 4,
+          "LL_Min", "u", ll_min, "LL_Max", "u", ll_max,
+          "HQ_Min", "u", hq_min, "HQ_Max", "u", hq_max
+          );
+
+    if (r < 0) {
+        ADK_LOG_ERROR(LOGTAG "%s Failed to issue set property call error %d  %s", __func__, r, strerror(-r));
+        return;
+    }
+    ADK_LOG_INFO(LOGTAG " %s sucess", __func__);
+    return;
+}

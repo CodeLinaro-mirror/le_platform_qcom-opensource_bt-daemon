@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -68,7 +68,9 @@ class A2dpSourceService : public A2dpProfileService {
                                   bool scmstEnabled);
   static void delayReportVendorCb(bt_bdaddr_t *bd_addr,
                                   uint16_t delay);
- 
+  bool updateAptxAdMode(int mode);
+  bool aptxAdModeChange(int aptx_mode);
+
 protected:
   explicit A2dpSourceService(Adapter *pAdapter);
 
