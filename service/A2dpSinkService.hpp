@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -57,6 +57,7 @@ class A2dpSinkService : public A2dpProfileService {
 
   // Propagate updateDelay changes to remote device
   void updateDelay(uint16_t delay); // in 1/10ms units
+  void updateAptxAdLatencyRange(uint32_t min, uint32_t max);
 
  protected:
   explicit A2dpSinkService(Adapter *pAdapter);

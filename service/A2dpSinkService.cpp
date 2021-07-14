@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -317,4 +317,14 @@ bool A2dpSinkService::forcePreferredCodecList(btav_codec_configuration_t *codec,
     return false;
   }
   return true;
+}
+
+void A2dpSinkService::updateAptxAdLatencyRange(uint32_t min, uint32_t max) {
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  if (!m_btA2dpSinkVendorIF) {
+    ADK_LOG_INFO(LOGTAG "  -- no service (yet)");
+    return;
+  }
+
+  m_btA2dpSinkVendorIF->set_ttp_range_for_aptx_ad(min, max);
 }
