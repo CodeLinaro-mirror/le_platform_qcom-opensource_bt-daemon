@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2017-2020, The Linux Foundation. All rights reserved.
+Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -158,7 +158,7 @@ std::string MediaTransport::getUUID() const {
 uint16_t MediaTransport::getVendorCodec() const {
   return ((m_codec == A2DP_SINK_AUDIO_CODEC_APTX_AD || m_codec == A2DP_SINK_AUDIO_CODEC_APTX
 #ifdef APTX_HD
- || m_codec == A2DP_SINK_AUDIO_CODEC_APTX_HD  
+ || m_codec == A2DP_SINK_AUDIO_CODEC_APTX_HD
 #endif
 )
                      ? (m_configuration[4] | (m_configuration[5] << 8)) : 0);
@@ -189,15 +189,21 @@ void MediaTransport::setCpScms(uint8_t cpScms) {
 }
 
 void MediaTransport::setDelayReport(uint16_t delay) {
-  ADK_LOG_NOTICE(LOGTAG "delay %dms, %s\n", delay,__func__);
+  ADK_LOG_NOTICE(LOGTAG "%s delay %dms\n", __func__, delay);
   // units of 1*10ms
-  m_delay = delay * 10;
-  int res = sd_bus_emit_properties_changed(
-      g_sdbus, m_path.c_str(), MEDIA_TRANSPORT_INTERFACE, "Delay", nullptr);
-  if (res < 0) {
-    ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", m_path.c_str(), -res,
-                  strerror(-res));
-    return;
+  if(m_codec != A2DP_SINK_AUDIO_CODEC_APTX_AD) {
+    if(m_delay == delay*10) {
+      ADK_LOG_DEBUG(LOGTAG "%s: Delay not changed, return\n",__func__);
+      return;
+    }
+    m_delay = delay * 10;
+    int res = sd_bus_emit_properties_changed(
+        g_sdbus, m_path.c_str(), MEDIA_TRANSPORT_INTERFACE, "Delay", nullptr);
+    if (res < 0) {
+      ADK_LOG_ERROR(LOGTAG " Emit failed (%s): %d - %s\n", m_path.c_str(), -res,
+                    strerror(-res));
+      return;
+    }
   }
 }
 
@@ -262,7 +268,7 @@ int MediaTransport::sd_get_codec(sd_bus *UNUSED(bus), const char *UNUSED(path),
   uint8_t codec = pTransport->m_codec;
   if (codec == A2DP_SINK_AUDIO_CODEC_APTX || codec == A2DP_SINK_AUDIO_CODEC_APTX_AD
 #ifdef APTX_HD
- || codec == A2DP_SINK_AUDIO_CODEC_APTX_HD 
+ || codec == A2DP_SINK_AUDIO_CODEC_APTX_HD
 #endif
 ) {
     // For NON_A2DP_CODEC, i.e. not standard A2dp codecs) the actual vendor codec id
