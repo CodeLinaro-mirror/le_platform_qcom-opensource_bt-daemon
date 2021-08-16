@@ -385,18 +385,7 @@ bool A2dpSourceService::addSupportedCodec(const btav_codec_configuration_t &code
   ADK_LOG_DEBUG(LOGTAG "%s: %u  (%s)\n", __func__, codec.codec_type,
                 MediaManager::getCodecName(codec.codec_type));
 
-  // initialize a2dp_codec_config with all supported values
-  btav_a2dp_codec_config_t a2dp_codec_config = {
-         .codec_priority = BTAV_A2DP_CODEC_PRIORITY_DEFAULT,
-         .sample_rate = BTAV_A2DP_CODEC_SAMPLE_RATE_NONE,
-         .bits_per_sample = BTAV_A2DP_CODEC_BITS_PER_SAMPLE_16,
-         .channel_mode = BTAV_A2DP_CODEC_CHANNEL_MODE_NONE,
-         .codec_specific_1 = 0,
-         .codec_specific_2 = 0,
-         .codec_specific_3 = 0,
-         .codec_specific_4 = 0,
-         .codec_specific_5 = 0,
-         };
+  btav_a2dp_codec_config_t a2dp_codec_config;
 
   if (!getA2dpCodecConfig(codec, a2dp_codec_config)) {
     ADK_LOG_WARNING(LOGTAG "%s: Could not convert codec config to new format\n",
@@ -404,49 +393,16 @@ bool A2dpSourceService::addSupportedCodec(const btav_codec_configuration_t &code
     return false;
   }
 
+  a2dp_codec_config.codec_priority = BTAV_A2DP_CODEC_PRIORITY_DEFAULT;
+  a2dp_codec_config.bits_per_sample = BTAV_A2DP_CODEC_BITS_PER_SAMPLE_16;
+
   m_codecList.push_back(a2dp_codec_config);
-
-  // initialize a2dp_codec_config_pref with prefered values
-  btav_a2dp_codec_config_t a2dp_codec_config_pref = a2dp_codec_config;
-
-  a2dp_codec_config_pref.bits_per_sample = BTAV_A2DP_CODEC_BITS_PER_SAMPLE_16;
-
-  if (a2dp_codec_config_pref.sample_rate & BTAV_A2DP_CODEC_SAMPLE_RATE_48000) {
-    a2dp_codec_config_pref.sample_rate = BTAV_A2DP_CODEC_SAMPLE_RATE_48000;
-  } else if (a2dp_codec_config_pref.sample_rate & BTAV_A2DP_CODEC_SAMPLE_RATE_44100) {
-    a2dp_codec_config_pref.sample_rate = BTAV_A2DP_CODEC_SAMPLE_RATE_44100;
-  } else if (a2dp_codec_config_pref.sample_rate & BTAV_A2DP_CODEC_SAMPLE_RATE_16000) {
-    a2dp_codec_config_pref.sample_rate = BTAV_A2DP_CODEC_SAMPLE_RATE_16000;
-  }
-
-  if (a2dp_codec_config_pref.channel_mode & BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO) {
-    a2dp_codec_config_pref.channel_mode = BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO;
-  } else if (a2dp_codec_config_pref.channel_mode & BTAV_A2DP_CODEC_CHANNEL_MODE_MONO) {
-    a2dp_codec_config_pref.channel_mode = BTAV_A2DP_CODEC_CHANNEL_MODE_MONO;
-  }
-
-  switch (codec.codec_type) {
-    case A2DP_SINK_AUDIO_CODEC_APTX_AD:
-      a2dp_codec_config_pref.codec_priority = BTAV_A2DP_CODEC_PRIORITY_HIGHEST;
-      a2dp_codec_config_pref.codec_specific_4 = 0x1000;
-      break;
-    case A2DP_SINK_AUDIO_CODEC_AAC:
-      a2dp_codec_config_pref.codec_priority = static_cast<btav_a2dp_codec_priority_t>(BTAV_A2DP_CODEC_PRIORITY_HIGHEST-1);
-      break;
-    case A2DP_SINK_AUDIO_CODEC_SBC:
-      a2dp_codec_config_pref.codec_priority = static_cast<btav_a2dp_codec_priority_t>(BTAV_A2DP_CODEC_PRIORITY_HIGHEST-2);
-      a2dp_codec_config_pref.codec_specific_1 =  16; // block length
-      a2dp_codec_config_pref.codec_specific_2 =  8; // SBC_SUBBANDS_COUNT_8
-      a2dp_codec_config_pref.codec_specific_3 =  1; // SBC_ALLOCATION_METHOD_LOUDNESS
-      break;
-
-    default:
-      break;
-  }
-
-  m_codecListPref.push_back(a2dp_codec_config_pref);
+  // Commenting out this line as it is causing system instability when it is called more than once.
   // The below call passes a list of codecs into Fluoride that defines the priority of codec
-  updateSupportedCodecs();
+  // however we only support SBC at the moment so can temporarily remove the call.
+  // Need to understand the reason behind the instability before adding this back in.
+  // Note: Also add back the updateSupportedCodecs() on removeSupportedCodec()
+  //updateSupportedCodecs();
 
   return true;
 }
@@ -464,19 +420,11 @@ bool A2dpSourceService::removeSupportedCodec(const btav_codec_configuration_t &c
     }
   }
 
-  for ( auto iter = m_codecListPref.begin(); iter != m_codecListPref.end(); ) {
-    if (iter->codec_type == codec.codec_type) {
-      iter = m_codecListPref.erase(iter);
-    } else {
-      ++iter;
-    }
-  }
-
   // The supported codec list has changed so update Fluoride
   // Add back at the same time as the update in addSupportedCodec()
-  if (m_codecList.size() != 0) {
-    updateSupportedCodecs();
-  }
+  // if (m_codecList.size() != 0) {
+  //   updateSupportedCodecs();
+  // }
   return found;
 }
 
@@ -691,13 +639,11 @@ void A2dpSourceService::updateSupportedCodecs() {
     ADK_LOG_INFO(LOGTAG " -- no bt service (adapter is not enabled yet)");
     return;
   }
-  for(auto x:m_codecListPref) {
-    ADK_LOG_INFO(LOGTAG "codecList %s", x.ToString().c_str());
-  }
-  bt_status_t status = m_btA2dpSourceIF->config_codec(getConnectedDevice(), m_codecListPref);
+
+  bt_status_t status = m_btA2dpSourceIF->config_codec(getConnectedDevice(), m_codecList);
 
   if (status != BT_STATUS_SUCCESS) {
-    ADK_LOG_ERROR(LOGTAG "%s -- failed, status = %d", __func__, status);
+    ADK_LOG_ERROR(LOGTAG " -- failed, status = %d", status);
     return;
   }
 
@@ -721,7 +667,7 @@ bool A2dpSourceService::aptxAdModeChange(int aptx_mode) {
     return false;
   }
 
-  for (cp = m_codecListPref.begin(); cp < m_codecListPref.end(); cp++) {
+  for (cp = m_codecList.begin(); cp < m_codecList.end(); cp++) {
     if (cp->codec_type == BTAV_A2DP_CODEC_INDEX_SOURCE_APTX_ADAPTIVE) {
       switch (aptx_mode) {
         case 0:
