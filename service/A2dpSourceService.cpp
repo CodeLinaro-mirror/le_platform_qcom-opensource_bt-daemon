@@ -429,6 +429,8 @@ bool A2dpSourceService::addSupportedCodec(const btav_codec_configuration_t &code
     case A2DP_SINK_AUDIO_CODEC_APTX_AD:
       a2dp_codec_config_pref.codec_priority = BTAV_A2DP_CODEC_PRIORITY_HIGHEST;
       a2dp_codec_config_pref.codec_specific_4 = 0x1000;
+      a2dp_codec_config_pref.bits_per_sample = BTAV_A2DP_CODEC_BITS_PER_SAMPLE_24;
+      a2dp_codec_config_pref.channel_mode = BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO;
       break;
     case A2DP_SINK_AUDIO_CODEC_AAC:
       a2dp_codec_config_pref.codec_priority = static_cast<btav_a2dp_codec_priority_t>(BTAV_A2DP_CODEC_PRIORITY_HIGHEST-1);
