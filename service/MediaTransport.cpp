@@ -749,6 +749,31 @@ bool MediaTransport::convertCodecConfigTypes(
           a2dp_codec_config.codec_specific_5 & 0xff;
       break;
 
+    case BTAV_A2DP_CODEC_INDEX_SOURCE_AAC:
+      switch (a2dp_codec_config.sample_rate) {
+        case BTAV_A2DP_CODEC_SAMPLE_RATE_44100:
+          codec_config->aac_config.sampling_freq = AAC_SAMP_FREQ_44100;
+          break;
+        case BTAV_A2DP_CODEC_SAMPLE_RATE_48000:
+          codec_config->aac_config.sampling_freq = AAC_SAMP_FREQ_48000;
+          break;
+        default:
+          codec_config->aac_config.sampling_freq = AAC_SAMP_FREQ_48000;
+          break;
+      }
+      switch (a2dp_codec_config.channel_mode) {
+        case BTAV_A2DP_CODEC_CHANNEL_MODE_MONO:
+          codec_config->aac_config.channel_count = AAC_CHANNELS_1;
+          break;
+        case BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO:
+          codec_config->aac_config.channel_count = AAC_CHANNELS_2;
+          break;
+        default:
+          codec_config->aac_config.channel_count = AAC_CHANNELS_2;
+          break;
+      }
+      break;
+
     case BTAV_A2DP_CODEC_INDEX_SOURCE_APTX:
       codec_config->aptx_config.vendor_id = APT_VENDOR_ID;
       codec_config->aptx_config.codec_id = APTX_CODEC_ID_CLASSIC;
