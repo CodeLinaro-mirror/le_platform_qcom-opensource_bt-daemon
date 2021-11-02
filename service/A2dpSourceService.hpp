@@ -89,5 +89,6 @@ protected:
 
   // List of codec configs supported by the endpoints associated to this service
   std::vector<btav_a2dp_codec_config_t> m_codecList;
+
 };
 #endif  // A2DPSOURCESERVICE_HPP
