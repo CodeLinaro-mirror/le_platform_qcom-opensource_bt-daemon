@@ -731,6 +731,8 @@ bool MediaTransport::convertCodecConfigTypes(
           codec_config->sbc_config.ch_mode = SBC_CH_MONO;
           break;
         case BTAV_A2DP_CODEC_CHANNEL_MODE_STEREO:
+        case BTAV_A2DP_CODEC_CHANNEL_MODE_JOINT:
+        case BTAV_A2DP_CODEC_CHANNEL_MODE_DUAL:
           codec_config->sbc_config.ch_mode = SBC_CH_JOINT;
           break;
         default:
