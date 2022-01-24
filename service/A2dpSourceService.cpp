@@ -531,8 +531,15 @@ void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
         // request as the connection is in progress
         break;
       case BTAV_CONNECTION_STATE_CONNECTED:
+       {
+        MediaEndPoint *endpoint = nullptr;
+
+        //check whether corresponding end point of this transport is available or not.
+        endpoint = gA2dpSourceService->getAdapter()->m_mediaManager->GetEndPointUsingTransport(transport);
+
         // Only one profile is supported per remote device. Only proceed if this is the connected profile
-        if (transport && (transport->getUUID() == LOCAL_UUID)) {
+        // and end point available
+        if (endpoint && transport && (transport->getUUID() == LOCAL_UUID)) {
           gA2dpSourceService->setDeviceForService(DeviceState::kConnected, data->bd_addr);
           device->devAddConnection(gA2dpSourceService->srvUUID());
         // Propagate down "Connected" state for any additional set up needed.
@@ -542,11 +549,12 @@ void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
         gA2dpSourceService->connectedCb(data->bd_addr);
         } else {
           // In the very unlikely case where we get here, initiate disconnection as this device
-          // is already connected to a different profile
-          ADK_LOG_WARNING(LOGTAG "%s: Do not accept as another profile was already connected!");
+          // is already connected to a different profile or end point is not available.
+          ADK_LOG_WARNING(LOGTAG "%s: Another profile was already connected or end point not available!");
           gA2dpSourceService->disconnect(&data->bd_addr);
         }
         break;
+       }
       case BTAV_CONNECTION_STATE_DISCONNECTING:
         // Only one profile is supported per remote device. Only process disconnecting
         // if this is the connected profile
