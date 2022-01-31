@@ -272,6 +272,8 @@ class MediaManager {
   bool registerMediaInterface(void);
   void unRegisterMediaInterface();
 
+  MediaEndPoint *GetEndPointUsingTransport(std::shared_ptr<MediaTransport> transport);
+
   // Cleanup callbacks
   static void mediaInterfacePathFree();
   static void setConfigurationCallBack(MediaEndPoint *, int, void *);

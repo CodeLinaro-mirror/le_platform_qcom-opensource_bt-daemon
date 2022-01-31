@@ -151,17 +151,24 @@ void A2dpSinkServiceSplit::connectionStateCb(const RawAddress &bd_addr,
         }
         break;
       case BTAV_CONNECTION_STATE_CONNECTED:
+       {
+        MediaEndPoint *endpoint = nullptr;
+        //check whether corresponding end point of this transport is available or not.
+        endpoint = gA2dpSinkService->getAdapter()->m_mediaManager->GetEndPointUsingTransport(transport);
+
         // Only one profile is supported per remote device. Only proceed if this is the connected profile
-        if (transport && (transport->getUUID() == LOCAL_UUID)) {
+        // and end point available
+        if (endpoint && transport && (transport->getUUID() == LOCAL_UUID)) {
           gA2dpSinkService->setDeviceForService(DeviceState::kConnected, data->bd_addr);
           device->devAddConnection(gA2dpSinkService->srvUUID());
         } else {
           // In the very unlikely case where we get here, initiate disconnection as this device
-          // is already connected to a different profile
-          ADK_LOG_WARNING(LOGTAG "Another profile was already connected!");
+          // is already connected to a different profile or end point is not available.
+          ADK_LOG_WARNING(LOGTAG "Another profile was already connected or end point not available!");
           gA2dpSinkService->disconnect(&data->bd_addr);
         }
         break;
+       }
       case BTAV_CONNECTION_STATE_DISCONNECTING:
         // Only one profile is supported per remote device. Only process disconnecting
         // if this is the connected profile
