@@ -695,6 +695,55 @@ bool MediaManager::mediaEndPointCreate(const char *sender, const char *path,
   return true;
 }
 
+MediaEndPoint *MediaManager::GetEndPointUsingTransport(std::shared_ptr<MediaTransport> transport) {
+
+  ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+
+  // Get the endpoint corresponding to this type
+  for (const auto &iter : m_EndPointsList) {
+    ADK_LOG_DEBUG(LOGTAG
+                  " -- endpoint uuid %s, service uuid %s \n",
+                  iter->uuid.c_str(), (transport->getUUID()).c_str());
+    if (iter->uuid.compare(transport->getUUID()) == 0) {
+      if (iter->codec == transport->getCodec()) {
+        ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for codecType %d (%s)\n",
+                    transport->getCodec(), getCodecName(transport->getCodec()));
+        return iter;
+      }
+      else if (iter->codec == NON_A2DP_CODEC) {
+        // Currently the only supported NON A2DP CODECs are:
+        // A2DP_SINK_AUDIO_CODEC_APTX and A2DP_SINK_AUDIO_CODEC_APTX_AD
+        // Verify the vendor codec id matches the endpoint
+        if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX) {
+          if (transport->getVendorCodec() ==
+              iter->codec_config.codec_config.aptx_config.codec_id) {
+            ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX)\n");
+            return iter;
+          }
+        }
+        else if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX_AD) {
+          if (transport->getVendorCodec() ==
+              iter->codec_config.codec_config.aptx_ad_config.codec_id) {
+            ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX_AD)\n");
+            return iter;
+          }
+        }
+#ifdef APTX_HD
+         else if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX_HD) {
+          if (transport->getVendorCodec() ==
+              iter->codec_config.codec_config.aptx_hd_config.codec_id) {
+            ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX_HD)\n");
+            return iter;
+          }
+        }
+#endif
+      }
+    }
+  }
+
+  return nullptr;
+}
+
 MediaEndPoint *MediaManager::mediaFindEndPoint(const char *sender,
                                                const char *path) {
   MediaManager *pMediaManagerObj = g_MediaManager;
@@ -1526,52 +1575,9 @@ bool MediaManager::setConfiguration(std::shared_ptr<MediaTransport> transport) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
   MediaEndPoint *endpoint = nullptr;
 
-  // Get the endpoint corresponding to this type
-  for (const auto &iter : m_EndPointsList) {
-    ADK_LOG_DEBUG(LOGTAG
-                  " -- endpoint uuid %s, service uuid %s \n",
-                  iter->uuid.c_str(), (transport->getUUID()).c_str());
-    if (iter->uuid.compare(transport->getUUID()) == 0) {
-      if (iter->codec == transport->getCodec()) {
-        ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for codecType %d (%s)\n",
-                    transport->getCodec(), getCodecName(transport->getCodec()));
-        endpoint = iter;
-        break;
-      }
-      else if (iter->codec == NON_A2DP_CODEC) {
-        // Currently the only supported NON A2DP CODECs are:
-        // A2DP_SINK_AUDIO_CODEC_APTX and A2DP_SINK_AUDIO_CODEC_APTX_AD
-        // Verify the vendor codec id matches the endpoint
-        if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX) {
-          if (transport->getVendorCodec() ==
-              iter->codec_config.codec_config.aptx_config.codec_id) {
-            ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX)\n");
-            endpoint = iter;
-            break;
-          }
-        }
-        else if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX_AD) {
-          if (transport->getVendorCodec() ==
-              iter->codec_config.codec_config.aptx_ad_config.codec_id) {
-            ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX_AD)\n");
-            endpoint = iter;
-            break;
-          }
-        }
-#ifdef APTX_HD
-         else if (iter->codec_config.codec_type == A2DP_SINK_AUDIO_CODEC_APTX_HD) {
-          if (transport->getVendorCodec() ==
-              iter->codec_config.codec_config.aptx_hd_config.codec_id) {
-            ADK_LOG_DEBUG(LOGTAG " --> Found endpoint for A2DP_SINK_AUDIO_CODEC_APTX_HD)\n");
-            endpoint = iter;
-            break;
-          }
-        }
-#endif
-      }
-    }
-  }
-
+  //Get the end point corresponding to transport.
+  endpoint = GetEndPointUsingTransport(transport);
+  
   if (!endpoint) {
     ADK_LOG_NOTICE(LOGTAG " -->%s No matching endpoint is found\n", __func__);
     return false;
