@@ -550,7 +550,8 @@ void A2dpSourceService::connectionStateCb(const RawAddress &bd_addr,
         } else {
           // In the very unlikely case where we get here, initiate disconnection as this device
           // is already connected to a different profile or end point is not available.
-          ADK_LOG_WARNING(LOGTAG "%s: Another profile was already connected or end point not available!");
+          ADK_LOG_WARNING(LOGTAG "%s: Another profile already connected or end point not available",
+              __func__);
           gA2dpSourceService->disconnect(&data->bd_addr);
         }
         break;
@@ -635,7 +636,8 @@ void A2dpSourceService::audioConfigCb(
     // Advertise remote's role here by adding it temporary to the list of supported UUIDs
     Device *device = gA2dpSourceService->getAdapter()->getDevice(data->bd_addr);
     if(!device) {
-      ADK_LOG_ERROR(LOGTAG "%s: Device is null", __func__);
+      ADK_LOG_ERROR(LOGTAG "%s: Device is null for the bd address :%s ",
+          __func__, data->bd_addr.ToString().c_str());
       return;
     }
     auto supported_uuids = device->getSupportedUUIDs();
