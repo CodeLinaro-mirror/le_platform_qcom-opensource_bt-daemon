@@ -242,6 +242,10 @@ void AvrcpCTService::unregisterControlObjectForDevice(Device *avrcpDev) {
 void AvrcpCTService::handlePassThroughCmdReq(PassthroughKeys keyId,
                                              Device *pAvrcpDev) {
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
+  if (!m_btAvrcpIF) {
+    ADK_LOG_ERROR(LOGTAG "%s: m_btAvrcpIF=%p\n", __func__, m_btAvrcpIF);
+    return;
+  }
   bt_bdaddr_t addr = pAvrcpDev->getDeviceAddr();
   m_btAvrcpIF->send_pass_through_cmd(&addr, keyId, KEY_PRESSED);
   m_btAvrcpIF->send_pass_through_cmd(&addr, keyId, KEY_RELEASED);
@@ -249,6 +253,10 @@ void AvrcpCTService::handlePassThroughCmdReq(PassthroughKeys keyId,
 
 bool AvrcpCTService::setVolume(Device *dev, uint16_t volume, uint8_t label) {
   ADK_LOG_INFO(LOGTAG "%s: Volume, %d label %d\n", __func__, volume, label);
+  if (!m_btAvrcpIF) {
+    ADK_LOG_ERROR(LOGTAG "%s: m_btAvrcpIF=%p\n", __func__, m_btAvrcpIF);
+    return false;
+  }
   bt_bdaddr_t addr = dev->getDeviceAddr();
   bt_status_t status = m_btAvrcpIF->register_abs_vol_rsp(
       &addr, BTRC_NOTIFICATION_TYPE_CHANGED, volume, label);
