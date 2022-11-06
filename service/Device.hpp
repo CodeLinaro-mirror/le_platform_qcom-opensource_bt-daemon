@@ -190,6 +190,8 @@ class Device {
   uint32_t m_position;
   bool m_volumeNotifRequested;
   uint16_t m_volume;
+  uint16_t m_lastVolumeFromBt;
+  bool m_volumeUpdateInProgress;
   bool m_muted;
   uint8_t m_volumeLabel;
   bool m_absVolumeSupport;
@@ -335,6 +337,7 @@ class Device {
 
   uint16_t registerVolumeNotif(uint8_t label);
   void setVolumeFromBt(uint16_t volume);
+  void handleVolumeFromBt();
   void setVolumeFromPlayer(uint16_t volume);
   uint16_t getVolume() { return m_volume; }
 

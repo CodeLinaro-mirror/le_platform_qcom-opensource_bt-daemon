@@ -1233,15 +1233,33 @@ uint16_t Device::registerVolumeNotif(uint8_t label) {
   return m_volume;
 }
 
-void Device::setVolumeFromBt(uint16_t volume) {
-  if(volume > kMaxVolume) {
-    m_volume = kMaxVolume;
-  }
-  else {
-    m_volume = volume;
-  }
+void Device::handleVolumeFromBt() {
+  ADK_LOG_NOTICE(LOGTAG "%s, thread_id : %p", __func__, std::this_thread::get_id());
+  m_volumeUpdateInProgress = true;
+  //sleep for 200ms and then update the transport volume with the latest volume from Bt stack
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  m_volume = m_lastVolumeFromBt;
+  m_volumeUpdateInProgress = false;
+  ADK_LOG_NOTICE(LOGTAG "%s transport volume updating to : %d", __func__, m_volume);
   if (m_transport) {
     m_transport->volumeChanged();
+  }
+  ADK_LOG_NOTICE(LOGTAG "%s, thread_id : %p, EXIT", __func__, std::this_thread::get_id());
+}
+
+void Device::setVolumeFromBt(uint16_t volume) {
+  ADK_LOG_NOTICE(LOGTAG "%s, volume : %d", __func__, volume);
+
+  if(volume > kMaxVolume) {
+    m_lastVolumeFromBt = kMaxVolume;
+  }
+  else {
+    m_lastVolumeFromBt = volume;
+  }
+  if (!m_volumeUpdateInProgress) {
+    //create a thread and run setVolumeFromBt in that thread
+    std::thread th(&Device::handleVolumeFromBt, this);
+    th.detach();
   }
 }
 

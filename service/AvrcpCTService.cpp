@@ -383,7 +383,7 @@ void AvrcpCTService::avrcpPlayerAppSettingChangedCb(
 
 void AvrcpCTService::avrcpSetAbsVolCmdCb(RawAddress *bd_addr, uint8_t abs_vol,
                                          uint8_t label) {
-  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
+  ADK_LOG_NOTICE(LOGTAG "%s, abs_vol : %d", __func__, abs_vol);
   struct CallbackData {
     bt_bdaddr_t bd_addr;
     uint8_t abs_vol;
