@@ -699,6 +699,12 @@ MediaEndPoint *MediaManager::GetEndPointUsingTransport(std::shared_ptr<MediaTran
 
   ADK_LOG_NOTICE(LOGTAG "%s\n", __func__);
 
+  //Check if transport is available or not.
+  if (!transport) {
+    ADK_LOG_WARNING(LOGTAG "%s: Media transport not available", __func__);
+    return nullptr;
+  }
+
   // Get the endpoint corresponding to this type
   for (const auto &iter : m_EndPointsList) {
     ADK_LOG_DEBUG(LOGTAG
