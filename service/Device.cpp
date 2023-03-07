@@ -840,6 +840,7 @@ Device::Device(Adapter *adapter, const bt_bdaddr_t &address,
       m_volumeLabel(0),
       m_absVolumeSupport(false),
       m_setAbsVolInprogress(false),
+      m_volFromBtTimer(nullptr),
       m_equalizerMode(Equalizer::OFF),
       m_repeatMode(Repeat::OFF),
       m_shuffleMode(Shuffle::OFF),
@@ -884,6 +885,12 @@ Device::~Device() {
   sd_event_source_unref(m_removeDeviceTimer);
   m_removeDeviceTimer = nullptr;
 
+  if(m_volFromBtTimer)
+  {
+    sd_event_source_unref(m_volFromBtTimer);
+    m_volFromBtTimer = nullptr;
+  }
+
   // Unregistration of the control interface (i.e. avrcp service/profile)
   // for this device will be done through the adapter object
   m_adapter->onDeviceRemoval(this);
@@ -893,6 +900,17 @@ Device::~Device() {
   sd_bus_slot_unref(m_sdbusDeviceIFSlot);
   m_sdbusDeviceIFSlot = nullptr;
   ADK_LOG_NOTICE(LOGTAG " Object Destroyed for %s (on %s)\n", m_name.c_str(), m_objPath.c_str());
+}
+
+int Device::volFromBtTimerExpired(sd_event_source *s, uint64_t usec,
+                                      void *userdata) {
+  system_wake_lock_toggle(true, btdaemon::kWakelockMain, 0);
+
+  Device *pDev = static_cast<Device *>(userdata);
+  pDev->handleVolumeFromBt();
+
+  system_wake_lock_toggle(false, btdaemon::kWakelockMain, 0);
+  return 0;
 }
 
 void Device::createDbusDeviceObject() {
@@ -962,6 +980,14 @@ void Device::createDbusDeviceObject() {
     ADK_LOG_NOTICE(LOGTAG
                    "object manager failed to signal new path %s: %d - %s\n",
                    m_objPath.c_str(), -res, strerror(-res));
+    return;
+  }
+
+  res = sd_event_add_time(g_eventLoop, &m_volFromBtTimer,CLOCK_MONOTONIC,
+                        UINT64_MAX, 0, Device::volFromBtTimerExpired, this);
+  if (res < 0) {
+    ADK_LOG_ERROR(LOGTAG " Failed to install timeout handler: %d - %s\n", -res,
+                  strerror(-res));
     return;
   }
 }
@@ -1234,17 +1260,14 @@ uint16_t Device::registerVolumeNotif(uint8_t label) {
 }
 
 void Device::handleVolumeFromBt() {
-  ADK_LOG_NOTICE(LOGTAG "%s, thread_id : %p", __func__, std::this_thread::get_id());
-  m_volumeUpdateInProgress = true;
-  //sleep for 200ms and then update the transport volume with the latest volume from Bt stack
-  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  ADK_LOG_NOTICE(LOGTAG "%s", __func__);
   m_volume = m_lastVolumeFromBt;
   m_volumeUpdateInProgress = false;
   ADK_LOG_NOTICE(LOGTAG "%s transport volume updating to : %d", __func__, m_volume);
   if (m_transport) {
     m_transport->volumeChanged();
   }
-  ADK_LOG_NOTICE(LOGTAG "%s, thread_id : %p, EXIT", __func__, std::this_thread::get_id());
+  ADK_LOG_NOTICE(LOGTAG "%s, EXIT", __func__);
 }
 
 void Device::setVolumeFromBt(uint16_t volume) {
@@ -1257,9 +1280,22 @@ void Device::setVolumeFromBt(uint16_t volume) {
     m_lastVolumeFromBt = volume;
   }
   if (!m_volumeUpdateInProgress) {
-    //create a thread and run setVolumeFromBt in that thread
-    std::thread th(&Device::handleVolumeFromBt, this);
-    th.detach();
+    m_volumeUpdateInProgress = true;
+    // Disable the timer
+    sd_event_source_set_enabled(m_volFromBtTimer, SD_EVENT_OFF);
+    // Set the time
+    int res = sd_event_source_set_time(m_volFromBtTimer, get_timer_delay(200000)); //200ms
+    if (res < 0)
+    {
+        ADK_LOG_ERROR(LOGTAG "%s, Failed to sd_event_source_set_time: %d - %s\n",
+            __func__, -res, strerror(-res));
+    }
+    res = sd_event_source_set_enabled(m_volFromBtTimer, SD_EVENT_ONESHOT);
+    if (res < 0)
+    {
+       ADK_LOG_ERROR(LOGTAG "%s, Failed to sd_event_source_set_enabled: %d - %s\n",
+           __func__, -res, strerror(-res));
+    }
   }
 }
 
