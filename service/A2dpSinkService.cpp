@@ -259,7 +259,7 @@ bool A2dpSinkService::disconnect(bt_bdaddr_t *devAddr) {
 }
 
 
-void A2dpSinkService::scmstCpCb(const RawAddress& bd_addr, uint8_t cpHeader) {
+void A2dpSinkService::setScmstCp(const RawAddress& bd_addr, uint8_t cpHeader) {
 
     Device *device = getAdapter()->getDevice(bd_addr);
     if (!device) {

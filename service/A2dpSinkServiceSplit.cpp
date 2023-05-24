@@ -342,7 +342,7 @@ void A2dpSinkServiceSplit::scmstCpCb(const RawAddress& bd_addr,
   std::shared_ptr<CallbackData> data =
       std::make_shared<CallbackData>(CallbackData{bd_addr, cpHeader});
   queueBtCallback([data](void) -> void {
-    gA2dpSinkService->scmstCpCb(data->bd_addr, data->cpHeader);
+    gA2dpSinkService->setScmstCp(data->bd_addr, data->cpHeader);
   });
 }
 

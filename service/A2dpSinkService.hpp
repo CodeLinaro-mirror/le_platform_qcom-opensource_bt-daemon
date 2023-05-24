@@ -62,7 +62,7 @@ class A2dpSinkService : public A2dpProfileService {
  protected:
   explicit A2dpSinkService(Adapter *pAdapter);
 
-  void scmstCpCb(const RawAddress& bd_addr, uint8_t cpHeader);
+  void setScmstCp(const RawAddress& bd_addr, uint8_t cpHeader);
 
    // Interfaces to Fluoride stack
   btav_sink_interface_t *m_btA2dpSinkIF;
