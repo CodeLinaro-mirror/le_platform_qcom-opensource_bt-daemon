@@ -610,15 +610,15 @@ void AvrcpTGService::avrcpTgRcfeaturesHandler(const bt_bdaddr_t &bdAddr,
   if (deviceIter != m_AvrcpDevices.end()) {
     Device *pAvrcpDev = deviceIter->second;
     if ((features & BTRC_FEAT_ABSOLUTE_VOLUME) != 0) {
-      ADK_LOG_NOTICE(LOGTAG "%s, Abs vol supported for dev ");
+      ADK_LOG_NOTICE(LOGTAG "%s, Abs vol supported for dev ", __func__);
       pAvrcpDev->setAbsVolumeSupport(true);
     } else {
-      ADK_LOG_NOTICE(LOGTAG "%s, Abs vol NOT supported for dev ");
+      ADK_LOG_NOTICE(LOGTAG "%s, Abs vol NOT supported for dev ", __func__);
       pAvrcpDev->setAbsVolumeSupport(false);
     }
   }
   else{
-      ADK_LOG_NOTICE(LOGTAG "%s, Device is not part of connected list ");
+      ADK_LOG_NOTICE(LOGTAG "%s, Device is not part of connected list ", __func__);
   }
 }
 
