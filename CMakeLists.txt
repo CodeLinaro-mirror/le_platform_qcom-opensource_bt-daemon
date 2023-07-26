@@ -15,7 +15,7 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} \
   -lrt \
   -pthread \
   -llog \
-  -lsystemdq \
+  -lsystemd \
   -lm \
   -ldl \
   -lbtvendorhal"
