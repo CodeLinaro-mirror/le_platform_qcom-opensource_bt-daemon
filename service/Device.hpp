@@ -190,6 +190,9 @@ class Device {
   uint32_t m_position;
   bool m_volumeNotifRequested;
   uint16_t m_volume;
+  uint16_t m_lastVolumeFromBt;
+  bool m_volumeUpdateInProgress;
+  sd_event_source *m_volFromBtTimer;
   bool m_muted;
   uint8_t m_volumeLabel;
   bool m_absVolumeSupport;
@@ -221,6 +224,8 @@ class Device {
   static int disconnTimerExpired(sd_event_source *s, uint64_t usec,
                                  void *userdata);
   static int removeDeviceTimerExpired(sd_event_source *s, uint64_t usec,
+                                      void *userdata);
+  static int volFromBtTimerExpired(sd_event_source *s, uint64_t usec,
                                       void *userdata);
   static int sd_pairDevice(sd_bus_message *m, void *userdata,
                            sd_bus_error *ret_error);
@@ -335,6 +340,7 @@ class Device {
 
   uint16_t registerVolumeNotif(uint8_t label);
   void setVolumeFromBt(uint16_t volume);
+  void handleVolumeFromBt();
   void setVolumeFromPlayer(uint16_t volume);
   uint16_t getVolume() { return m_volume; }
 

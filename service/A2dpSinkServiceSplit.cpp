@@ -156,9 +156,12 @@ void A2dpSinkServiceSplit::connectionStateCb(const RawAddress &bd_addr,
         //check whether corresponding end point of this transport is available or not.
         endpoint = gA2dpSinkService->getAdapter()->m_mediaManager->GetEndPointUsingTransport(transport);
 
-        // Only one profile is supported per remote device. Only proceed if this is the connected profile
-        // and end point available
-        if (endpoint && transport && (transport->getUUID() == LOCAL_UUID)) {
+        //Check transport availability and update only connected status if transport not available.
+        if(!transport) {
+          gA2dpSinkService->setDeviceForService(DeviceState::kConnected, data->bd_addr);
+        } else if (endpoint && (transport->getUUID() == LOCAL_UUID)) {
+          // Only one profile is supported per remote device. Only proceed if this is the connected profile
+          // and end point available
           gA2dpSinkService->setDeviceForService(DeviceState::kConnected, data->bd_addr);
           device->devAddConnection(gA2dpSinkService->srvUUID());
         } else {
@@ -339,7 +342,7 @@ void A2dpSinkServiceSplit::scmstCpCb(const RawAddress& bd_addr,
   std::shared_ptr<CallbackData> data =
       std::make_shared<CallbackData>(CallbackData{bd_addr, cpHeader});
   queueBtCallback([data](void) -> void {
-    gA2dpSinkService->scmstCpCb(data->bd_addr, data->cpHeader);
+    gA2dpSinkService->setScmstCp(data->bd_addr, data->cpHeader);
   });
 }
 
